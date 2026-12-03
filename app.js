@@ -15,6 +15,8 @@
     tab: 'home',
     customerId: '',
     query: '',
+    custCountry: 'all',
+    custStage: 'all',
     odmRegion: 'all',
     odmStatus: 'all',
     customers: [],
@@ -373,22 +375,33 @@
   function renderCustomersTab() {
     const selected = state.customerId ? state.customers.find(x => x.id === state.customerId) : null;
     if (selected) return renderCustomerDetail(selected);
+    const all = state.customers;
     const term = state.query.trim().toLowerCase();
-    const rows = state.customers.filter(c => !term || [c.name, c.country, c.contact, c.email, c.revenue, c.scale, c.customs, c.background, c.stage, c.nextStep].filter(Boolean).join('\n').toLowerCase().includes(term))
-      .map(c => ({ c, recent: recentDate(c.history) }))
+    const countries = [...new Set(all.map(c => c.country).filter(Boolean))];
+    const rows = all.filter(c =>
+      (state.custCountry === 'all' || c.country === state.custCountry) &&
+      (state.custStage === 'all' || c.stage === state.custStage) &&
+      (!term || [c.name, c.country, c.contact, c.email, c.revenue, c.scale, c.customs, c.background, c.stage, c.nextStep].filter(Boolean).join('\n').toLowerCase().includes(term))
+    ).map(c => ({ c, recent: recentDate(c.history) }))
       .sort((a, b) => b.recent.localeCompare(a.recent) || a.c.name.localeCompare(b.c.name));
+    const countryOpts = `<option value="all" ${state.custCountry === 'all' ? 'selected' : ''}>全部地区 (${all.length})</option>` +
+      countries.map(ct => `<option value="${esc(ct)}" ${state.custCountry === ct ? 'selected' : ''}>${esc(ct)} (${all.filter(c => c.country === ct).length})</option>`).join('');
+    const stageSeg = `<button type="button" class="seg-btn ${state.custStage === 'all' ? 'is-active' : ''}" onclick="CudyApp.custFilter('stage','all')">全部 ${all.length}</button>` +
+      STAGES.map(st => { const n = all.filter(c => c.stage === st).length; return n || state.custStage === st ? `<button type="button" class="seg-btn ${state.custStage === st ? 'is-active' : ''}" onclick="CudyApp.custFilter('stage','${st}')">${st} ${n}</button>` : ''; }).join('');
     const cell = (c, field, val, multiline = false, cls = '') =>
       `<td class="editable-cell ${cls}" title="点击直接编辑" onclick="event.stopPropagation();CudyApp.inlineEdit('customer','${c.id}','${field}',this,${multiline})">${multiline ? `<div class="clamp-3">${esc(val || '—')}</div>` : esc(val || '—')}</td>`;
     return `
       <div class="filter-bar">
         <div class="search-box"><input type="search" id="searchInput" placeholder="搜索客户公司、国家、联系人、邮箱、背景…" value="${esc(state.query)}"></div>
+        <select class="filter-select" aria-label="按地区筛选" onchange="CudyApp.custFilter('country',this.value)">${countryOpts}</select>
+        <div class="seg-group" role="group" aria-label="按阶段筛选">${stageSeg}</div>
         <div class="filter-spacer"></div>
         <div class="actions">
           <button type="button" onclick="CudyApp.refresh()">刷新</button>
           <button type="button" class="primary" onclick="CudyApp.editCustomer('')">＋ 新增客户</button>
         </div>
       </div>
-      <div class="edit-hint"><span>提示：点击任意单元格即可直接修改并自动保存；点击公司名称查看完整档案与邮件原文。</span><span>共 ${rows.length} 家</span></div>
+      <div class="edit-hint"><span>提示：点击公司名称查看完整档案与邮件翻译；点击其他任意单元格可直接行内编辑并自动保存。</span><span>显示 ${rows.length} / ${all.length} 家</span></div>
       ${rows.length ? `<div class="card table-wrap"><table class="crm-table">
         <thead><tr><th>客户公司</th><th>地区</th><th>联系人</th><th>邮箱</th><th>年营收</th><th>体量 / 人数</th><th>海关数据</th><th>背景</th><th>阶段</th><th style="width:52px"></th></tr></thead>
         <tbody>${rows.map(({ c, recent }) => `<tr>
@@ -627,6 +640,11 @@
     },
     refresh() { loadData(); },
     logout() { state.token = ''; localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); render(); },
+    custFilter(kind, value) {
+      if (kind === 'country') state.custCountry = value || 'all';
+      if (kind === 'stage') state.custStage = (value === 'all' || state.custStage === value) ? 'all' : value;
+      render();
+    },
     odmFilter(kind, value) {
       if (kind === 'region') state.odmRegion = value || 'all';
       if (kind === 'status') state.odmStatus = (value === 'all' || state.odmStatus === value) ? 'all' : value;
