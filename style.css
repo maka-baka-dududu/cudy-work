@@ -292,6 +292,13 @@ input:focus, select:focus, textarea:focus {
   max-width: 230px;
   font-size: 12.5px;
 }
+.note-full {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  font-size: 12px;
+  color: var(--ink);
+}
 
 /* ODM compact table */
 .odm-pills, .odm-regions { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }

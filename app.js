@@ -391,9 +391,9 @@
       if (!byRegion.has(rg)) byRegion.set(rg, []);
       byRegion.get(rg).push(r);
     }
-    const cols = '<colgroup><col style="width:5.5%"><col style="width:5%"><col style="width:8.5%"><col style="width:6.5%"><col style="width:7%"><col style="width:9.5%"><col style="width:9.5%"><col style="width:9%"><col style="width:5%"><col style="width:6.5%"><col style="width:4.5%"><col style="width:5%"><col style="width:5.5%"><col style="width:9.5%"><col style="width:3.5%"></colgroup>';
-    const cell = (r, field, val, multiline = false, cls = '', bold = false) =>
-      `<td class="editable-cell ${cls}" title="点击直接编辑" onclick="event.stopPropagation();CudyApp.inlineEdit('odm','${r.id}','${field}',this,${multiline})">${multiline ? `<div class="clamp-3">${esc(val || '—')}</div>` : (bold ? `<b>${esc(val || '—')}</b>` : esc(val || '—'))}</td>`;
+    const cols = '<colgroup><col style="width:5.5%"><col style="width:4.5%"><col style="width:8%"><col style="width:6%"><col style="width:6.5%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:8%"><col style="width:4.5%"><col style="width:6%"><col style="width:4%"><col style="width:4.5%"><col style="width:5%"><col style="width:17.5%"><col style="width:3%"></colgroup>';
+    const cell = (r, field, val, multiline = false, cls = '', bold = false, full = false) =>
+      `<td class="editable-cell ${cls}" title="点击直接编辑" onclick="event.stopPropagation();CudyApp.inlineEdit('odm','${r.id}','${field}',this,${multiline})">${full ? `<div class="note-full">${esc(val || '—')}</div>` : multiline ? `<div class="clamp-3">${esc(val || '—')}</div>` : (bold ? `<b>${esc(val || '—')}</b>` : esc(val || '—'))}</td>`;
     const groups = [...byRegion.entries()].map(([rg, rows]) => `
       <section>
         <div class="odm-region-head"><h2 class="odm-region-title">${esc(rg)} <small>${rows.length} 家</small></h2><button type="button" class="ghost-btn" onclick="CudyApp.editOdm('',${esc(JSON.stringify(rg))})">＋ 新增到${esc(rg)}</button></div>
@@ -413,7 +413,7 @@
             ${cell(r, 'potential', r.potential, false)}
             ${cell(r, 'contact', r.contact, false)}
             ${cell(r, 'contactInfo', r.contactInfo, false, 'odm-contact')}
-            ${cell(r, 'note', r.note, true)}
+            ${cell(r, 'note', r.note, true, '', false, true)}
             <td><button type="button" class="row-act-btn" title="弹窗编辑或删除" onclick="event.stopPropagation();CudyApp.editOdm('${r.id}')">⋯</button></td>
           </tr>`).join('')}</tbody>
         </table></div>
