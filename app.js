@@ -1,0 +1,602 @@
+(() => {
+  'use strict';
+
+  const OWNER = 'maka-baka-dududu';
+  const DATA_REPO = 'cudy-work-data';
+  const DATA_PATH = 'data.json';
+  const TOKEN_KEY = 'cudy_gh_work_token_v1';
+  const STAGES = ['新询盘', '已回复', '样品阶段', '报价跟进', '已成交', '暂停'];
+  const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
+
+  const state = {
+    token: sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '',
+    vault: null,
+    vaultLoaded: false,
+    tab: 'customers',
+    customerId: '',
+    query: '',
+    odmRegion: 'all',
+    odmStatus: 'all',
+    customers: [],
+    odmCustomers: [],
+    sha: '',
+    updatedAt: '',
+    busy: false,
+    loaded: false,
+  };
+
+  const appEl = document.getElementById('app');
+  const modalEl = document.getElementById('modal');
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+
+  function esc(v) {
+    return String(v ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+  function uid(prefix) {
+    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  }
+  function stageTone(st) {
+    return { '新询盘': 'st-new', '已回复': 'st-replied', '样品阶段': 'st-sample', '报价跟进': 'st-quote', '已成交': 'st-won', '暂停': 'st-paused' }[st] || 'st-new';
+  }
+  function linkify(line) {
+    return esc(line)
+      .replace(/(https?:\/\/[^\s<>"'()]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>')
+      .replace(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g, '<a href="mailto:$1">$1</a>');
+  }
+  function renderParagraphs(text, allowSig = true) {
+    const paras = String(text || '').trim().split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
+    if (!paras.length) return '<p class="muted">（无正文内容）</p>';
+    const sigRe = /^(--\s*$|Best regards|Kind regards|Warm regards|Regards|Thanks|Thank you|Sincerely|Cheers|BR,|此致|祝好|顺颂商祺|谢谢|感谢)/i;
+    let sigStart = -1;
+    if (allowSig && paras.length > 1) {
+      for (let i = Math.max(1, paras.length - 3); i < paras.length; i++) {
+        if (sigRe.test(paras[i])) { sigStart = i; break; }
+      }
+    }
+    return paras.map((p, i) => {
+      const html = p.split('\n').map(linkify).join('<br>');
+      return `<p class="mail-p ${sigStart >= 0 && i >= sigStart ? 'mail-sig' : ''}">${html}</p>`;
+    }).join('');
+  }
+  function formatRichMail(raw) {
+    const clean = String(raw || '').replace(/\r\n?/g, '\n').trim();
+    if (!clean) return '<div class="mail-card"><div class="mail-body"><p class="muted">暂无原文</p></div></div>';
+    const lines = clean.split('\n');
+    const headerRe = /^(From|To|Cc|Bcc|Date|Sent|Subject|Reply-To|发件人|收件人|抄送|日期|时间|主题|文件夹)\s*[:：]\s*(.+)$/i;
+    const headers = [];
+    let idx = 0;
+    while (idx < lines.length) {
+      const ln = lines[idx].trim();
+      if (!ln) { if (headers.length) { idx++; break; } idx++; continue; }
+      const m = ln.match(headerRe);
+      if (m && headers.length < 10) { headers.push([m[1], m[2].trim()]); idx++; }
+      else break;
+    }
+    const bodyLines = lines.slice(idx);
+    const quoteRe = /^(On .+ wrote:|-{3,}\s*Original Message|-{3,}\s*Forwarded message|_{5,}|在 .+ 写道[:：]|From:\s+.+@.+|发件人[:：]\s+.+@.+)/i;
+    let splitAt = -1;
+    for (let i = 0; i < bodyLines.length; i++) {
+      const t = bodyLines[i].trim();
+      if (i > 0 && quoteRe.test(t)) { splitAt = i; break; }
+      if (i > 1 && /^>/.test(t) && bodyLines.slice(i, i + 3).filter(x => /^>/.test(x.trim())).length >= 2) { splitAt = i; break; }
+    }
+    const mainText = (splitAt >= 0 ? bodyLines.slice(0, splitAt) : bodyLines).join('\n').trim();
+    const quoteText = splitAt >= 0 ? bodyLines.slice(splitAt).join('\n').trim() : '';
+    const headerHtml = headers.length ? `<dl class="mail-headers">${headers.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${linkify(v)}</dd></div>`).join('')}</dl>` : '';
+    const quoteHtml = quoteText ? `<details class="mail-quote"><summary>展开引用历史邮件</summary><div class="mail-quote-body">${renderParagraphs(quoteText, false)}</div></details>` : '';
+    return `<div class="mail-card">${headerHtml}<div class="mail-body">${renderParagraphs(mainText || clean, true)}${quoteHtml}</div></div>`;
+  }
+  function formatBgBlocks(text) {
+    const clean = String(text || '').replace(/\r\n?/g, '\n').trim();
+    if (!clean) return '<p class="muted">待补充</p>';
+    const parts = clean.split(/(?=【[^】]{2,16}】)/).map(s => s.trim()).filter(Boolean);
+    if (parts.length === 1 && !/^【/.test(parts[0])) {
+      return `<div class="bg-block"><p>${linkify(parts[0]).replace(/\n/g, '<br>')}</p></div>`;
+    }
+    return parts.map(part => {
+      const m = part.match(/^【([^】]{2,16})】\s*([\s\S]*)$/);
+      if (!m) return `<div class="bg-block"><p>${linkify(part).replace(/\n/g, '<br>')}</p></div>`;
+      const isFact = /核实|事实/.test(m[1]);
+      return `<div class="bg-block ${isFact ? 'is-fact' : 'is-claim'}"><span class="bg-label">${esc(m[1])}</span><p>${linkify(m[2].trim()).replace(/\n/g, '<br>')}</p></div>`;
+    }).join('');
+  }
+
+  function b64ToBytes(b64) {
+    const bin = atob(b64.replace(/\s+/g, ''));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function utf8ToB64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+  function b64ToUtf8(b64) {
+    return new TextDecoder().decode(b64ToBytes(b64));
+  }
+
+  async function decryptVault(vault, passcode) {
+    const enc = new TextEncoder();
+    const keyMat = await crypto.subtle.importKey('raw', enc.encode(passcode), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: b64ToBytes(vault.salt), iterations: vault.iterations || 250000, hash: 'SHA-256' },
+      keyMat,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt']
+    );
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: b64ToBytes(vault.iv) },
+      key,
+      b64ToBytes(vault.ciphertext)
+    );
+    return new TextDecoder().decode(plain).trim();
+  }
+
+  async function loadVault() {
+    try {
+      const res = await fetch(`./vault.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.ciphertext && data.salt && data.iv) state.vault = data;
+      }
+    } catch { /* vault not yet sealed */ }
+    state.vaultLoaded = true;
+  }
+
+  async function ghApi(url, opts = {}) {
+    const res = await fetch(url, {
+      ...opts,
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${state.token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(opts.headers || {}),
+      },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 || res.status === 403) {
+      state.token = '';
+      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
+      render();
+      throw new Error('访问凭证失效或无权限，请重新输入团队密码');
+    }
+    return { status: res.status, ok: res.ok, data };
+  }
+
+  async function loadData(silent = false) {
+    if (!state.token) return;
+    state.busy = true;
+    if (!silent) render();
+    try {
+      const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${DATA_PATH}?ref=main&t=${Date.now()}`;
+      const { ok, data } = await ghApi(url, { cache: 'no-store' });
+      if (!ok) throw new Error(data.message || '读取私有数据失败');
+      const parsed = JSON.parse(b64ToUtf8(data.content || ''));
+      state.sha = data.sha || '';
+      state.customers = Array.isArray(parsed.customers) ? parsed.customers : [];
+      state.odmCustomers = Array.isArray(parsed.odmCustomers) ? parsed.odmCustomers : [];
+      state.updatedAt = parsed.updatedAt || '';
+      state.loaded = true;
+    } catch (e) {
+      if (!silent) toast(e.message || '加载失败，请检查网络');
+    } finally {
+      state.busy = false;
+      render();
+    }
+  }
+
+  async function persist(patch, note = 'Update Cudy workspace data') {
+    state.busy = true;
+    render();
+    try {
+      const nextDoc = {
+        customers: patch.customers ?? state.customers,
+        odmCustomers: patch.odmCustomers ?? state.odmCustomers,
+        updatedAt: new Date().toISOString(),
+      };
+      const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${DATA_PATH}`;
+      const { status, ok, data } = await ghApi(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: note,
+          content: utf8ToB64(JSON.stringify(nextDoc, null, 2)),
+          sha: state.sha || undefined,
+          branch: 'main',
+        }),
+      });
+      if (status === 409) {
+        toast('其他同事刚刚保存了新修改，正在为你刷新最新版本…');
+        await loadData(true);
+        return false;
+      }
+      if (!ok) throw new Error(data.message || '保存失败');
+      state.sha = data.content?.sha || state.sha;
+      state.customers = nextDoc.customers;
+      state.odmCustomers = nextDoc.odmCustomers;
+      state.updatedAt = nextDoc.updatedAt;
+      toast('已保存至私有云端');
+      return true;
+    } catch (e) {
+      toast(e.message || '保存失败');
+      return false;
+    } finally {
+      state.busy = false;
+      render();
+    }
+  }
+
+  function recentDate(history) {
+    return (history || []).reduce((a, b) => (b.date > a ? b.date : a), '');
+  }
+
+  function renderLogin() {
+    const hasVault = Boolean(state.vault);
+    appEl.innerHTML = `
+      <main class="login-shell">
+        <form class="login-card" id="loginForm">
+          <span class="login-badge">Cudy Workspace</span>
+          <h1>Cudy 团队客户工作台</h1>
+          <p>${hasVault ? '内部客户档案与 ODM 客户表协同平台。请输入团队访问密码进入。' : '请输入团队访问密码或仓库专用访问令牌进入。'}</p>
+          <label for="passcodeInput">${hasVault ? '团队访问密码' : '团队密码 / 专用 Token'}</label>
+          <input id="passcodeInput" name="passcode" type="password" autocomplete="current-password" required placeholder="${hasVault ? '输入团队密码…' : '输入密码或 github_pat_…'}">
+          <button type="submit" class="primary">进入工作台</button>
+          <div class="login-err" id="loginErr"></div>
+        </form>
+      </main>`;
+    const form = document.getElementById('loginForm');
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('loginErr');
+      errEl.textContent = '';
+      const raw = String(new FormData(form).get('passcode') || '').trim();
+      if (!raw) return;
+      try {
+        let token = '';
+        if (/^(github_pat_|ghp_)/.test(raw)) {
+          token = raw;
+        } else if (state.vault) {
+          token = await decryptVault(state.vault, raw);
+        } else {
+          errEl.textContent = '尚未配置团队密码，请先由管理员绑定专用访问令牌';
+          return;
+        }
+        state.token = token;
+        localStorage.setItem(TOKEN_KEY, token);
+        await loadData();
+        if (!state.loaded) {
+          errEl.textContent = '无法连接数据仓库，请检查密码或网络';
+        }
+      } catch {
+        errEl.textContent = '团队密码不正确，请重试';
+      }
+    };
+  }
+
+  function renderCustomerDetail(c) {
+    const history = (c.history || []).slice().reverse().sort((a, b) => b.date.localeCompare(a.date));
+    const facts = [['年营收', c.revenue || '待核查'], ['体量 · 人数', c.scale || '待核查'], ['海关数据', c.customs || '待核查']];
+    return `
+      <div class="toolbar">
+        <button type="button" onclick="CudyApp.openCustomer('')">← 返回客户列表</button>
+        <div class="actions">
+          <button type="button" onclick="CudyApp.editCustomer('${c.id}')">编辑客户资料</button>
+          <button type="button" class="primary" onclick="CudyApp.editContact('${c.id}')">＋ 记录沟通</button>
+        </div>
+      </div>
+      <section class="card profile-card">
+        <div class="profile-head">
+          <div>
+            <span class="eyebrow">Cudy 客户档案</span>
+            <h2>${esc(c.name)}</h2>
+            <div class="meta-pills">
+              ${c.country ? `<span>${esc(c.country)}</span>` : ''}
+              ${c.contact ? `<span>联系人：${esc(c.contact)}</span>` : ''}
+              ${c.email ? `<span><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></span>` : ''}
+              ${c.website ? `<span><a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, ''))} ↗</a></span>` : ''}
+            </div>
+          </div>
+          <span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span>
+        </div>
+        <div class="fact-grid">${facts.map(([k, v]) => `<div class="fact-card"><span class="fact-label">${k}</span><div class="fact-val">${esc(v)}</div></div>`).join('')}</div>
+        <div class="detail-cols">
+          <div class="detail-panel"><h3>客户背景</h3><div class="bg-stack">${formatBgBlocks(c.background)}</div></div>
+          <div class="detail-panel"><h3>下一步跟进</h3><p style="margin:0;white-space:pre-wrap;line-height:1.75">${esc(c.nextStep || '待安排')}</p>${c.followUp ? `<div class="meta-pills" style="margin-top:12px"><span>计划跟进：${esc(c.followUp)}</span></div>` : ''}</div>
+        </div>
+      </section>
+      <section class="comm-section">
+        <div class="comm-head"><h2>沟通记录 <small>${history.length} 条</small></h2></div>
+        ${history.map((h, i) => `
+          <details class="card comm-card" ${i === 0 ? 'open' : ''}>
+            <summary>
+              <div class="comm-summary"><span class="kind-pill ${h.kind === '我方回复' ? 'is-out' : 'is-in'}">${esc(h.kind)}</span><b>${esc(h.subject)}</b></div>
+              <time class="muted" style="font-size:12px">${esc(h.date)}</time>
+            </summary>
+            <div class="comm-body">
+              ${h.summary ? `<div class="comm-digest"><span class="eyebrow">沟通摘要</span><p>${linkify(h.summary).replace(/\n/g, '<br>')}</p></div>` : ''}
+              ${h.body ? `<details class="raw-mail"><summary><span>邮件原文</span><button type="button" class="ghost-btn" data-copy="${esc(h.body)}" onclick="event.stopPropagation();event.preventDefault();CudyApp.copyText(this)">复制原文</button></summary>${formatRichMail(h.body)}</details>` : ''}
+              <div class="actions"><button type="button" onclick="CudyApp.editContact('${c.id}','${h.id}')">编辑记录</button></div>
+            </div>
+          </details>`).join('') || '<div class="card empty">暂无沟通记录。</div>'}
+      </section>`;
+  }
+
+  function renderCustomersTab() {
+    const selected = state.customerId ? state.customers.find(x => x.id === state.customerId) : null;
+    if (selected) return renderCustomerDetail(selected);
+    const term = state.query.trim().toLowerCase();
+    const rows = state.customers.filter(c => !term || [c.name, c.country, c.contact, c.email, c.revenue, c.scale, c.customs, c.background, c.stage, c.nextStep].filter(Boolean).join('\n').toLowerCase().includes(term))
+      .map(c => ({ c, recent: recentDate(c.history) }))
+      .sort((a, b) => b.recent.localeCompare(a.recent) || a.c.name.localeCompare(b.c.name));
+    return `
+      <div class="toolbar">
+        <div class="search-box"><input type="search" id="searchInput" placeholder="搜索客户公司、国家、联系人、邮箱、背景…" value="${esc(state.query)}"></div>
+        <div class="actions">
+          <button type="button" onclick="CudyApp.refresh()">刷新</button>
+          <button type="button" class="primary" onclick="CudyApp.editCustomer('')">＋ 新增客户</button>
+        </div>
+      </div>
+      ${rows.length ? `<div class="card table-wrap"><table class="crm-table">
+        <thead><tr><th>客户公司</th><th>地区</th><th>联系人</th><th>邮箱</th><th>年营收</th><th>体量 / 人数</th><th>海关数据</th><th>背景</th><th>阶段 / 跟进</th></tr></thead>
+        <tbody>${rows.map(({ c, recent }) => `<tr onclick="CudyApp.openCustomer('${c.id}')">
+          <td style="min-width:190px;max-width:240px"><b>${esc(c.name)}</b>${c.website ? `<small>${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 38))}</small>` : ''}</td>
+          <td class="col-nowrap">${esc(c.country || '—')}</td>
+          <td>${esc(c.contact || '—')}</td>
+          <td class="cell-email">${esc(c.email || '—')}</td>
+          <td><div class="clamp-3">${esc(c.revenue || '—')}</div></td>
+          <td><div class="clamp-3">${esc(c.scale || '—')}</div></td>
+          <td><div class="clamp-3">${esc(c.customs || '—')}</div></td>
+          <td><div class="clamp-3">${esc(c.background || '—')}</div></td>
+          <td class="col-nowrap"><span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span>${recent ? `<small>最近 ${recent}</small>` : ''}${c.followUp ? `<small>跟进 ${c.followUp}</small>` : ''}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : `<div class="card empty">${state.loaded ? '没有匹配的客户记录。' : '正在加载客户数据…'}</div>`}`;
+  }
+
+  function renderOdmTab() {
+    const all = state.odmCustomers;
+    const term = state.query.trim().toLowerCase();
+    const regions = [...new Set(all.map(r => r.region).filter(Boolean))];
+    const filtered = all.filter(r =>
+      (state.odmRegion === 'all' || r.region === state.odmRegion) &&
+      (state.odmStatus === 'all' || r.status === state.odmStatus) &&
+      (!term || Object.values(r).filter(Boolean).join('\n').toLowerCase().includes(term))
+    );
+    const statusPills = `<button type="button" class="odm-pill st-all ${state.odmStatus === 'all' ? 'is-active' : ''}" onclick="CudyApp.odmFilter('status','all')">全部状态 ${all.length}</button>` +
+      ODM_STATUSES.map(st => `<button type="button" class="odm-pill st-${st} ${state.odmStatus === st ? 'is-active' : ''}" onclick="CudyApp.odmFilter('status','${st}')">${state.odmStatus === st ? '✓ ' : ''}${st} ${all.filter(r => r.status === st).length}</button>`).join('');
+    const regionPills = `<button type="button" class="${state.odmRegion === 'all' ? 'primary' : ''}" onclick="CudyApp.odmFilter('region','all')">全部大区 (${all.length})</button>` +
+      regions.map(rg => `<button type="button" class="${state.odmRegion === rg ? 'primary' : ''}" onclick="CudyApp.odmFilter('region',${esc(JSON.stringify(rg))})">${esc(rg)} (${all.filter(r => r.region === rg).length})</button>`).join('');
+    const byRegion = new Map();
+    for (const r of filtered) {
+      const rg = r.region || '其他';
+      if (!byRegion.has(rg)) byRegion.set(rg, []);
+      byRegion.get(rg).push(r);
+    }
+    const cols = '<colgroup><col style="width:6%"><col style="width:5%"><col style="width:9%"><col style="width:6.5%"><col style="width:7%"><col style="width:10%"><col style="width:10%"><col style="width:9.5%"><col style="width:5%"><col style="width:7%"><col style="width:4.5%"><col style="width:5%"><col style="width:5.5%"><col style="width:10%"></colgroup>';
+    const groups = [...byRegion.entries()].map(([rg, rows]) => `
+      <section>
+        <h2 class="odm-region-title">${esc(rg)} <small>${rows.length} 家</small></h2>
+        <div class="card table-wrap"><table class="crm-table odm-table">${cols}
+          <thead><tr><th>国家/地区</th><th>类型</th><th>客户</th><th>合作状态</th><th>项目进展</th><th>产品/方向</th><th>合作型号</th><th>后续机会</th><th>订单总量</th><th>26年出货</th><th>潜力</th><th>联系人</th><th>联系方式</th><th>备注</th></tr></thead>
+          <tbody>${rows.map(r => `<tr onclick="CudyApp.editOdm('${r.id}')">
+            <td><b>${esc(r.country || '—')}</b></td>
+            <td>${esc(r.type || '—')}</td>
+            <td><b>${esc(r.name)}</b></td>
+            <td><span class="odm-badge st-${r.status}">${esc(r.status)}</span></td>
+            <td><div class="clamp-3">${esc(r.progress || '—')}</div></td>
+            <td><div class="clamp-3">${esc(r.product || '—')}</div></td>
+            <td><div class="clamp-3">${esc(r.models || '—')}</div></td>
+            <td><div class="clamp-3">${esc(r.opportunity || '—')}</div></td>
+            <td>${esc(r.volume || '—')}</td>
+            <td>${esc(r.shipment26 || '—')}</td>
+            <td>${esc(r.potential || '—')}</td>
+            <td>${esc(r.contact || '—')}</td>
+            <td class="odm-contact">${esc(r.contactInfo || '—')}</td>
+            <td><div class="clamp-3">${esc(r.note || '—')}</div></td>
+          </tr>`).join('')}</tbody>
+        </table></div>
+      </section>`).join('');
+    return `
+      <div class="toolbar">
+        <div class="search-box"><input type="search" id="searchInput" placeholder="搜索 ODM 客户、国家、产品型号、联系人、备注…" value="${esc(state.query)}"></div>
+        <div class="actions">
+          <button type="button" onclick="CudyApp.refresh()">刷新</button>
+          <button type="button" class="primary" onclick="CudyApp.editOdm('')">＋ 新增 ODM 客户</button>
+        </div>
+      </div>
+      <div class="odm-pills">${statusPills}</div>
+      <div class="odm-regions">${regionPills}</div>
+      ${groups || `<div class="card empty">${state.loaded ? '没有匹配的 ODM 客户。' : '正在加载 ODM 数据…'}</div>`}`;
+  }
+
+  function render() {
+    if (!state.token) { renderLogin(); return; }
+    const timeLabel = state.updatedAt ? `更新于 ${new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}` : '已连接';
+    appEl.innerHTML = `
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="brand">
+            <span class="brand-title">Cudy 客户工作台</span>
+            <nav class="tabs">
+              <button type="button" class="${state.tab === 'customers' ? 'is-active' : ''}" onclick="CudyApp.switchTab('customers')">Cudy 客户 (${state.customers.length})</button>
+              <button type="button" class="${state.tab === 'odm' ? 'is-active' : ''}" onclick="CudyApp.switchTab('odm')">ODM 客户表 (${state.odmCustomers.length})</button>
+            </nav>
+          </div>
+          <div class="topbar-right">
+            <span class="sync-pill"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : timeLabel}</span>
+            <button type="button" onclick="CudyApp.logout()">退出</button>
+          </div>
+        </div>
+      </header>
+      <main class="container">
+        ${state.tab === 'customers' ? renderCustomersTab() : renderOdmTab()}
+      </main>`;
+    const input = document.getElementById('searchInput');
+    if (input) {
+      input.oninput = (e) => { state.query = e.target.value; render(); const el = document.getElementById('searchInput'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
+    }
+  }
+
+  function openModal(html) {
+    modalEl.innerHTML = html;
+    modalEl.showModal();
+  }
+
+  window.CudyApp = {
+    switchTab(tab) { state.tab = tab; state.customerId = ''; state.query = ''; render(); },
+    openCustomer(id) { state.customerId = id; render(); },
+    refresh() { loadData(); },
+    logout() { state.token = ''; localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); render(); },
+    odmFilter(kind, value) {
+      if (kind === 'region') state.odmRegion = (value === 'all' || state.odmRegion === value) ? 'all' : value;
+      if (kind === 'status') state.odmStatus = (value === 'all' || state.odmStatus === value) ? 'all' : value;
+      render();
+    },
+    async copyText(btn) {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy || '');
+        const old = btn.textContent; btn.textContent = '已复制'; setTimeout(() => { btn.textContent = old; }, 1400);
+      } catch { toast('复制失败'); }
+    },
+    editCustomer(id) {
+      const old = state.customers.find(x => x.id === id);
+      const c = old || { id: uid('cust'), name: '', country: '', contact: '', email: '', revenue: '', scale: '', customs: '', website: '', background: '', stage: '新询盘', nextStep: '', followUp: '', history: [] };
+      openModal(`
+        <div class="modal-head"><h2>${old ? '编辑客户资料' : '新增 Cudy 客户'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
+        <form id="custForm" class="form-stack">
+          <div class="formgrid">
+            <label>客户公司 *<input name="name" required maxlength="120" value="${esc(c.name)}"></label>
+            <label>国家 / 地区<input name="country" maxlength="80" value="${esc(c.country)}"></label>
+            <label>联系人<input name="contact" maxlength="100" value="${esc(c.contact)}"></label>
+            <label>邮箱<input name="email" maxlength="200" value="${esc(c.email)}"></label>
+            <label>年营收<input name="revenue" maxlength="160" value="${esc(c.revenue)}"></label>
+            <label>公司人数 / 体量<input name="scale" maxlength="160" value="${esc(c.scale)}"></label>
+            <label>官网<input name="website" maxlength="500" placeholder="https://..." value="${esc(c.website)}"></label>
+            <label>跟进阶段<select name="stage">${STAGES.map(s => `<option ${s === c.stage ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+            <label>计划跟进日期<input name="followUp" type="date" value="${esc(c.followUp)}"></label>
+          </div>
+          <label>海关数据<textarea name="customs" rows="2" maxlength="400">${esc(c.customs)}</textarea></label>
+          <label>客户背景<textarea name="background" rows="4" maxlength="4000">${esc(c.background)}</textarea></label>
+          <label>下一步跟进<textarea name="nextStep" rows="2" maxlength="1000">${esc(c.nextStep)}</textarea></label>
+          <div class="modal-foot">
+            <div>${old ? `<button type="button" class="danger" id="delCustBtn">删除客户</button>` : ''}</div>
+            <div class="actions"><button type="button" onclick="document.getElementById('modal').close()">取消</button><button type="submit" class="primary">保存</button></div>
+          </div>
+        </form>`);
+      document.getElementById('custForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const nextRow = { ...c, name: String(fd.get('name') || '').trim(), country: String(fd.get('country') || '').trim(), contact: String(fd.get('contact') || '').trim(), email: String(fd.get('email') || '').trim(), revenue: String(fd.get('revenue') || '').trim(), scale: String(fd.get('scale') || '').trim(), customs: String(fd.get('customs') || '').trim(), website: String(fd.get('website') || '').trim(), background: String(fd.get('background') || '').trim(), stage: String(fd.get('stage') || '新询盘'), nextStep: String(fd.get('nextStep') || '').trim(), followUp: String(fd.get('followUp') || '').trim() };
+        const nextList = old ? state.customers.map(x => x.id === old.id ? nextRow : x) : [...state.customers, nextRow];
+        if (await persist({ customers: nextList }, `${old ? 'Update' : 'Add'} customer: ${nextRow.name}`)) modalEl.close();
+      };
+      const delBtn = document.getElementById('delCustBtn');
+      if (delBtn) delBtn.onclick = async () => {
+        if (!confirm(`确定删除客户「${c.name}」？`)) return;
+        const nextList = state.customers.filter(x => x.id !== c.id);
+        if (await persist({ customers: nextList }, `Delete customer: ${c.name}`)) { state.customerId = ''; modalEl.close(); }
+      };
+    },
+    editContact(custId, histId = '') {
+      const cust = state.customers.find(x => x.id === custId);
+      if (!cust) return;
+      const old = (cust.history || []).find(x => x.id === histId);
+      const h = old || { id: uid('h'), date: new Date().toISOString().slice(0, 10), kind: '客户来信', subject: '', summary: '', body: '', source: '' };
+      openModal(`
+        <div class="modal-head"><h2>${old ? '编辑沟通记录' : '记录新沟通'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
+        <form id="histForm" class="form-stack">
+          <div class="formgrid">
+            <label>日期<input name="date" type="date" required value="${esc(h.date)}"></label>
+            <label>方向<select name="kind"><option ${h.kind === '客户来信' ? 'selected' : ''}>客户来信</option><option ${h.kind === '我方回复' ? 'selected' : ''}>我方回复</option></select></label>
+          </div>
+          <label>主题 *<input name="subject" required maxlength="160" value="${esc(h.subject)}"></label>
+          <label>中文沟通摘要<textarea name="summary" rows="3" maxlength="4000">${esc(h.summary)}</textarea></label>
+          <label>邮件原文<textarea name="body" rows="6" maxlength="12000">${esc(h.body)}</textarea></label>
+          <div class="modal-foot">
+            <div>${old ? `<button type="button" class="danger" id="delHistBtn">删除记录</button>` : ''}</div>
+            <div class="actions"><button type="button" onclick="document.getElementById('modal').close()">取消</button><button type="submit" class="primary">保存</button></div>
+          </div>
+        </form>`);
+      document.getElementById('histForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const nextEntry = { ...h, date: String(fd.get('date') || ''), kind: String(fd.get('kind') || '客户来信'), subject: String(fd.get('subject') || '').trim(), summary: String(fd.get('summary') || '').trim(), body: String(fd.get('body') || '').trim() };
+        const nextHistory = old ? cust.history.map(x => x.id === old.id ? nextEntry : x) : [...(cust.history || []), nextEntry];
+        const nextList = state.customers.map(x => x.id === cust.id ? { ...x, history: nextHistory } : x);
+        if (await persist({ customers: nextList }, `Update history for ${cust.name}`)) modalEl.close();
+      };
+      const delBtn = document.getElementById('delHistBtn');
+      if (delBtn) delBtn.onclick = async () => {
+        if (!confirm('确定删除这条沟通记录？')) return;
+        const nextList = state.customers.map(x => x.id === cust.id ? { ...x, history: x.history.filter(i => i.id !== h.id) } : x);
+        if (await persist({ customers: nextList }, `Delete history for ${cust.name}`)) modalEl.close();
+      };
+    },
+    editOdm(id) {
+      const old = state.odmCustomers.find(x => x.id === id);
+      const r = old || { id: uid('odm'), region: state.odmRegion !== 'all' ? state.odmRegion : '东亚', country: '', type: '', name: '', status: '待开发', progress: '', product: '', models: '', opportunity: '', volume: '', shipment26: '', potential: '', contact: '', contactInfo: '', note: '' };
+      openModal(`
+        <div class="modal-head"><h2>${old ? '编辑 ODM 客户' : '新增 ODM 客户'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
+        <form id="odmForm" class="form-stack">
+          <div class="formgrid">
+            <label>大区 *<input name="region" required maxlength="40" value="${esc(r.region)}"></label>
+            <label>国家/地区 *<input name="country" required maxlength="60" value="${esc(r.country)}"></label>
+            <label>客户名称 *<input name="name" required maxlength="120" value="${esc(r.name)}"></label>
+            <label>客户类型<input name="type" maxlength="60" value="${esc(r.type)}"></label>
+            <label>合作状态<select name="status">${ODM_STATUSES.map(s => `<option ${s === r.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+            <label>项目进展<input name="progress" maxlength="160" value="${esc(r.progress)}"></label>
+            <label>订单总量<input name="volume" maxlength="80" value="${esc(r.volume)}"></label>
+            <label>26年出货金额<input name="shipment26" maxlength="80" value="${esc(r.shipment26)}"></label>
+            <label>业务潜力<input name="potential" maxlength="80" value="${esc(r.potential)}"></label>
+            <label>联系人<input name="contact" maxlength="100" value="${esc(r.contact)}"></label>
+            <label>联系方式<input name="contactInfo" maxlength="200" value="${esc(r.contactInfo)}"></label>
+          </div>
+          <label>产品/方向<textarea name="product" rows="2" maxlength="300">${esc(r.product)}</textarea></label>
+          <label>合作型号<textarea name="models" rows="2" maxlength="600">${esc(r.models)}</textarea></label>
+          <label>后续合作机会<textarea name="opportunity" rows="2" maxlength="400">${esc(r.opportunity)}</textarea></label>
+          <label>备注<textarea name="note" rows="3" maxlength="1000">${esc(r.note)}</textarea></label>
+          <div class="modal-foot">
+            <div>${old ? `<button type="button" class="danger" id="delOdmBtn">删除</button>` : ''}</div>
+            <div class="actions"><button type="button" onclick="document.getElementById('modal').close()">取消</button><button type="submit" class="primary">保存</button></div>
+          </div>
+        </form>`);
+      document.getElementById('odmForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const fields = ['region', 'country', 'type', 'name', 'status', 'progress', 'product', 'models', 'opportunity', 'volume', 'shipment26', 'potential', 'contact', 'contactInfo', 'note'];
+        const nextRow = { id: r.id };
+        for (const f of fields) nextRow[f] = String(fd.get(f) || '').trim();
+        const nextList = old ? state.odmCustomers.map(x => x.id === old.id ? nextRow : x) : [...state.odmCustomers, nextRow];
+        if (await persist({ odmCustomers: nextList }, `${old ? 'Update' : 'Add'} ODM: ${nextRow.name}`)) modalEl.close();
+      };
+      const delBtn = document.getElementById('delOdmBtn');
+      if (delBtn) delBtn.onclick = async () => {
+        if (!confirm(`确定删除 ODM 客户「${r.name}」？`)) return;
+        const nextList = state.odmCustomers.filter(x => x.id !== r.id);
+        if (await persist({ odmCustomers: nextList }, `Delete ODM: ${r.name}`)) modalEl.close();
+      };
+    },
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.token && !state.busy) loadData(true);
+  });
+
+  (async () => {
+    await loadVault();
+    render();
+    if (state.token) await loadData();
+  })();
+})();
