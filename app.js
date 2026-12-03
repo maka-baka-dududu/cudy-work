@@ -65,11 +65,24 @@
       return `<p class="mail-p ${sigStart >= 0 && i >= sigStart ? 'mail-sig' : ''}">${html}</p>`;
     }).join('');
   }
-  function formatRichMail(raw) {
+  function parseMailParts(raw) {
     const clean = String(raw || '').replace(/\r\n?/g, '\n').trim();
-    if (!clean) return '<div class="mail-card"><div class="mail-body"><p class="muted">暂无原文</p></div></div>';
+    if (!clean) return { zh: '', orig: '' };
+    const zhIdx = clean.indexOf('【中文翻译】');
+    const origIdx = clean.indexOf('【邮件原文】');
+    if (zhIdx >= 0 && origIdx > zhIdx) {
+      return { zh: clean.slice(zhIdx + 6, origIdx).trim(), orig: clean.slice(origIdx + 6).trim() };
+    }
+    if (origIdx >= 0 && zhIdx > origIdx) {
+      return { orig: clean.slice(origIdx + 6, zhIdx).trim(), zh: clean.slice(zhIdx + 6).trim() };
+    }
+    return { zh: '', orig: clean };
+  }
+  function formatSingleMail(raw, isZh = false) {
+    const clean = String(raw || '').replace(/\r\n?/g, '\n').trim();
+    if (!clean) return '<p class="muted">暂无内容</p>';
     const lines = clean.split('\n');
-    const headerRe = /^(From|To|Cc|Bcc|Date|Sent|Subject|Reply-To|发件人|收件人|抄送|日期|时间|主题|文件夹)\s*[:：]\s*(.+)$/i;
+    const headerRe = /^(From|To|Cc|Bcc|Date|Sent|Subject|Reply-To|发件人|发送时间|收件人|抄送|日期|时间|主题|文件夹)\s*[:：]\s*(.+)$/i;
     const headers = [];
     let idx = 0;
     while (idx < lines.length) {
@@ -80,18 +93,40 @@
       else break;
     }
     const bodyLines = lines.slice(idx);
-    const quoteRe = /^(On .+ wrote:|-{3,}\s*Original Message|-{3,}\s*Forwarded message|_{5,}|在 .+ 写道[:：]|From:\s+.+@.+|发件人[:：]\s+.+@.+)/i;
+    const quoteRe = isZh
+      ? /^(---|【前情|【历史|在 .+ 写道[:：]|原始邮件)/i
+      : /^(On .+ wrote:|-{3,}\s*Original Message|-{3,}\s*Forwarded message|_{5,})/i;
     let splitAt = -1;
     for (let i = 0; i < bodyLines.length; i++) {
       const t = bodyLines[i].trim();
-      if (i > 0 && quoteRe.test(t)) { splitAt = i; break; }
-      if (i > 1 && /^>/.test(t) && bodyLines.slice(i, i + 3).filter(x => /^>/.test(x.trim())).length >= 2) { splitAt = i; break; }
+      if (i > 1 && quoteRe.test(t)) { splitAt = i; break; }
+      if (!isZh && i > 1 && /^>/.test(t) && bodyLines.slice(i, i + 3).filter(x => /^>/.test(x.trim())).length >= 2) { splitAt = i; break; }
     }
     const mainText = (splitAt >= 0 ? bodyLines.slice(0, splitAt) : bodyLines).join('\n').trim();
-    const quoteText = splitAt >= 0 ? bodyLines.slice(splitAt).join('\n').trim() : '';
-    const headerHtml = headers.length ? `<dl class="mail-headers">${headers.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${linkify(v)}</dd></div>`).join('')}</dl>` : '';
-    const quoteHtml = quoteText ? `<details class="mail-quote"><summary>展开引用历史邮件</summary><div class="mail-quote-body">${renderParagraphs(quoteText, false)}</div></details>` : '';
-    return `<div class="mail-card">${headerHtml}<div class="mail-body">${renderParagraphs(mainText || clean, true)}${quoteHtml}</div></div>`;
+    const quoteText = splitAt >= 0 ? bodyLines.slice(splitAt).join('\n').replace(/^---+\s*/, '').trim() : '';
+    const headerHtml = headers.length ? `<div class="mail-meta-strip">${headers.map(([k, v]) => `<span><b>${esc(k)}：</b>${linkify(v)}</span>`).join('')}</div>` : '';
+    const quoteHtml = quoteText ? `<details class="mail-quote"><summary>${isZh ? '展开历史引用（中文）' : '展开历史引用（原文）'}</summary><div class="mail-quote-body">${renderParagraphs(quoteText, false)}</div></details>` : '';
+    return `${headerHtml}<div class="mail-prose">${renderParagraphs(mainText || clean, true)}${quoteHtml}</div>`;
+  }
+  function formatRichMail(raw) {
+    const { zh, orig } = parseMailParts(raw);
+    if (!zh) {
+      return `<div class="mail-box"><div class="mail-bar"><span class="eyebrow">邮件原文</span><button type="button" class="ghost-btn" data-copy="${esc(orig)}" onclick="CudyApp.copyText(this)">复制</button></div><div class="mail-pane-body">${formatSingleMail(orig, false)}</div></div>`;
+    }
+    return `<div class="mail-box" data-mail-mode="zh">
+      <div class="mail-bar">
+        <div class="seg-group">
+          <button type="button" class="seg-btn is-active" onclick="CudyApp.switchMailTab(this,'zh')">中文翻译</button>
+          <button type="button" class="seg-btn" onclick="CudyApp.switchMailTab(this,'orig')">邮件原文</button>
+          <button type="button" class="seg-btn" onclick="CudyApp.switchMailTab(this,'both')">双语对照</button>
+        </div>
+        <button type="button" class="ghost-btn" data-copy="${esc(orig)}" onclick="CudyApp.copyText(this)">复制原文</button>
+      </div>
+      <div class="mail-panes">
+        <div class="mail-pane-body is-zh">${formatSingleMail(zh, true)}</div>
+        <div class="mail-pane-body is-orig">${formatSingleMail(orig, false)}</div>
+      </div>
+    </div>`;
   }
   function formatBgBlocks(text) {
     const clean = String(text || '').replace(/\r\n?/g, '\n').trim();
@@ -327,9 +362,9 @@
               <time class="muted" style="font-size:12px">${esc(h.date)}</time>
             </summary>
             <div class="comm-body">
-              ${h.summary ? `<div class="comm-digest"><span class="eyebrow">沟通摘要</span><p>${linkify(h.summary).replace(/\n/g, '<br>')}</p></div>` : ''}
-              ${h.body ? `<details class="raw-mail"><summary><span>邮件原文</span><button type="button" class="ghost-btn" data-copy="${esc(h.body)}" onclick="event.stopPropagation();event.preventDefault();CudyApp.copyText(this)">复制原文</button></summary>${formatRichMail(h.body)}</details>` : ''}
-              <div class="actions"><button type="button" onclick="CudyApp.editContact('${c.id}','${h.id}')">编辑记录</button></div>
+              ${h.summary ? `<div class="comm-lead">${linkify(h.summary).replace(/\n/g, '<br>')}</div>` : ''}
+              ${h.body ? formatRichMail(h.body) : ''}
+              <div class="actions"><button type="button" class="ghost-btn" onclick="CudyApp.editContact('${c.id}','${h.id}')">编辑记录</button></div>
             </div>
           </details>`).join('') || '<div class="card empty">暂无沟通记录。</div>'}
       </section>`;
@@ -573,6 +608,13 @@
 
   window.CudyApp = {
     switchTab(tab) { state.tab = tab; state.customerId = ''; state.query = ''; render(); },
+    switchMailTab(btn, mode) {
+      const box = btn?.closest('.mail-box');
+      if (!box) return;
+      box.dataset.mailMode = mode;
+      box.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('is-active'));
+      btn.classList.add('is-active');
+    },
     openCustomer(id) { state.customerId = id; render(); },
     jumpCustomer(id) { state.tab = 'customers'; state.customerId = id; state.query = ''; render(); },
     openOdmPreset(region = 'all', status = 'all') {
