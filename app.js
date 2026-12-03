@@ -341,26 +341,31 @@
     const rows = state.customers.filter(c => !term || [c.name, c.country, c.contact, c.email, c.revenue, c.scale, c.customs, c.background, c.stage, c.nextStep].filter(Boolean).join('\n').toLowerCase().includes(term))
       .map(c => ({ c, recent: recentDate(c.history) }))
       .sort((a, b) => b.recent.localeCompare(a.recent) || a.c.name.localeCompare(b.c.name));
+    const cell = (c, field, val, multiline = false, cls = '') =>
+      `<td class="editable-cell ${cls}" title="点击直接编辑" onclick="event.stopPropagation();CudyApp.inlineEdit('customer','${c.id}','${field}',this,${multiline})">${multiline ? `<div class="clamp-3">${esc(val || '—')}</div>` : esc(val || '—')}</td>`;
     return `
-      <div class="toolbar">
+      <div class="filter-bar">
         <div class="search-box"><input type="search" id="searchInput" placeholder="搜索客户公司、国家、联系人、邮箱、背景…" value="${esc(state.query)}"></div>
+        <div class="filter-spacer"></div>
         <div class="actions">
           <button type="button" onclick="CudyApp.refresh()">刷新</button>
           <button type="button" class="primary" onclick="CudyApp.editCustomer('')">＋ 新增客户</button>
         </div>
       </div>
+      <div class="edit-hint"><span>提示：点击任意单元格即可直接修改并自动保存；点击公司名称查看完整档案与邮件原文。</span><span>共 ${rows.length} 家</span></div>
       ${rows.length ? `<div class="card table-wrap"><table class="crm-table">
-        <thead><tr><th>客户公司</th><th>地区</th><th>联系人</th><th>邮箱</th><th>年营收</th><th>体量 / 人数</th><th>海关数据</th><th>背景</th><th>阶段 / 跟进</th></tr></thead>
-        <tbody>${rows.map(({ c, recent }) => `<tr onclick="CudyApp.openCustomer('${c.id}')">
-          <td style="min-width:190px;max-width:240px"><b>${esc(c.name)}</b>${c.website ? `<small>${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 38))}</small>` : ''}</td>
-          <td class="col-nowrap">${esc(c.country || '—')}</td>
-          <td>${esc(c.contact || '—')}</td>
-          <td class="cell-email">${esc(c.email || '—')}</td>
-          <td><div class="clamp-3">${esc(c.revenue || '—')}</div></td>
-          <td><div class="clamp-3">${esc(c.scale || '—')}</div></td>
-          <td><div class="clamp-3">${esc(c.customs || '—')}</div></td>
-          <td><div class="clamp-3">${esc(c.background || '—')}</div></td>
-          <td class="col-nowrap"><span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span>${recent ? `<small>最近 ${recent}</small>` : ''}${c.followUp ? `<small>跟进 ${c.followUp}</small>` : ''}</td>
+        <thead><tr><th>客户公司</th><th>地区</th><th>联系人</th><th>邮箱</th><th>年营收</th><th>体量 / 人数</th><th>海关数据</th><th>背景</th><th>阶段</th><th style="width:52px"></th></tr></thead>
+        <tbody>${rows.map(({ c, recent }) => `<tr>
+          <td style="min-width:190px;max-width:240px;cursor:pointer" onclick="CudyApp.openCustomer('${c.id}')"><b>${esc(c.name)}</b>${c.website ? `<small>${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 38))}</small>` : ''}${recent ? `<small>最近联系 ${recent}</small>` : ''}</td>
+          ${cell(c, 'country', c.country, false, 'col-nowrap')}
+          ${cell(c, 'contact', c.contact, false)}
+          ${cell(c, 'email', c.email, false, 'cell-email')}
+          ${cell(c, 'revenue', c.revenue, true)}
+          ${cell(c, 'scale', c.scale, true)}
+          ${cell(c, 'customs', c.customs, true)}
+          ${cell(c, 'background', c.background, true)}
+          <td class="col-nowrap editable-cell" title="点击切换阶段" onclick="event.stopPropagation();CudyApp.inlineSelect('customer','${c.id}','stage',this)"><span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span></td>
+          <td class="col-nowrap"><button type="button" class="row-act-btn" title="弹窗编辑或删除" onclick="event.stopPropagation();CudyApp.editCustomer('${c.id}')">⋯</button></td>
         </tr>`).join('')}</tbody>
       </table></div>` : `<div class="card empty">${state.loaded ? '没有匹配的客户记录。' : '正在加载客户数据…'}</div>`}`;
   }
@@ -374,50 +379,55 @@
       (state.odmStatus === 'all' || r.status === state.odmStatus) &&
       (!term || Object.values(r).filter(Boolean).join('\n').toLowerCase().includes(term))
     );
-    const statusPills = `<button type="button" class="odm-pill st-all ${state.odmStatus === 'all' ? 'is-active' : ''}" onclick="CudyApp.odmFilter('status','all')">全部状态 ${all.length}</button>` +
-      ODM_STATUSES.map(st => `<button type="button" class="odm-pill st-${st} ${state.odmStatus === st ? 'is-active' : ''}" onclick="CudyApp.odmFilter('status','${st}')">${state.odmStatus === st ? '✓ ' : ''}${st} ${all.filter(r => r.status === st).length}</button>`).join('');
-    const regionPills = `<button type="button" class="${state.odmRegion === 'all' ? 'primary' : ''}" onclick="CudyApp.odmFilter('region','all')">全部大区 (${all.length})</button>` +
-      regions.map(rg => `<button type="button" class="${state.odmRegion === rg ? 'primary' : ''}" onclick="CudyApp.odmFilter('region',${esc(JSON.stringify(rg))})">${esc(rg)} (${all.filter(r => r.region === rg).length})</button>`).join('');
+    const segButtons = `<button type="button" class="seg-btn ${state.odmStatus === 'all' ? 'is-active' : ''}" onclick="CudyApp.odmFilter('status','all')">全部 ${all.length}</button>` +
+      ODM_STATUSES.map(st => `<button type="button" class="seg-btn ${state.odmStatus === st ? 'is-active' : ''}" onclick="CudyApp.odmFilter('status','${st}')"><span class="seg-dot d-${st}"></span>${st} ${all.filter(r => r.status === st).length}</button>`).join('');
+    const regionOpts = `<option value="all" ${state.odmRegion === 'all' ? 'selected' : ''}>全部大区 (${all.length})</option>` +
+      regions.map(rg => `<option value="${esc(rg)}" ${state.odmRegion === rg ? 'selected' : ''}>${esc(rg)} (${all.filter(r => r.region === rg).length})</option>`).join('');
     const byRegion = new Map();
     for (const r of filtered) {
       const rg = r.region || '其他';
       if (!byRegion.has(rg)) byRegion.set(rg, []);
       byRegion.get(rg).push(r);
     }
-    const cols = '<colgroup><col style="width:6%"><col style="width:5%"><col style="width:9%"><col style="width:6.5%"><col style="width:7%"><col style="width:10%"><col style="width:10%"><col style="width:9.5%"><col style="width:5%"><col style="width:7%"><col style="width:4.5%"><col style="width:5%"><col style="width:5.5%"><col style="width:10%"></colgroup>';
+    const cols = '<colgroup><col style="width:5.5%"><col style="width:5%"><col style="width:8.5%"><col style="width:6.5%"><col style="width:7%"><col style="width:9.5%"><col style="width:9.5%"><col style="width:9%"><col style="width:5%"><col style="width:6.5%"><col style="width:4.5%"><col style="width:5%"><col style="width:5.5%"><col style="width:9.5%"><col style="width:3.5%"></colgroup>';
+    const cell = (r, field, val, multiline = false, cls = '', bold = false) =>
+      `<td class="editable-cell ${cls}" title="点击直接编辑" onclick="event.stopPropagation();CudyApp.inlineEdit('odm','${r.id}','${field}',this,${multiline})">${multiline ? `<div class="clamp-3">${esc(val || '—')}</div>` : (bold ? `<b>${esc(val || '—')}</b>` : esc(val || '—'))}</td>`;
     const groups = [...byRegion.entries()].map(([rg, rows]) => `
       <section>
         <h2 class="odm-region-title">${esc(rg)} <small>${rows.length} 家</small></h2>
         <div class="card table-wrap"><table class="crm-table odm-table">${cols}
-          <thead><tr><th>国家/地区</th><th>类型</th><th>客户</th><th>合作状态</th><th>项目进展</th><th>产品/方向</th><th>合作型号</th><th>后续机会</th><th>订单总量</th><th>26年出货</th><th>潜力</th><th>联系人</th><th>联系方式</th><th>备注</th></tr></thead>
-          <tbody>${rows.map(r => `<tr onclick="CudyApp.editOdm('${r.id}')">
-            <td><b>${esc(r.country || '—')}</b></td>
-            <td>${esc(r.type || '—')}</td>
-            <td><b>${esc(r.name)}</b></td>
-            <td><span class="odm-badge st-${r.status}">${esc(r.status)}</span></td>
-            <td><div class="clamp-3">${esc(r.progress || '—')}</div></td>
-            <td><div class="clamp-3">${esc(r.product || '—')}</div></td>
-            <td><div class="clamp-3">${esc(r.models || '—')}</div></td>
-            <td><div class="clamp-3">${esc(r.opportunity || '—')}</div></td>
-            <td>${esc(r.volume || '—')}</td>
-            <td>${esc(r.shipment26 || '—')}</td>
-            <td>${esc(r.potential || '—')}</td>
-            <td>${esc(r.contact || '—')}</td>
-            <td class="odm-contact">${esc(r.contactInfo || '—')}</td>
-            <td><div class="clamp-3">${esc(r.note || '—')}</div></td>
+          <thead><tr><th>国家/地区</th><th>类型</th><th>客户</th><th>合作状态</th><th>项目进展</th><th>产品/方向</th><th>合作型号</th><th>后续机会</th><th>订单总量</th><th>26年出货</th><th>潜力</th><th>联系人</th><th>联系方式</th><th>备注</th><th></th></tr></thead>
+          <tbody>${rows.map(r => `<tr>
+            ${cell(r, 'country', r.country, false, '', true)}
+            ${cell(r, 'type', r.type, false)}
+            ${cell(r, 'name', r.name, false, '', true)}
+            <td class="editable-cell" title="点击切换状态" onclick="event.stopPropagation();CudyApp.inlineSelect('odm','${r.id}','status',this)"><span class="odm-badge st-${r.status}">${esc(r.status)}</span></td>
+            ${cell(r, 'progress', r.progress, true)}
+            ${cell(r, 'product', r.product, true)}
+            ${cell(r, 'models', r.models, true)}
+            ${cell(r, 'opportunity', r.opportunity, true)}
+            ${cell(r, 'volume', r.volume, false)}
+            ${cell(r, 'shipment26', r.shipment26, false)}
+            ${cell(r, 'potential', r.potential, false)}
+            ${cell(r, 'contact', r.contact, false)}
+            ${cell(r, 'contactInfo', r.contactInfo, false, 'odm-contact')}
+            ${cell(r, 'note', r.note, true)}
+            <td><button type="button" class="row-act-btn" title="弹窗编辑或删除" onclick="event.stopPropagation();CudyApp.editOdm('${r.id}')">⋯</button></td>
           </tr>`).join('')}</tbody>
         </table></div>
       </section>`).join('');
     return `
-      <div class="toolbar">
-        <div class="search-box"><input type="search" id="searchInput" placeholder="搜索 ODM 客户、国家、产品型号、联系人、备注…" value="${esc(state.query)}"></div>
+      <div class="filter-bar">
+        <div class="search-box"><input type="search" id="searchInput" placeholder="搜索 ODM 客户、国家、型号、备注…" value="${esc(state.query)}"></div>
+        <select class="filter-select" aria-label="按大区筛选" onchange="CudyApp.odmFilter('region',this.value)">${regionOpts}</select>
+        <div class="seg-group" role="group" aria-label="按合作状态筛选">${segButtons}</div>
+        <div class="filter-spacer"></div>
         <div class="actions">
           <button type="button" onclick="CudyApp.refresh()">刷新</button>
-          <button type="button" class="primary" onclick="CudyApp.editOdm('')">＋ 新增 ODM 客户</button>
+          <button type="button" class="primary" onclick="CudyApp.editOdm('')">＋ 新增</button>
         </div>
       </div>
-      <div class="odm-pills">${statusPills}</div>
-      <div class="odm-regions">${regionPills}</div>
+      <div class="edit-hint"><span>提示：像表格一样直接点任意格子即可行内编辑（回车或点空白处自动保存）；点最右侧「⋯」可全字段编辑或删除。</span><span>当前显示 ${filtered.length} / ${all.length} 家</span></div>
       ${groups || `<div class="card empty">${state.loaded ? '没有匹配的 ODM 客户。' : '正在加载 ODM 数据…'}</div>`}`;
   }
 
@@ -460,9 +470,65 @@
     refresh() { loadData(); },
     logout() { state.token = ''; localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); render(); },
     odmFilter(kind, value) {
-      if (kind === 'region') state.odmRegion = (value === 'all' || state.odmRegion === value) ? 'all' : value;
+      if (kind === 'region') state.odmRegion = value || 'all';
       if (kind === 'status') state.odmStatus = (value === 'all' || state.odmStatus === value) ? 'all' : value;
       render();
+    },
+    inlineEdit(kind, id, field, td, multiline = false) {
+      if (!td || td.querySelector('input,textarea,select')) return;
+      const list = kind === 'odm' ? state.odmCustomers : state.customers;
+      const row = list.find(x => x.id === id);
+      if (!row) return;
+      const orig = String(row[field] ?? '');
+      const el = document.createElement(multiline ? 'textarea' : 'input');
+      el.className = multiline ? 'inline-textarea' : 'inline-input';
+      el.value = orig;
+      td.innerHTML = '';
+      td.appendChild(el);
+      el.focus();
+      if (!multiline) el.select();
+      let done = false;
+      const commit = async (save) => {
+        if (done) return;
+        done = true;
+        const nextVal = el.value.trim();
+        if (!save || nextVal === orig) { render(); return; }
+        const nextList = list.map(x => x.id === id ? { ...x, [field]: nextVal } : x);
+        const patch = kind === 'odm' ? { odmCustomers: nextList } : { customers: nextList };
+        await persist(patch, `Inline edit ${row.name} (${field})`);
+      };
+      el.addEventListener('blur', () => commit(true));
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); commit(false); }
+        else if (e.key === 'Enter' && (!multiline || e.metaKey || e.ctrlKey)) { e.preventDefault(); el.blur(); }
+      });
+    },
+    inlineSelect(kind, id, field, td) {
+      if (!td || td.querySelector('select')) return;
+      const list = kind === 'odm' ? state.odmCustomers : state.customers;
+      const row = list.find(x => x.id === id);
+      if (!row) return;
+      const opts = kind === 'odm' ? ODM_STATUSES : STAGES;
+      const orig = String(row[field] ?? opts[0]);
+      const sel = document.createElement('select');
+      sel.className = 'inline-select';
+      sel.innerHTML = opts.map(o => `<option value="${esc(o)}" ${o === orig ? 'selected' : ''}>${esc(o)}</option>`).join('');
+      td.innerHTML = '';
+      td.appendChild(sel);
+      sel.focus();
+      let done = false;
+      const commit = async (save) => {
+        if (done) return;
+        done = true;
+        const nextVal = sel.value;
+        if (!save || nextVal === orig) { render(); return; }
+        const nextList = list.map(x => x.id === id ? { ...x, [field]: nextVal } : x);
+        const patch = kind === 'odm' ? { odmCustomers: nextList } : { customers: nextList };
+        await persist(patch, `Inline status ${row.name} -> ${nextVal}`);
+      };
+      sel.addEventListener('change', () => commit(true));
+      sel.addEventListener('blur', () => commit(false));
+      sel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); commit(false); } });
     },
     async copyText(btn) {
       try {
