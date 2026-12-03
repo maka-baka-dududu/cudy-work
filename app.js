@@ -251,8 +251,7 @@
       <main class="login-shell">
         <form class="login-card" id="loginForm">
           <span class="login-badge">Cudy Workspace</span>
-          <h1>Cudy 团队客户工作台</h1>
-          <p>${hasVault ? '内部客户档案与 ODM 客户表协同平台。请输入团队访问密码进入。' : '请输入团队访问密码或仓库专用访问令牌进入。'}</p>
+          <h1 style="margin-bottom:20px">CudyODM客户工作台</h1>
           <label for="passcodeInput">${hasVault ? '团队访问密码' : '团队密码 / 专用 Token'}</label>
           <input id="passcodeInput" name="passcode" type="password" autocomplete="current-password" required placeholder="${hasVault ? '输入团队密码…' : '输入密码或 github_pat_…'}">
           <button type="submit" class="primary">进入工作台</button>
