@@ -402,10 +402,11 @@
         </div>
       </div>
       <div class="edit-hint"><span>提示：点击公司名称查看完整档案与邮件翻译；点击其他任意单元格可直接行内编辑并自动保存。</span><span>显示 ${rows.length} / ${all.length} 家</span></div>
-      ${rows.length ? `<div class="card table-wrap"><table class="crm-table">
-        <thead><tr><th>客户公司</th><th>地区</th><th>联系人</th><th>邮箱</th><th>年营收</th><th>体量 / 人数</th><th>海关数据</th><th>背景</th><th>阶段</th><th style="width:52px"></th></tr></thead>
+      ${rows.length ? `<div class="card table-wrap"><table class="crm-table inquiry-table">
+        <colgroup><col style="width:13%"><col style="width:5.5%"><col style="width:7.5%"><col style="width:10%"><col style="width:10%"><col style="width:9.5%"><col style="width:11.5%"><col style="width:24.5%"><col style="width:6%"><col style="width:2.5%"></colgroup>
+        <thead><tr><th>客户公司</th><th>地区</th><th>联系人</th><th>邮箱</th><th>年营收</th><th>体量 / 人数</th><th>海关数据</th><th>背景</th><th>阶段</th><th></th></tr></thead>
         <tbody>${rows.map(({ c, recent }) => `<tr>
-          <td style="min-width:190px;max-width:240px;cursor:pointer" onclick="CudyApp.openCustomer('${c.id}')"><b>${esc(c.name)}</b>${c.website ? `<small>${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 38))}</small>` : ''}${recent ? `<small>最近联系 ${recent}</small>` : ''}</td>
+          <td style="cursor:pointer" onclick="CudyApp.openCustomer('${c.id}')"><b>${esc(c.name)}</b>${c.website ? `<small>${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 38))}</small>` : ''}${recent ? `<small>最近 ${recent}</small>` : ''}</td>
           ${cell(c, 'country', c.country, false, 'col-nowrap')}
           ${cell(c, 'contact', c.contact, false)}
           ${cell(c, 'email', c.email, false, 'cell-email')}

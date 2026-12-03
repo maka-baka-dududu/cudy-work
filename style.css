@@ -343,6 +343,9 @@ input:focus, select:focus, textarea:focus {
   background: #e5e7eb;
   color: var(--muted);
 }
+.inquiry-table { table-layout: fixed; width: 100%; min-width: 1060px; }
+.inquiry-table th, .inquiry-table td { padding: 11px 10px; overflow-wrap: anywhere; }
+.inquiry-table .cell-email { min-width: 0; max-width: none; }
 .odm-table { table-layout: fixed; width: 100%; min-width: 1060px; font-size: 12.5px; }
 .odm-table th, .odm-table td { padding: 9px 8px; overflow-wrap: anywhere; }
 .odm-table td b { font-size: 12.5px; }
