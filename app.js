@@ -301,7 +301,7 @@
       <section class="card profile-card">
         <div class="profile-head">
           <div>
-            <span class="eyebrow">Cudy 客户档案</span>
+            <span class="eyebrow">Cudy 询盘客户档案</span>
             <h2>${esc(c.name)}</h2>
             <div class="meta-pills">
               ${c.country ? `<span>${esc(c.country)}</span>` : ''}
@@ -461,7 +461,7 @@
         </div>
         <div class="actions">
           <button type="button" onclick="CudyApp.refresh()">刷新数据</button>
-          <button type="button" onclick="CudyApp.editCustomer('')">＋ 新增 Cudy 客户</button>
+          <button type="button" onclick="CudyApp.editCustomer('')">＋ 新增 Cudy 询盘客户</button>
           <button type="button" class="primary" onclick="CudyApp.editOdm('')">＋ 新增 ODM 客户</button>
         </div>
       </section>
@@ -494,9 +494,9 @@
         <button type="button" class="module-card" onclick="CudyApp.switchTab('customers')">
           <div>
             <div class="module-head"><span class="module-icon">◎</span><span class="stage-badge st-new">${custs.length} 家</span></div>
-            <div style="margin-top:12px"><b>Cudy 客户档案</b><span class="desc">海外询盘客户、年营收/体量/海关背调、沟通时间线与排版后的邮件原文，支持行内编辑。</span></div>
+            <div style="margin-top:12px"><b>Cudy 询盘客户</b><span class="desc">海外询盘客户、年营收/体量/海关背调、沟通时间线与排版后的邮件原文，支持行内编辑。</span></div>
           </div>
-          <span class="module-foot">进入 Cudy 客户 →</span>
+          <span class="module-foot">进入 Cudy 询盘客户 →</span>
         </button>
         <button type="button" class="module-card" onclick="CudyApp.openOdmPreset('all','all')">
           <div>
@@ -516,7 +516,7 @@
 
       <section class="home-split">
         <div class="card home-panel">
-          <div class="home-panel-head"><h3>最近联系的 Cudy 客户</h3><button type="button" onclick="CudyApp.switchTab('customers')">查看全部 →</button></div>
+          <div class="home-panel-head"><h3>最近联系的 Cudy 询盘客户</h3><button type="button" onclick="CudyApp.switchTab('customers')">查看全部 →</button></div>
           <div class="recent-list">
             ${recentCusts.map(({ c, recent }) => `<button type="button" class="recent-item" onclick="CudyApp.jumpCustomer('${c.id}')">
               <div style="min-width:0"><b>${esc(c.name)}</b><small>${esc([c.country, c.contact, recent ? '最近 ' + recent : ''].filter(Boolean).join(' · '))}</small></div>
@@ -547,7 +547,7 @@
             <span class="brand-title" style="cursor:pointer" onclick="CudyApp.switchTab('home')">Cudy 工作台</span>
             <nav class="tabs">
               <button type="button" class="${state.tab === 'home' ? 'is-active' : ''}" onclick="CudyApp.switchTab('home')">主页</button>
-              <button type="button" class="${state.tab === 'customers' ? 'is-active' : ''}" onclick="CudyApp.switchTab('customers')">Cudy 客户 (${state.customers.length})</button>
+              <button type="button" class="${state.tab === 'customers' ? 'is-active' : ''}" onclick="CudyApp.switchTab('customers')">Cudy 询盘客户 (${state.customers.length})</button>
               <button type="button" class="${state.tab === 'odm' ? 'is-active' : ''}" onclick="CudyApp.switchTab('odm')">ODM 客户表 (${state.odmCustomers.length})</button>
             </nav>
           </div>
@@ -659,7 +659,7 @@
       const old = state.customers.find(x => x.id === id);
       const c = old || { id: uid('cust'), name: '', country: '', contact: '', email: '', revenue: '', scale: '', customs: '', website: '', background: '', stage: '新询盘', nextStep: '', followUp: '', history: [] };
       openModal(`
-        <div class="modal-head"><h2>${old ? '编辑客户资料' : '新增 Cudy 客户'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
+        <div class="modal-head"><h2>${old ? '编辑客户资料' : '新增 Cudy 询盘客户'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
         <form id="custForm" class="form-stack">
           <div class="formgrid">
             <label>客户公司 *<input name="name" required maxlength="120" value="${esc(c.name)}"></label>
