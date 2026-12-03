@@ -12,7 +12,7 @@
     token: sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '',
     vault: null,
     vaultLoaded: false,
-    tab: 'customers',
+    tab: 'home',
     customerId: '',
     query: '',
     odmRegion: 'all',
@@ -431,6 +431,111 @@
       ${groups || `<div class="card empty">${state.loaded ? '没有匹配的 ODM 客户。' : '正在加载 ODM 数据…'}</div>`}`;
   }
 
+  function renderHomeTab() {
+    const custs = state.customers;
+    const odms = state.odmCustomers;
+    const coopCount = odms.filter(r => r.status === '已合作').length;
+    const followCount = odms.filter(r => r.status === '跟进中').length;
+    const todoCount = odms.filter(r => r.status === '待开发').length;
+    const regionsMap = new Map();
+    for (const r of odms) {
+      const rg = r.region || '其他';
+      if (!regionsMap.has(rg)) regionsMap.set(rg, { total: 0, coop: 0 });
+      const cur = regionsMap.get(rg);
+      cur.total++;
+      if (r.status === '已合作') cur.coop++;
+    }
+    const regionStats = [...regionsMap.entries()].sort((a, b) => b[1].total - a[1].total);
+    const maxRegion = regionStats.length ? regionStats[0][1].total : 1;
+    const recentCusts = custs.map(c => ({ c, recent: recentDate(c.history) }))
+      .sort((a, b) => b.recent.localeCompare(a.recent) || a.c.name.localeCompare(b.c.name))
+      .slice(0, 6);
+
+    return `
+      <section class="home-hero">
+        <div>
+          <span class="eyebrow">Cudy Workspace</span>
+          <h1>团队业务工作台</h1>
+          <p>集中管理询盘客户档案、全球 ODM 客户推进与后续扩展业务模块。</p>
+        </div>
+        <div class="actions">
+          <button type="button" onclick="CudyApp.refresh()">刷新数据</button>
+          <button type="button" onclick="CudyApp.editCustomer('')">＋ 新增 Cudy 客户</button>
+          <button type="button" class="primary" onclick="CudyApp.editOdm('')">＋ 新增 ODM 客户</button>
+        </div>
+      </section>
+
+      <section class="kpi-grid">
+        <button type="button" class="kpi-card" onclick="CudyApp.switchTab('customers')">
+          <span class="kpi-label">Cudy 询盘客户</span>
+          <div class="kpi-num">${custs.length}</div>
+          <div class="kpi-sub">含背景核查与邮件记录</div>
+        </button>
+        <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','all')">
+          <span class="kpi-label">ODM 客户总数</span>
+          <div class="kpi-num">${odms.length}</div>
+          <div class="kpi-sub">覆盖 ${regionStats.length} 个全球大区</div>
+        </button>
+        <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','已合作')">
+          <span class="kpi-label"><span class="seg-dot d-已合作"></span>ODM 已合作</span>
+          <div class="kpi-num">${coopCount}</div>
+          <div class="kpi-sub">点击直接筛出已合作客户</div>
+        </button>
+        <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','跟进中')">
+          <span class="kpi-label"><span class="seg-dot d-跟进中"></span>跟进中 / 待开发</span>
+          <div class="kpi-num">${followCount} <span class="muted" style="font-size:15px;font-weight:500">/ ${todoCount}</span></div>
+          <div class="kpi-sub">点击查看跟进中 ODM 项目</div>
+        </button>
+      </section>
+
+      <h2 class="home-section-title">工作模块</h2>
+      <section class="module-grid">
+        <button type="button" class="module-card" onclick="CudyApp.switchTab('customers')">
+          <div>
+            <div class="module-head"><span class="module-icon">◎</span><span class="stage-badge st-new">${custs.length} 家</span></div>
+            <div style="margin-top:12px"><b>Cudy 客户档案</b><span class="desc">海外询盘客户、年营收/体量/海关背调、沟通时间线与排版后的邮件原文，支持行内编辑。</span></div>
+          </div>
+          <span class="module-foot">进入 Cudy 客户 →</span>
+        </button>
+        <button type="button" class="module-card" onclick="CudyApp.openOdmPreset('all','all')">
+          <div>
+            <div class="module-head"><span class="module-icon">▦</span><span class="stage-badge st-won">${odms.length} 家</span></div>
+            <div style="margin-top:12px"><b>ODM 客户表</b><span class="desc">全球 9 大区客户池、合作状态、型号、26 年出货金额与后续机会，点格子即可直接编辑。</span></div>
+          </div>
+          <span class="module-foot">进入 ODM 客户表 →</span>
+        </button>
+        <div class="module-card is-placeholder">
+          <div>
+            <div class="module-head"><span class="module-icon">＋</span><span class="eyebrow">扩展预留</span></div>
+            <div style="margin-top:12px"><b>更多业务模块</b><span class="desc">后续可按需接入：会议纪要、产品型号与报价表、渠道资料库、跟进日历等模块。</span></div>
+          </div>
+          <span class="muted" style="font-size:12px">随时扩展接入</span>
+        </div>
+      </section>
+
+      <section class="home-split">
+        <div class="card home-panel">
+          <div class="home-panel-head"><h3>最近联系的 Cudy 客户</h3><button type="button" onclick="CudyApp.switchTab('customers')">查看全部 →</button></div>
+          <div class="recent-list">
+            ${recentCusts.map(({ c, recent }) => `<button type="button" class="recent-item" onclick="CudyApp.jumpCustomer('${c.id}')">
+              <div style="min-width:0"><b>${esc(c.name)}</b><small>${esc([c.country, c.contact, recent ? '最近 ' + recent : ''].filter(Boolean).join(' · '))}</small></div>
+              <span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span>
+            </button>`).join('') || '<p class="muted">暂无客户记录</p>'}
+          </div>
+        </div>
+        <div class="card home-panel">
+          <div class="home-panel-head"><h3>ODM 全球大区分布</h3><button type="button" onclick="CudyApp.openOdmPreset('all','all')">进入总表 →</button></div>
+          <div class="region-bars">
+            ${regionStats.map(([rg, info]) => `<button type="button" class="region-bar-row" onclick="CudyApp.openOdmPreset(${esc(JSON.stringify(rg))},'all')">
+              <span class="region-bar-name">${esc(rg)}</span>
+              <span class="region-bar-track"><span class="region-bar-fill" style="width:${Math.max(6, Math.round((info.total / maxRegion) * 100))}%"></span></span>
+              <span class="region-bar-val">${info.total} 家${info.coop ? ` · ${info.coop}合作` : ''}</span>
+            </button>`).join('') || '<p class="muted">暂无 ODM 数据</p>'}
+          </div>
+        </div>
+      </section>`;
+  }
+
   function render() {
     if (!state.token) { renderLogin(); return; }
     const timeLabel = state.updatedAt ? `更新于 ${new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}` : '已连接';
@@ -438,8 +543,9 @@
       <header class="topbar">
         <div class="topbar-inner">
           <div class="brand">
-            <span class="brand-title">Cudy 客户工作台</span>
+            <span class="brand-title" style="cursor:pointer" onclick="CudyApp.switchTab('home')">Cudy 工作台</span>
             <nav class="tabs">
+              <button type="button" class="${state.tab === 'home' ? 'is-active' : ''}" onclick="CudyApp.switchTab('home')">主页</button>
               <button type="button" class="${state.tab === 'customers' ? 'is-active' : ''}" onclick="CudyApp.switchTab('customers')">Cudy 客户 (${state.customers.length})</button>
               <button type="button" class="${state.tab === 'odm' ? 'is-active' : ''}" onclick="CudyApp.switchTab('odm')">ODM 客户表 (${state.odmCustomers.length})</button>
             </nav>
@@ -451,7 +557,7 @@
         </div>
       </header>
       <main class="container">
-        ${state.tab === 'customers' ? renderCustomersTab() : renderOdmTab()}
+        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'customers' ? renderCustomersTab() : renderOdmTab()}
       </main>`;
     const input = document.getElementById('searchInput');
     if (input) {
@@ -467,6 +573,15 @@
   window.CudyApp = {
     switchTab(tab) { state.tab = tab; state.customerId = ''; state.query = ''; render(); },
     openCustomer(id) { state.customerId = id; render(); },
+    jumpCustomer(id) { state.tab = 'customers'; state.customerId = id; state.query = ''; render(); },
+    openOdmPreset(region = 'all', status = 'all') {
+      state.tab = 'odm';
+      state.customerId = '';
+      state.query = '';
+      state.odmRegion = region;
+      state.odmStatus = status;
+      render();
+    },
     refresh() { loadData(); },
     logout() { state.token = ''; localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); render(); },
     odmFilter(kind, value) {
