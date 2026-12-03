@@ -198,10 +198,13 @@
     }
   }
 
-  async function persist(patch, note = 'Update Cudy workspace data') {
+  async function persist(patchOrUpdater, note = 'Update Cudy workspace data', attempt = 0) {
     state.busy = true;
     render();
     try {
+      const patch = typeof patchOrUpdater === 'function'
+        ? patchOrUpdater({ customers: state.customers, odmCustomers: state.odmCustomers })
+        : patchOrUpdater;
       const nextDoc = {
         customers: patch.customers ?? state.customers,
         odmCustomers: patch.odmCustomers ?? state.odmCustomers,
@@ -218,12 +221,11 @@
           branch: 'main',
         }),
       });
-      if (status === 409) {
-        toast('其他同事刚刚保存了新修改，正在为你刷新最新版本…');
+      if ((status === 409 || status === 422) && attempt < 2) {
         await loadData(true);
-        return false;
+        return await persist(patchOrUpdater, note, attempt + 1);
       }
-      if (!ok) throw new Error(data.message || '保存失败');
+      if (!ok) throw new Error(data.message || `保存失败 (HTTP ${status})`);
       state.sha = data.content?.sha || state.sha;
       state.customers = nextDoc.customers;
       state.odmCustomers = nextDoc.odmCustomers;
@@ -394,7 +396,7 @@
       `<td class="editable-cell ${cls}" title="点击直接编辑" onclick="event.stopPropagation();CudyApp.inlineEdit('odm','${r.id}','${field}',this,${multiline})">${multiline ? `<div class="clamp-3">${esc(val || '—')}</div>` : (bold ? `<b>${esc(val || '—')}</b>` : esc(val || '—'))}</td>`;
     const groups = [...byRegion.entries()].map(([rg, rows]) => `
       <section>
-        <h2 class="odm-region-title">${esc(rg)} <small>${rows.length} 家</small></h2>
+        <div class="odm-region-head"><h2 class="odm-region-title">${esc(rg)} <small>${rows.length} 家</small></h2><button type="button" class="ghost-btn" onclick="CudyApp.editOdm('',${esc(JSON.stringify(rg))})">＋ 新增到${esc(rg)}</button></div>
         <div class="card table-wrap"><table class="crm-table odm-table">${cols}
           <thead><tr><th>国家/地区</th><th>类型</th><th>客户</th><th>合作状态</th><th>项目进展</th><th>产品/方向</th><th>合作型号</th><th>后续机会</th><th>订单总量</th><th>26年出货</th><th>潜力</th><th>联系人</th><th>联系方式</th><th>备注</th><th></th></tr></thead>
           <tbody>${rows.map(r => `<tr>
@@ -608,9 +610,12 @@
         done = true;
         const nextVal = el.value.trim();
         if (!save || nextVal === orig) { render(); return; }
-        const nextList = list.map(x => x.id === id ? { ...x, [field]: nextVal } : x);
-        const patch = kind === 'odm' ? { odmCustomers: nextList } : { customers: nextList };
-        await persist(patch, `Inline edit ${row.name} (${field})`);
+        await persist(
+          ({ customers, odmCustomers }) => kind === 'odm'
+            ? { odmCustomers: odmCustomers.map(x => x.id === id ? { ...x, [field]: nextVal } : x) }
+            : { customers: customers.map(x => x.id === id ? { ...x, [field]: nextVal } : x) },
+          `Inline edit ${row.name} (${field})`
+        );
       };
       el.addEventListener('blur', () => commit(true));
       el.addEventListener('keydown', (e) => {
@@ -678,10 +683,16 @@
         </form>`);
       document.getElementById('custForm').onsubmit = async (e) => {
         e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
+        if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
         const fd = new FormData(e.target);
         const nextRow = { ...c, name: String(fd.get('name') || '').trim(), country: String(fd.get('country') || '').trim(), contact: String(fd.get('contact') || '').trim(), email: String(fd.get('email') || '').trim(), revenue: String(fd.get('revenue') || '').trim(), scale: String(fd.get('scale') || '').trim(), customs: String(fd.get('customs') || '').trim(), website: String(fd.get('website') || '').trim(), background: String(fd.get('background') || '').trim(), stage: String(fd.get('stage') || '新询盘'), nextStep: String(fd.get('nextStep') || '').trim(), followUp: String(fd.get('followUp') || '').trim() };
-        const nextList = old ? state.customers.map(x => x.id === old.id ? nextRow : x) : [...state.customers, nextRow];
-        if (await persist({ customers: nextList }, `${old ? 'Update' : 'Add'} customer: ${nextRow.name}`)) modalEl.close();
+        const ok = await persist(
+          ({ customers }) => ({ customers: old ? customers.map(x => x.id === old.id ? nextRow : x) : [...customers, nextRow] }),
+          `${old ? 'Update' : 'Add'} customer: ${nextRow.name}`
+        );
+        if (ok) modalEl.close();
+        else if (btn) { btn.disabled = false; btn.textContent = '保存'; }
       };
       const delBtn = document.getElementById('delCustBtn');
       if (delBtn) delBtn.onclick = async () => {
@@ -725,9 +736,9 @@
         if (await persist({ customers: nextList }, `Delete history for ${cust.name}`)) modalEl.close();
       };
     },
-    editOdm(id) {
+    editOdm(id, presetRegion = '') {
       const old = state.odmCustomers.find(x => x.id === id);
-      const r = old || { id: uid('odm'), region: state.odmRegion !== 'all' ? state.odmRegion : '东亚', country: '', type: '', name: '', status: '待开发', progress: '', product: '', models: '', opportunity: '', volume: '', shipment26: '', potential: '', contact: '', contactInfo: '', note: '' };
+      const r = old || { id: uid('odm'), region: presetRegion || (state.odmRegion !== 'all' ? state.odmRegion : '东亚'), country: '', type: '', name: '', status: '待开发', progress: '', product: '', models: '', opportunity: '', volume: '', shipment26: '', potential: '', contact: '', contactInfo: '', note: '' };
       openModal(`
         <div class="modal-head"><h2>${old ? '编辑 ODM 客户' : '新增 ODM 客户'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
         <form id="odmForm" class="form-stack">
@@ -755,12 +766,18 @@
         </form>`);
       document.getElementById('odmForm').onsubmit = async (e) => {
         e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
+        if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
         const fd = new FormData(e.target);
         const fields = ['region', 'country', 'type', 'name', 'status', 'progress', 'product', 'models', 'opportunity', 'volume', 'shipment26', 'potential', 'contact', 'contactInfo', 'note'];
         const nextRow = { id: r.id };
         for (const f of fields) nextRow[f] = String(fd.get(f) || '').trim();
-        const nextList = old ? state.odmCustomers.map(x => x.id === old.id ? nextRow : x) : [...state.odmCustomers, nextRow];
-        if (await persist({ odmCustomers: nextList }, `${old ? 'Update' : 'Add'} ODM: ${nextRow.name}`)) modalEl.close();
+        const ok = await persist(
+          ({ odmCustomers }) => ({ odmCustomers: old ? odmCustomers.map(x => x.id === old.id ? nextRow : x) : [...odmCustomers, nextRow] }),
+          `${old ? 'Update' : 'Add'} ODM: ${nextRow.name}`
+        );
+        if (ok) modalEl.close();
+        else if (btn) { btn.disabled = false; btn.textContent = '保存'; }
       };
       const delBtn = document.getElementById('delOdmBtn');
       if (delBtn) delBtn.onclick = async () => {

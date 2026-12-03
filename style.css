@@ -312,6 +312,8 @@ input:focus, select:focus, textarea:focus {
 .st-已合作 { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
 .st-跟进中 { background: #dbeafe; color: #1e40af; border-color: #bfdbfe; }
 .st-待开发 { background: #ffe4e6; color: #9f1239; border-color: #fecdd3; }
+.odm-region-head { display: flex; align-items: center; justify-content: space-between; margin: 22px 0 10px; gap: 10px; }
+.odm-region-head .odm-region-title { margin: 0; }
 .odm-region-title {
   font-size: 15px;
   font-weight: 700;
