@@ -331,6 +331,7 @@
       <div class="toolbar">
         <button type="button" onclick="CudyApp.openCustomer('')">← 返回客户列表</button>
         <div class="actions">
+          <button type="button" onclick="CudyApp.openDueDiligence('${c.id}')">🔍 客户背调</button>
           <button type="button" onclick="CudyApp.editCustomer('${c.id}')">编辑客户资料</button>
           <button type="button" class="primary" onclick="CudyApp.editContact('${c.id}')">＋ 记录沟通</button>
         </div>
@@ -351,7 +352,7 @@
         </div>
         <div class="fact-grid">${facts.map(([k, v]) => `<div class="fact-card"><span class="fact-label">${k}</span><div class="fact-val">${esc(v)}</div></div>`).join('')}</div>
         <div class="detail-cols">
-          <div class="detail-panel"><h3>客户背景</h3><div class="bg-stack">${formatBgBlocks(c.background)}</div></div>
+          <div class="detail-panel"><div class="detail-panel-head"><h3>客户背景</h3><button type="button" class="ghost-btn" onclick="CudyApp.openDueDiligence('${c.id}')">🔍 一键背调 / SOP</button></div><div class="bg-stack">${formatBgBlocks(c.background)}</div></div>
           <div class="detail-panel"><h3>下一步跟进</h3><p style="margin:0;white-space:pre-wrap;line-height:1.75">${esc(c.nextStep || '待安排')}</p>${c.followUp ? `<div class="meta-pills" style="margin-top:12px"><span>计划跟进：${esc(c.followUp)}</span></div>` : ''}</div>
         </div>
       </section>
@@ -397,6 +398,7 @@
         <div class="seg-group" role="group" aria-label="按阶段筛选">${stageSeg}</div>
         <div class="filter-spacer"></div>
         <div class="actions">
+          <button type="button" onclick="CudyApp.openDueDiligence()">🔍 客户背调 SOP</button>
           <button type="button" onclick="CudyApp.refresh()">刷新</button>
           <button type="button" class="primary" onclick="CudyApp.editCustomer('')">＋ 新增客户</button>
         </div>
@@ -473,6 +475,7 @@
         <div class="seg-group" role="group" aria-label="按合作状态筛选">${segButtons}</div>
         <div class="filter-spacer"></div>
         <div class="actions">
+          <button type="button" onclick="CudyApp.openDueDiligence()">🔍 客户背调 SOP</button>
           <button type="button" onclick="CudyApp.refresh()">刷新</button>
           <button type="button" class="primary" onclick="CudyApp.editOdm('')">＋ 新增</button>
         </div>
@@ -795,6 +798,118 @@
         const nextList = state.customers.map(x => x.id === cust.id ? { ...x, history: x.history.filter(i => i.id !== h.id) } : x);
         if (await persist({ customers: nextList }, `Delete history for ${cust.name}`)) modalEl.close();
       };
+    },
+    openDueDiligence(id = '') {
+      const cust = id ? state.customers.find(x => x.id === id) : null;
+      const initName = cust?.name || '';
+      const initDomain = cust?.website ? cust.website.replace(/^https?:\/\//i, '').replace(/\/.*$/, '') : '';
+      const dims = [
+        ['1. 海关与进出口数据（看真实采购与前任代工厂）', [
+          '高透明提单级：美国（US CBP）、印度、拉美（巴西/墨西哥/秘鲁/智利/哥伦比亚/阿根廷）、独联体（俄/哈/乌）、越南、印尼、巴基斯坦、菲律宾——可查具体发货人/中国代工厂、HS 编码、重量与频次。',
+          '半透明/隐去收货人：欧盟/英国（GDPR）、日韩、中东（阿联酋/沙特/阿曼）——实操上通过中国/印度/越南出口摘要或美国转运提单反推。',
+          'Cudy 核心 HS Code：8517.62（路由器/AP/交换机/4G-5G CPE/ONT）、8517.69（通信设备）、8517.70/71/79（PCBA/天线/SKD 散件）、8504.40（PoE/电源）。',
+          '反向穿透绝招：一旦在 ImportYeti / Volza / Panjiva 查到对方过往供应商（如 TP-Link、Tenda、Zyxel、Sercomm、Arcadyan、GL.iNet），即可判断其价格带、芯片偏好与真实年采量。'
+        ]],
+        ['2. 国内外工商登记与企业信用（天眼查 + 各国官方库）', [
+          '中国大陆：天眼查、企查查、爱企查、国家企业信用信息公示系统（gsxt.gov.cn）、中国海关企业信用公示（credit.customs.gov.cn）。硬核看实缴资本、社保参保人数、关联工厂、涉诉与中标记录。',
+          '欧美权威库：OpenCorporates（全球聚合）、英国 Companies House（免费公开完整财报与实控人）、爱尔兰 CRO、法国 Pappers（免费看营收人数）、德国 North Data、欧盟 VIES（VAT 税号）、美国 SEC EDGAR / SAM.gov。',
+          '亚太/俄语/中东：韩国 DART（年报营收）+ BizNo/JobKorea；日本法人番号；台湾 findbiz/MOPS；香港 ICRIS；俄罗斯 Rusprofile/Checko（免费看准确营收人数）；哈萨克斯坦 Kompra/Uchet；土耳其 İTO/MERSIS；印度 ZaubaCorp/MCA；伊朗 RasmiO/IranTalent；巴西 CNPJ。'
+        ]],
+        ['3. 网通/电信行业硬核背调（Cudy ODM 最值钱）', [
+          '无线电型号核准库反查：美国 FCC ID（fccid.io 可直接看内部拆机照、芯片方案与原 ODM 厂！）、韩国 KC/RRA、印尼 SDPPI/DJID、巴西 ANATEL、台湾 NCC、日本 TELEC、欧盟 DoC。',
+          'ISP / 运营商真实规模：查 bgp.he.net、PeeringDB、APNIC/RIPE/AFRINIC/LACNIC WHOIS——看有没有独立 ASN、持有多少 IPv4（/24 小 WISP vs /16 区域大网）及上游带宽。',
+          '电信监管牌照与研发实力：查各国通信管理局（ARPCE/NCC/BTK/CRA/TRA）牌照；查 Wi-Fi Alliance 认证机型、GitHub 与 OpenWrt 社区代码活跃度，验证“自研固件”真伪。'
+        ]],
+        ['4. 年营收、体量/人数与融资信号', [
+          '上市公司直接查交易所财报（SEC / DART / 港交所）；私营企业交叉核对 LinkedIn（在职人数 + 岗位分布，看有无真硬件/嵌入式/采购岗）、PitchBook、Crunchbase、D&B。',
+          '当地招聘站反查（极准）：JobKorea、IranTalent、Kariyer.net、hh.ru、Indeed、BOSS直聘——从在招职位与薪资规模判断真实团队实力。'
+        ]],
+        ['5. 渠道动销、域名年龄与实地地址核验', [
+          '主流电商查自有品牌在售 SKU、价位与评论数：Amazon、MercadoLibre、Trendyol、Coupang、Ozon/Wildberries、Shopee/Lazada、MediaMarkt/DNS。',
+          'WHOIS 查域名注册年份（警惕刚注册数周却自称老牌大厂）、Wayback Machine 看历史业务演变、Google Maps / Street View 核实厂房或写字楼地址真伪。'
+        ]],
+        ['6. 联系人身份与决策链核实', [
+          '核对发件邮箱域名与官网是否一致；使用 Gmail/Yahoo/QQ 等免费邮箱时需额外核实官方身份。',
+          '通过 LinkedIn、官网管理层页、行业展会（MWC/Computex/GITEX/CES）核实职位（Founder/CTO/工程总监/采购经理/贸易中介）及真实决策权。'
+        ]],
+        ['7. 风控、合规与异常红线（外贸必查）', [
+          '制裁与出口管制：筛查 OFAC SDN、EU/UN 制裁清单与美国 BIS 实体清单；涉及伊朗、俄罗斯、白俄罗斯等高敏地区，提前标明合规、芯片限制与收汇风险。',
+          '跨行业预警：工商/海关主营农产品、大宗化工或贸易代理却突然询盘数千台路由器时，标明“跨界待核实（自用/孵化/代采）”。',
+          '供应商反向开发信识别：辨别对方是买家还是来推销代工/安防的供应商，反向推销标“暂停”。'
+        ]],
+        ['8. 档案口径与客户初评铁律', [
+          '严禁杜撰：查不到公开数据时写清“未公开 / 公开渠道未查到明细（原因）”。',
+          '背景分块：严格拆分【已核实事实】（附来源链接）与【客户来信自述】，并给 A/B/C/D 初评（A 成熟运营商/大牌，B 成长期软硬件项目，C 初创/小单/跨界待核实，D 信息极少或反向推销）。'
+        ]]
+      ];
+      const buildLinks = (rawName, rawDomain) => {
+        const q = String(rawName || '').trim();
+        const d = String(rawDomain || '').replace(/^https?:\/\//i, '').replace(/^www\./i, '').split('/')[0].trim();
+        const enc = s => encodeURIComponent(s);
+        const term = q || d || 'TP-Link';
+        const g = s => `https://www.google.com/search?q=${enc(s)}`;
+        return [
+          ['海关与提单', [
+            ['ImportYeti（美线查代工厂）', `https://www.importyeti.com/search?q=${enc(term)}`],
+            ['Google 查 HS 851762 提单', g(`"${term}" ("851762" OR "8517.62" OR "customs" OR "shipment" OR "bill of lading")`)],
+            ['Volza 进出口摘要', g(`site:volza.com "${term}"`)],
+            ['Panjiva / Trademo 摘要', g(`(site:panjiva.com OR site:trademo.com OR site:eximpedia.app) "${term}"`)],
+            ['中国海关企业信用公示', 'http://credit.customs.gov.cn/']
+          ]],
+          ['国内外工商与信用', [
+            ['天眼查（中国大陆）', `https://www.tianyancha.com/search?key=${enc(term)}`],
+            ['企查查（中国大陆）', `https://www.qcc.com/web/search?key=${enc(term)}`],
+            ['OpenCorporates（全球工商）', `https://opencorporates.com/companies?q=${enc(term)}`],
+            ['英国 Companies House', `https://find-and-update.company-information.service.gov.uk/search?q=${enc(term)}`],
+            ['法国 Pappers（营收人数）', `https://www.pappers.fr/recherche?q=${enc(term)}`],
+            ['韩国 DART 电子公示', 'https://dart.fss.or.kr/'],
+            ['俄语区 Rusprofile', g(`site:rusprofile.ru OR site:kompra.kz "${term}"`)]
+          ]],
+          ['网通 / 电信硬核背调', [
+            ['FCC ID（拆机与前任代工厂）', g(`site:fccid.io "${term}"`)],
+            ['bgp.he.net（查 ISP ASN/IP）', `https://bgp.he.net/search?search%5Bsearch%5D=${enc(term)}&commit=Search`],
+            ['PeeringDB（运营商互联）', `https://www.peeringdb.com/search?q=${enc(term)}`],
+            ['Wi-Fi Alliance 认证机型', g(`site:wi-fi.org "${term}"`)],
+            ['GitHub / OpenWrt 研发查验', g(`(site:github.com OR site:openwrt.org) "${term}"`)],
+            ['韩国 KC / 印尼 SDPPI 核准', g(`"${term}" ("KC certification" OR "rra.go.kr" OR "SDPPI" OR "ANATEL")`)]
+          ]],
+          ['规模 / 渠道 / 地址 / 风控', [
+            ['LinkedIn 公司与员工', g(`site:linkedin.com/company "${term}"`)],
+            ['Crunchbase / PitchBook', g(`(site:crunchbase.com OR site:pitchbook.com) "${term}"`)],
+            ['Wayback Machine（建站史）', `https://web.archive.org/web/*/${d || term}`],
+            ['WHOIS 查域名年龄', `https://who.is/whois/${enc(d || term)}`],
+            ['Google Maps 查地址真伪', `https://www.google.com/maps/search/${enc(term)}`],
+            ['Amazon 搜品牌在售', `https://www.amazon.com/s?k=${enc(term)}`],
+            ['OFAC 制裁名单筛查', 'https://sanctionssearch.ofac.treas.gov/']
+          ]]
+        ];
+      };
+      openModal(`
+        <div class="modal-head"><div><span class="eyebrow">CUDY DUE DILIGENCE SOP</span><h2 style="margin:2px 0 0">客户背景调查手册 &amp; 一键背调工具</h2></div><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
+        <div class="dd-modal-body">
+          <div class="dd-skill-banner">
+            <b>已接入 Antigravity 自动背调 Skill：</b><code>cudy-customer-due-diligence</code>
+            <span>今后每封新询盘都会严格按以下 8 大维度多源交叉核查并自动写入客户档案。</span>
+          </div>
+          <div class="dd-launcher">
+            <div class="dd-inputs">
+              <label>目标公司 / 品牌名<input id="cudyDdName" type="text" value="${esc(initName)}" placeholder="输入任意公司名，实时刷新下方直达链接…"></label>
+              <label>官网域名（选填）<input id="cudyDdDomain" type="text" value="${esc(initDomain)}" placeholder="例如 seetrol.com"></label>
+            </div>
+            <div id="cudyDdLinks" class="dd-link-groups"></div>
+          </div>
+          <h3 class="dd-sec-title">8 大维度完整背调方法论（Skill 标准流程）</h3>
+          <div class="dd-grid">${dims.map(([title, items]) => `<section class="dd-card"><h4>${esc(title)}</h4><ul>${items.map(it => `<li>${esc(it)}</li>`).join('')}</ul></section>`).join('')}</div>
+        </div>`);
+      const renderLinks = () => {
+        const box = document.getElementById('cudyDdLinks');
+        if (!box) return;
+        const groups = buildLinks(document.getElementById('cudyDdName')?.value, document.getElementById('cudyDdDomain')?.value);
+        box.innerHTML = groups.map(([gTitle, links]) => `<div class="dd-link-group"><b>${esc(gTitle)}</b><div class="dd-chips">${links.map(([label, href]) => `<a class="dd-chip" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`).join('')}</div></div>`).join('');
+      };
+      renderLinks();
+      document.getElementById('cudyDdName')?.addEventListener('input', renderLinks);
+      document.getElementById('cudyDdDomain')?.addEventListener('input', renderLinks);
     },
     editOdm(id, presetRegion = '') {
       const old = state.odmCustomers.find(x => x.id === id);
