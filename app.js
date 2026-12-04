@@ -17,6 +17,8 @@
     query: '',
     custCountry: 'all',
     custStage: 'all',
+    custDateRange: 'all',
+    custSort: 'date_desc',
     odmRegion: 'all',
     odmStatus: 'all',
     customers: [],
@@ -377,16 +379,50 @@
     const selected = state.customerId ? state.customers.find(x => x.id === state.customerId) : null;
     if (selected) return renderCustomerDetail(selected);
     const all = state.customers;
+    const withDate = all.map(c => ({ c, recent: recentDate(c.history) }));
+    const nowDate = new Date();
+    const localIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const daysAgo = n => localIso(new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - n));
+    const thisMonth = localIso(nowDate).slice(0, 7);
+    const lastMonth = localIso(new Date(nowDate.getFullYear(), nowDate.getMonth() - 1, 1)).slice(0, 7);
+    const matchDateRange = (recent, range) => {
+      if (!range || range === 'all') return true;
+      if (!recent) return false;
+      if (range === '7d') return recent >= daysAgo(6);
+      if (range === '30d') return recent >= daysAgo(29);
+      if (range === 'this_month') return recent.slice(0, 7) === thisMonth;
+      if (range === 'last_month') return recent.slice(0, 7) === lastMonth;
+      return recent.slice(0, 7) === range;
+    };
+    const months = [...new Set(withDate.map(x => x.recent ? x.recent.slice(0, 7) : '').filter(Boolean))].sort((a, b) => b.localeCompare(a));
     const term = state.query.trim().toLowerCase();
     const countries = [...new Set(all.map(c => c.country).filter(Boolean))];
-    const rows = all.filter(c =>
+    const rows = withDate.filter(({ c, recent }) =>
       (state.custCountry === 'all' || c.country === state.custCountry) &&
       (state.custStage === 'all' || c.stage === state.custStage) &&
+      matchDateRange(recent, state.custDateRange) &&
       (!term || [c.name, c.country, c.contact, c.email, c.revenue, c.scale, c.customs, c.background, c.stage, c.nextStep].filter(Boolean).join('\n').toLowerCase().includes(term))
-    ).map(c => ({ c, recent: recentDate(c.history) }))
-      .sort((a, b) => b.recent.localeCompare(a.recent) || a.c.name.localeCompare(b.c.name));
+    ).sort((a, b) => {
+      if (state.custSort === 'date_asc') return (a.recent || '9999-99-99').localeCompare(b.recent || '9999-99-99') || a.c.name.localeCompare(b.c.name);
+      if (state.custSort === 'country_asc') return (a.c.country || 'zzz').localeCompare(b.c.country || 'zzz', 'zh-Hans-CN') || b.recent.localeCompare(a.recent);
+      if (state.custSort === 'name_asc') return a.c.name.localeCompare(b.c.name);
+      if (state.custSort === 'followup_asc') return (a.c.followUp || '9999-99-99').localeCompare(b.c.followUp || '9999-99-99') || b.recent.localeCompare(a.recent);
+      return b.recent.localeCompare(a.recent) || a.c.name.localeCompare(b.c.name);
+    });
     const countryOpts = `<option value="all" ${state.custCountry === 'all' ? 'selected' : ''}>全部地区 (${all.length})</option>` +
       countries.map(ct => `<option value="${esc(ct)}" ${state.custCountry === ct ? 'selected' : ''}>${esc(ct)} (${all.filter(c => c.country === ct).length})</option>`).join('');
+    const dateOpts = `<option value="all" ${state.custDateRange === 'all' ? 'selected' : ''}>全部时间 (${all.length})</option>` +
+      `<option value="7d" ${state.custDateRange === '7d' ? 'selected' : ''}>近 7 天 (${withDate.filter(x => matchDateRange(x.recent, '7d')).length})</option>` +
+      `<option value="30d" ${state.custDateRange === '30d' ? 'selected' : ''}>近 30 天 (${withDate.filter(x => matchDateRange(x.recent, '30d')).length})</option>` +
+      `<option value="this_month" ${state.custDateRange === 'this_month' ? 'selected' : ''}>本月 (${withDate.filter(x => matchDateRange(x.recent, 'this_month')).length})</option>` +
+      `<option value="last_month" ${state.custDateRange === 'last_month' ? 'selected' : ''}>上月 (${withDate.filter(x => matchDateRange(x.recent, 'last_month')).length})</option>` +
+      (months.length ? `<optgroup label="按月份">${months.map(m => `<option value="${m}" ${state.custDateRange === m ? 'selected' : ''}>${m.slice(0, 4)}年${Number(m.slice(5, 7))}月 (${withDate.filter(x => x.recent.slice(0, 7) === m).length})</option>`).join('')}</optgroup>` : '');
+    const sortOpts = `<option value="date_desc" ${state.custSort === 'date_desc' ? 'selected' : ''}>最新询盘优先</option>` +
+      `<option value="date_asc" ${state.custSort === 'date_asc' ? 'selected' : ''}>最早询盘优先</option>` +
+      `<option value="country_asc" ${state.custSort === 'country_asc' ? 'selected' : ''}>按地区排序</option>` +
+      `<option value="name_asc" ${state.custSort === 'name_asc' ? 'selected' : ''}>按公司名 A–Z</option>` +
+      `<option value="followup_asc" ${state.custSort === 'followup_asc' ? 'selected' : ''}>有计划跟进优先</option>`;
+    const hasFilter = state.custCountry !== 'all' || state.custStage !== 'all' || state.custDateRange !== 'all' || state.custSort !== 'date_desc' || Boolean(term);
     const stageSeg = `<button type="button" class="seg-btn ${state.custStage === 'all' ? 'is-active' : ''}" onclick="CudyApp.custFilter('stage','all')">全部 ${all.length}</button>` +
       STAGES.map(st => { const n = all.filter(c => c.stage === st).length; return n || state.custStage === st ? `<button type="button" class="seg-btn ${state.custStage === st ? 'is-active' : ''}" onclick="CudyApp.custFilter('stage','${st}')">${st} ${n}</button>` : ''; }).join('');
     const cell = (c, field, val, multiline = false, cls = '') =>
@@ -395,7 +431,10 @@
       <div class="filter-bar">
         <div class="search-box"><input type="search" id="searchInput" placeholder="搜索客户公司、国家、联系人、邮箱、背景…" value="${esc(state.query)}"></div>
         <select class="filter-select" aria-label="按地区筛选" onchange="CudyApp.custFilter('country',this.value)">${countryOpts}</select>
+        <select class="filter-select" aria-label="按时间筛选" onchange="CudyApp.custFilter('dateRange',this.value)">${dateOpts}</select>
+        <select class="filter-select" aria-label="排序方式" onchange="CudyApp.custFilter('sort',this.value)">${sortOpts}</select>
         <div class="seg-group" role="group" aria-label="按阶段筛选">${stageSeg}</div>
+        ${hasFilter ? `<button type="button" class="ghost-btn" onclick="CudyApp.custFilter('reset')">重置筛选</button>` : ''}
         <div class="filter-spacer"></div>
         <div class="actions">
           <button type="button" onclick="CudyApp.openDueDiligence()">🔍 客户背调 SOP</button>
@@ -405,10 +444,10 @@
       </div>
       <div class="edit-hint"><span>提示：点击公司名称查看完整档案与邮件翻译；点击其他任意单元格可直接行内编辑并自动保存。</span><span>显示 ${rows.length} / ${all.length} 家</span></div>
       ${rows.length ? `<div class="card table-wrap"><table class="crm-table inquiry-table">
-        <colgroup><col style="width:13%"><col style="width:5.5%"><col style="width:7.5%"><col style="width:10%"><col style="width:10%"><col style="width:9.5%"><col style="width:11.5%"><col style="width:24.5%"><col style="width:6%"><col style="width:2.5%"></colgroup>
-        <thead><tr><th>客户公司</th><th>地区</th><th>联系人</th><th>邮箱</th><th>年营收</th><th>体量 / 人数</th><th>海关数据</th><th>背景</th><th>阶段</th><th></th></tr></thead>
+        <colgroup><col style="width:12%"><col style="width:5.5%"><col style="width:7.5%"><col style="width:9.5%"><col style="width:9.5%"><col style="width:9%"><col style="width:11%"><col style="width:22%"><col style="width:10%"><col style="width:4%"></colgroup>
+        <thead><tr><th>客户公司</th><th>地区</th><th>联系人</th><th>邮箱</th><th>年营收</th><th>体量 / 人数</th><th>海关数据</th><th>背景</th><th>阶段 / 询盘日期</th><th aria-label="操作"></th></tr></thead>
         <tbody>${rows.map(({ c, recent }) => `<tr>
-          <td style="cursor:pointer" onclick="CudyApp.openCustomer('${c.id}')"><b>${esc(c.name)}</b>${c.website ? `<small>${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 38))}</small>` : ''}${recent ? `<small>最近 ${recent}</small>` : ''}</td>
+          <td style="cursor:pointer" onclick="CudyApp.openCustomer('${c.id}')"><b>${esc(c.name)}</b>${c.website ? `<small>${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 38))}</small>` : ''}</td>
           ${cell(c, 'country', c.country, false, 'col-nowrap')}
           ${cell(c, 'contact', c.contact, false)}
           ${cell(c, 'email', c.email, false, 'cell-email')}
@@ -416,10 +455,10 @@
           ${cell(c, 'scale', c.scale, true)}
           ${cell(c, 'customs', c.customs, true)}
           ${cell(c, 'background', c.background, true)}
-          <td class="col-nowrap editable-cell" title="点击切换阶段" onclick="event.stopPropagation();CudyApp.inlineSelect('customer','${c.id}','stage',this)"><span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span></td>
-          <td class="col-nowrap"><button type="button" class="row-act-btn" title="弹窗编辑或删除" onclick="event.stopPropagation();CudyApp.editCustomer('${c.id}')">⋯</button></td>
+          <td class="col-nowrap editable-cell" title="点击切换阶段" onclick="event.stopPropagation();CudyApp.inlineSelect('customer','${c.id}','stage',this)"><span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span>${recent ? `<small class="date-line">${recent}</small>` : ''}${c.followUp ? `<small class="date-line">跟进 ${c.followUp}</small>` : ''}</td>
+          <td class="col-nowrap col-act"><button type="button" class="row-act-btn" title="弹窗编辑或删除" onclick="event.stopPropagation();CudyApp.editCustomer('${c.id}')">⋯</button></td>
         </tr>`).join('')}</tbody>
-      </table></div>` : `<div class="card empty">${state.loaded ? '没有匹配的客户记录。' : '正在加载客户数据…'}</div>`}`;
+      </table></div>` : `<div class="card empty">${state.loaded ? '当前筛选条件下没有匹配的客户记录。' : '正在加载客户数据…'}</div>`}`;
   }
 
   function renderOdmTab() {
@@ -647,6 +686,15 @@
     custFilter(kind, value) {
       if (kind === 'country') state.custCountry = value || 'all';
       if (kind === 'stage') state.custStage = (value === 'all' || state.custStage === value) ? 'all' : value;
+      if (kind === 'dateRange') state.custDateRange = value || 'all';
+      if (kind === 'sort') state.custSort = value || 'date_desc';
+      if (kind === 'reset') {
+        state.custCountry = 'all';
+        state.custStage = 'all';
+        state.custDateRange = 'all';
+        state.custSort = 'date_desc';
+        state.query = '';
+      }
       render();
     },
     odmFilter(kind, value) {
