@@ -474,7 +474,7 @@
         </div>
       </div>
       ${rows.length ? `<div class="card table-wrap"><table class="crm-table inquiry-table">
-        <colgroup><col style="width:27%"><col style="width:8%"><col style="width:21%"><col style="width:12%"><col style="width:11%"><col style="width:9%"><col style="width:9%"><col style="width:3%"></colgroup>
+        <colgroup><col style="width:25%"><col style="width:8%"><col style="width:21%"><col style="width:12%"><col style="width:11%"><col style="width:9%"><col style="width:9%"><col style="width:5%"></colgroup>
         <thead><tr><th>客户公司</th><th>地区</th><th>匹配样机</th><th>年营收</th><th>人数 / 体量</th><th>海关</th><th>阶段 / 日期</th><th aria-label="操作"></th></tr></thead>
         <tbody>${rows.map(({ c, first, recent }) => { const cm = shortCustoms(c.customs); const shownDate = useRecentDate ? recent : first; return `<tr>
           <td style="cursor:pointer" title="点击查看完整档案、联系人与邮件" onclick="CudyApp.openCustomer('${c.id}')"><b>${esc(c.name)}</b>${c.website ? `<small>${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 38))}</small>` : ''}</td>
