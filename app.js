@@ -449,12 +449,7 @@
     const stageSeg = `<button type="button" class="seg-btn ${state.custStage === 'all' ? 'is-active' : ''}" onclick="CudyApp.custFilter('stage','all')">全部 ${all.length}</button>` +
       STAGES.map(st => { const n = all.filter(c => c.stage === st).length; return n || state.custStage === st ? `<button type="button" class="seg-btn ${state.custStage === st ? 'is-active' : ''}" onclick="CudyApp.custFilter('stage','${st}')">${st} ${n}</button>` : ''; }).join('');
     const cell = (c, field, val, multiline = false, cls = '') =>
-      `<td class="editable-cell ${cls}" title="点击直接编辑" onclick="event.stopPropagation();CudyApp.inlineEdit('customer','${c.id}','${field}',this,${multiline})">${multiline ? `<div class="clamp-3">${esc(val || '—')}</div>` : esc(val || '—')}</td>`;
-    const bgCell = (c) => {
-      const v = String(c.background || '').trim();
-      const long = v.length > 75 || v.includes('\n');
-      return `<td class="editable-cell cell-bg" title="点击直接编辑" onclick="event.stopPropagation();CudyApp.inlineEdit('customer','${c.id}','background',this,true)"><div class="bg-clamp">${esc(v || '—')}</div>${long ? `<button type="button" class="bg-toggle" onclick="event.stopPropagation();const d=this.previousElementSibling;const on=d.classList.toggle('is-open');this.textContent=on?'收起 ▴':'展开 ▾'">展开 ▾</button>` : ''}</td>`;
-    };
+      `<td class="editable-cell ${cls}" title="${esc(val ? val + '\n（点击直接编辑）' : '点击直接编辑')}" onclick="event.stopPropagation();CudyApp.inlineEdit('customer','${c.id}','${field}',this,${multiline})"><div class="row-clamp">${esc(val || '—')}</div></td>`;
     return `
       <div class="filter-bar">
         <div class="search-box"><input type="search" id="searchInput" placeholder="搜索客户公司、国家、联系人、邮箱、背景…" value="${esc(state.query)}"></div>
@@ -483,7 +478,7 @@
           ${cell(c, 'revenue', c.revenue, true)}
           ${cell(c, 'scale', c.scale, true)}
           ${cell(c, 'customs', c.customs, true)}
-          ${bgCell(c)}
+          ${cell(c, 'background', c.background, true, 'cell-bg')}
           <td class="col-nowrap editable-cell" title="点击切换阶段" onclick="event.stopPropagation();CudyApp.inlineSelect('customer','${c.id}','stage',this)"><span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span>${recent ? `<small class="date-line">${recent}</small>` : ''}${c.followUp ? `<small class="date-line">跟进 ${c.followUp}</small>` : ''}</td>
           <td class="col-nowrap col-act"><button type="button" class="row-act-btn" title="弹窗编辑或删除" onclick="event.stopPropagation();CudyApp.editCustomer('${c.id}')">⋯</button></td>
         </tr>`).join('')}</tbody>
