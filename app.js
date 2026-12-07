@@ -117,13 +117,9 @@
     if (!zh) {
       return `<div class="mail-box"><div class="mail-bar"><span class="eyebrow">邮件原文</span><button type="button" class="ghost-btn" data-copy="${esc(orig)}" onclick="CudyApp.copyText(this)">复制</button></div><div class="mail-pane-body">${formatSingleMail(orig, false)}</div></div>`;
     }
-    return `<div class="mail-box" data-mail-mode="zh">
+    return `<div class="mail-box" data-mail-mode="both">
       <div class="mail-bar">
-        <div class="seg-group">
-          <button type="button" class="seg-btn is-active" onclick="CudyApp.switchMailTab(this,'zh')">中文翻译</button>
-          <button type="button" class="seg-btn" onclick="CudyApp.switchMailTab(this,'orig')">邮件原文</button>
-          <button type="button" class="seg-btn" onclick="CudyApp.switchMailTab(this,'both')">双语对照</button>
-        </div>
+        <span class="fact-label" style="margin:0">双语对照（左：中文翻译 · 右：邮件原文）</span>
         <button type="button" class="ghost-btn" data-copy="${esc(orig)}" onclick="CudyApp.copyText(this)">复制原文</button>
       </div>
       <div class="mail-panes">
@@ -427,7 +423,7 @@
             <div class="comm-body">
               ${h.questions ? renderQuestionsBlock(h.questions, i === 0 ? (history.length > 1 ? '本轮新问题' : '客户核心问题') : '历史问题') : ''}
               ${h.summary ? `<div class="comm-lead">${linkify(h.summary).replace(/\n/g, '<br>')}</div>` : ''}
-              ${h.body ? `<details class="mail-fold"><summary>查看邮件全文（中文翻译 / 原文 / 双语对照）</summary>${formatRichMail(h.body)}</details>` : ''}
+              ${h.body ? `<details class="mail-fold"><summary>查看邮件正文（双语对照）</summary>${formatRichMail(h.body)}</details>` : ''}
               <div class="actions"><button type="button" class="ghost-btn" onclick="CudyApp.editContact('${c.id}','${h.id}')">编辑记录</button></div>
             </div>
           </details>`).join('') || '<div class="card empty">暂无沟通记录。</div>'}
