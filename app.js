@@ -608,6 +608,28 @@
         </button>
       </section>
 
+      <h2 class="home-section-title">今日待跟进提醒</h2>
+      ${(() => {
+        const nowIso = today();
+        const diff = (a, b) => Math.max(0, Math.floor((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000));
+        const due = [];
+        for (const c of custs) {
+          const last = recentDate(c.history);
+          const age = last ? diff(last, nowIso) : 0;
+          if (c.stage === '新询盘') {
+            due.push({ c, kind: 'daily', age, sub: last ? (age === 0 ? '今日收到 · 每日提醒回复' : `已等待 ${age} 天（${last}）· 每日提醒回复`) : '每日提醒回复' });
+          } else if ((c.stage === '已回复' || c.stage === '跟进中') && (!last || age >= 7)) {
+            due.push({ c, kind: 'weekly', age, sub: `距上次联系 ${age} 天（${last || '—'}）· 每周提醒跟进` });
+          }
+        }
+        due.sort((a, b) => (a.kind === b.kind ? b.age - a.age : (a.kind === 'daily' ? -1 : 1)));
+        if (!due.length) return '<div class="card home-panel" style="margin-bottom:20px"><p class="muted" style="margin:0">今日暂无待回复新询盘或满 7 天待跟进客户。</p></div>';
+        return `<div class="card home-panel" style="margin-bottom:20px"><div class="recent-list">${due.map(d => `<button type="button" class="recent-item" onclick="CudyApp.jumpCustomer('${d.c.id}')">
+          <div style="min-width:0"><b>${d.kind === 'daily' ? '回复新询盘：' : '每周跟进：'}${esc(d.c.name)}</b><small>${esc(d.sub)}</small></div>
+          <span class="stage-badge ${stageTone(d.c.stage)}">${esc(d.c.stage)}</span>
+        </button>`).join('')}</div></div>`;
+      })()}
+
       <h2 class="home-section-title">工作模块</h2>
       <section class="module-grid">
         <button type="button" class="module-card" onclick="CudyApp.switchTab('customers')">
