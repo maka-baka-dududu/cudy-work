@@ -135,7 +135,20 @@
   function renderQuestionsBlock(text) {
     const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(s => s.replace(/^\s*(?:\d+[.)、]\s*|[-*•]\s*)/, '').trim()).filter(Boolean);
     if (!lines.length) return '';
-    return `<div class="comm-questions"><span class="eyebrow">客户核心问题（${lines.length} 项）</span><ol>${lines.map(l => `<li>${linkify(l)}</li>`).join('')}</ol></div>`;
+    return `<div class="comm-questions"><span class="fact-label">客户核心问题 · ${lines.length} 项</span><ol>${lines.map(l => `<li>${linkify(l)}</li>`).join('')}</ol></div>`;
+  }
+  function renderMatchedModels(text) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(s => s.replace(/^\s*(?:\d+[.)、]\s*|[-*•]\s*)/, '').trim()).filter(Boolean);
+    if (!lines.length) return '<p class="muted" style="margin:0;font-size:13.5px">待匹配样机</p>';
+    return `<ul class="model-list">${lines.map(line => {
+      const m = line.match(/^([^—–：:]+?)\s*(?:—|–| - |：|:)\s*(.+)$/);
+      if (m) return `<li><span class="model-chip">${esc(m[1].trim())}</span><span class="model-note">${esc(m[2].trim())}</span></li>`;
+      return `<li><span class="model-chip">${esc(line)}</span></li>`;
+    }).join('')}</ul>`;
+  }
+  function bgPreviewText(text) {
+    const clean = String(text || '').replace(/【[^】]{2,16}】/g, '').replace(/\s+/g, ' ').trim();
+    return clean ? clean.slice(0, 88) + (clean.length > 88 ? '…' : '') : '待补充';
   }
   function formatBgBlocks(text) {
     const clean = String(text || '').replace(/\r\n?/g, '\n').trim();
@@ -334,34 +347,38 @@
   function renderCustomerDetail(c) {
     const history = (c.history || []).slice().reverse().sort((a, b) => b.date.localeCompare(a.date));
     const facts = [['年营收', c.revenue || '待核查'], ['体量 · 人数', c.scale || '待核查'], ['海关数据', c.customs || '待核查']];
+    const metaItems = [
+      c.country ? esc(c.country) : '',
+      c.contact ? esc(c.contact) : '',
+      c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : '',
+      c.website ? `<a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, ''))} ↗</a>` : ''
+    ].filter(Boolean).join('<span class="dot-sep">·</span>');
     return `
       <div class="toolbar">
-        <button type="button" onclick="CudyApp.openCustomer('')">← 返回客户列表</button>
+        <button type="button" onclick="CudyApp.openCustomer('')">← 返回列表</button>
         <div class="actions">
-          <button type="button" onclick="CudyApp.openDueDiligence('${c.id}')">🔍 客户背调</button>
-          <button type="button" onclick="CudyApp.editCustomer('${c.id}')">编辑客户资料</button>
+          <button type="button" onclick="CudyApp.editCustomer('${c.id}')">编辑资料</button>
+          <button type="button" onclick="CudyApp.openDueDiligence('${c.id}')">背调 SOP</button>
           <button type="button" class="primary" onclick="CudyApp.editContact('${c.id}')">＋ 记录沟通</button>
         </div>
       </div>
       <section class="card profile-card">
         <div class="profile-head">
           <div>
-            <span class="eyebrow">Cudy 询盘客户档案</span>
             <h2>${esc(c.name)}</h2>
-            <div class="meta-pills">
-              ${c.country ? `<span>${esc(c.country)}</span>` : ''}
-              ${c.contact ? `<span>联系人：${esc(c.contact)}</span>` : ''}
-              ${c.email ? `<span><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></span>` : ''}
-              ${c.website ? `<span><a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, ''))} ↗</a></span>` : ''}
-            </div>
+            ${metaItems ? `<div class="meta-line">${metaItems}</div>` : ''}
           </div>
           <span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span>
         </div>
-        <div class="fact-grid">${facts.map(([k, v]) => `<div class="fact-card"><span class="fact-label">${k}</span><div class="fact-val">${esc(v)}</div></div>`).join('')}</div>
+        <div class="metrics-strip">${facts.map(([k, v]) => `<div class="metric-col"><span class="fact-label">${k}</span><div class="fact-val">${esc(v)}</div></div>`).join('')}</div>
         <div class="detail-cols">
-          <div class="detail-panel"><div class="detail-panel-head"><h3>客户背景</h3><button type="button" class="ghost-btn" onclick="CudyApp.openDueDiligence('${c.id}')">🔍 一键背调 / SOP</button></div><div class="bg-stack">${formatBgBlocks(c.background)}</div></div>
-          <div class="detail-panel"><h3>下一步跟进</h3><p style="margin:0;white-space:pre-wrap;line-height:1.75">${esc(c.nextStep || '待安排')}</p>${c.followUp ? `<div class="meta-pills" style="margin-top:12px"><span>计划跟进：${esc(c.followUp)}</span></div>` : ''}</div>
+          <div class="detail-sec"><h3>我司匹配样机</h3>${renderMatchedModels(c.matchedModels)}</div>
+          <div class="detail-sec"><h3>下一步跟进</h3><p class="prose">${esc(c.nextStep || '待安排')}</p>${c.followUp ? `<div class="followup-line">计划跟进：${esc(c.followUp)}</div>` : ''}</div>
         </div>
+        <details class="bg-fold">
+          <summary><span class="fact-label" style="margin:0">客户背景与背调</span><span class="bg-preview">${esc(bgPreviewText(c.background))}</span></summary>
+          <div class="bg-fold-body"><div class="bg-stack">${formatBgBlocks(c.background)}</div></div>
+        </details>
       </section>
       <section class="comm-section">
         <div class="comm-head"><h2>沟通记录 <small>${history.length} 条</small></h2></div>
@@ -372,9 +389,9 @@
               <time class="muted" style="font-size:12px">${esc(h.date)}</time>
             </summary>
             <div class="comm-body">
-              ${h.summary ? `<div class="comm-lead">${linkify(h.summary).replace(/\n/g, '<br>')}</div>` : ''}
               ${h.questions ? renderQuestionsBlock(h.questions) : ''}
-              ${h.body ? formatRichMail(h.body) : ''}
+              ${h.summary ? `<div class="comm-lead">${linkify(h.summary).replace(/\n/g, '<br>')}</div>` : ''}
+              ${h.body ? `<details class="mail-fold"><summary>查看邮件全文（中文翻译 / 原文 / 双语对照）</summary>${formatRichMail(h.body)}</details>` : ''}
               <div class="actions"><button type="button" class="ghost-btn" onclick="CudyApp.editContact('${c.id}','${h.id}')">编辑记录</button></div>
             </div>
           </details>`).join('') || '<div class="card empty">暂无沟通记录。</div>'}
@@ -407,7 +424,7 @@
       (state.custCountry === 'all' || c.country === state.custCountry) &&
       (state.custStage === 'all' || c.stage === state.custStage) &&
       matchDateRange(recent, state.custDateRange) &&
-      (!term || [c.name, c.country, c.contact, c.email, c.revenue, c.scale, c.customs, c.background, c.stage, c.nextStep].filter(Boolean).join('\n').toLowerCase().includes(term))
+      (!term || [c.name, c.country, c.contact, c.email, c.matchedModels, c.revenue, c.scale, c.customs, c.background, c.stage, c.nextStep].filter(Boolean).join('\n').toLowerCase().includes(term))
     ).sort((a, b) => {
       if (state.custSort === 'date_asc') return (a.recent || '9999-99-99').localeCompare(b.recent || '9999-99-99') || a.c.name.localeCompare(b.c.name);
       if (state.custSort === 'country_asc') return (a.c.country || 'zzz').localeCompare(b.c.country || 'zzz', 'zh-Hans-CN') || b.recent.localeCompare(a.recent);
@@ -450,13 +467,14 @@
       </div>
       <div class="edit-hint"><span>提示：点击公司名称查看完整档案与邮件翻译；点击其他任意单元格可直接行内编辑并自动保存。</span><span>显示 ${rows.length} / ${all.length} 家</span></div>
       ${rows.length ? `<div class="card table-wrap"><table class="crm-table inquiry-table">
-        <colgroup><col style="width:12%"><col style="width:5.5%"><col style="width:7.5%"><col style="width:9.5%"><col style="width:9.5%"><col style="width:9%"><col style="width:11%"><col style="width:22%"><col style="width:10%"><col style="width:4%"></colgroup>
-        <thead><tr><th>客户公司</th><th>地区</th><th>联系人</th><th>邮箱</th><th>年营收</th><th>体量 / 人数</th><th>海关数据</th><th>背景</th><th>阶段 / 询盘日期</th><th aria-label="操作"></th></tr></thead>
+        <colgroup><col style="width:12%"><col style="width:5.5%"><col style="width:7%"><col style="width:8.5%"><col style="width:11%"><col style="width:8.5%"><col style="width:8%"><col style="width:9%"><col style="width:17%"><col style="width:9.5%"><col style="width:4%"></colgroup>
+        <thead><tr><th>客户公司</th><th>地区</th><th>联系人</th><th>邮箱</th><th>匹配样机</th><th>年营收</th><th>体量 / 人数</th><th>海关数据</th><th>背景</th><th>阶段 / 日期</th><th aria-label="操作"></th></tr></thead>
         <tbody>${rows.map(({ c, recent }) => `<tr>
           <td style="cursor:pointer" onclick="CudyApp.openCustomer('${c.id}')"><b>${esc(c.name)}</b>${c.website ? `<small>${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 38))}</small>` : ''}</td>
           ${cell(c, 'country', c.country, false, 'col-nowrap')}
           ${cell(c, 'contact', c.contact, false)}
           ${cell(c, 'email', c.email, false, 'cell-email')}
+          ${cell(c, 'matchedModels', c.matchedModels, true, 'cell-models')}
           ${cell(c, 'revenue', c.revenue, true)}
           ${cell(c, 'scale', c.scale, true)}
           ${cell(c, 'customs', c.customs, true)}
@@ -775,7 +793,7 @@
     },
     editCustomer(id) {
       const old = state.customers.find(x => x.id === id);
-      const c = old || { id: uid('cust'), name: '', country: '', contact: '', email: '', revenue: '', scale: '', customs: '', website: '', background: '', stage: '新询盘', nextStep: '', followUp: '', history: [] };
+      const c = old || { id: uid('cust'), name: '', country: '', contact: '', email: '', revenue: '', scale: '', customs: '', website: '', matchedModels: '', background: '', stage: '新询盘', nextStep: '', followUp: '', history: [] };
       openModal(`
         <div class="modal-head"><h2>${old ? '编辑客户资料' : '新增 Cudy 询盘客户'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
         <form id="custForm" class="form-stack">
@@ -790,6 +808,7 @@
             <label>跟进阶段<select name="stage">${STAGES.map(s => `<option ${s === c.stage ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
             <label>计划跟进日期<input name="followUp" type="date" value="${esc(c.followUp)}"></label>
           </div>
+          <label>我司匹配样机（每行一条，格式：型号 — 匹配点）<textarea name="matchedModels" rows="3" maxlength="1000" placeholder="例如：M3000 2.5G — AX3000 Mesh（客户实测款）&#10;WR3000S — MT7981 备选单机">${esc(c.matchedModels || '')}</textarea></label>
           <label>海关数据<textarea name="customs" rows="2" maxlength="400">${esc(c.customs)}</textarea></label>
           <label>客户背景<textarea name="background" rows="4" maxlength="4000">${esc(c.background)}</textarea></label>
           <label>下一步跟进<textarea name="nextStep" rows="2" maxlength="1000">${esc(c.nextStep)}</textarea></label>
@@ -803,7 +822,7 @@
         const btn = e.target.querySelector('button[type="submit"]');
         if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
         const fd = new FormData(e.target);
-        const nextRow = { ...c, name: String(fd.get('name') || '').trim(), country: String(fd.get('country') || '').trim(), contact: String(fd.get('contact') || '').trim(), email: String(fd.get('email') || '').trim(), revenue: String(fd.get('revenue') || '').trim(), scale: String(fd.get('scale') || '').trim(), customs: String(fd.get('customs') || '').trim(), website: String(fd.get('website') || '').trim(), background: String(fd.get('background') || '').trim(), stage: String(fd.get('stage') || '新询盘'), nextStep: String(fd.get('nextStep') || '').trim(), followUp: String(fd.get('followUp') || '').trim() };
+        const nextRow = { ...c, name: String(fd.get('name') || '').trim(), country: String(fd.get('country') || '').trim(), contact: String(fd.get('contact') || '').trim(), email: String(fd.get('email') || '').trim(), revenue: String(fd.get('revenue') || '').trim(), scale: String(fd.get('scale') || '').trim(), customs: String(fd.get('customs') || '').trim(), website: String(fd.get('website') || '').trim(), matchedModels: String(fd.get('matchedModels') || '').trim(), background: String(fd.get('background') || '').trim(), stage: String(fd.get('stage') || '新询盘'), nextStep: String(fd.get('nextStep') || '').trim(), followUp: String(fd.get('followUp') || '').trim() };
         const ok = await persist(
           ({ customers }) => ({ customers: old ? customers.map(x => x.id === old.id ? nextRow : x) : [...customers, nextRow] }),
           `${old ? 'Update' : 'Add'} customer: ${nextRow.name}`
