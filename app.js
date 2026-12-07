@@ -132,6 +132,11 @@
       </div>
     </div>`;
   }
+  function renderQuestionsBlock(text) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(s => s.replace(/^\s*(?:\d+[.)、]\s*|[-*•]\s*)/, '').trim()).filter(Boolean);
+    if (!lines.length) return '';
+    return `<div class="comm-questions"><span class="eyebrow">客户核心问题（${lines.length} 项）</span><ol>${lines.map(l => `<li>${linkify(l)}</li>`).join('')}</ol></div>`;
+  }
   function formatBgBlocks(text) {
     const clean = String(text || '').replace(/\r\n?/g, '\n').trim();
     if (!clean) return '<p class="muted">待补充</p>';
@@ -368,6 +373,7 @@
             </summary>
             <div class="comm-body">
               ${h.summary ? `<div class="comm-lead">${linkify(h.summary).replace(/\n/g, '<br>')}</div>` : ''}
+              ${h.questions ? renderQuestionsBlock(h.questions) : ''}
               ${h.body ? formatRichMail(h.body) : ''}
               <div class="actions"><button type="button" class="ghost-btn" onclick="CudyApp.editContact('${c.id}','${h.id}')">编辑记录</button></div>
             </div>
@@ -816,7 +822,7 @@
       const cust = state.customers.find(x => x.id === custId);
       if (!cust) return;
       const old = (cust.history || []).find(x => x.id === histId);
-      const h = old || { id: uid('h'), date: new Date().toISOString().slice(0, 10), kind: '客户来信', subject: '', summary: '', body: '', source: '' };
+      const h = old || { id: uid('h'), date: new Date().toISOString().slice(0, 10), kind: '客户来信', subject: '', summary: '', questions: '', body: '', source: '' };
       openModal(`
         <div class="modal-head"><h2>${old ? '编辑沟通记录' : '记录新沟通'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
         <form id="histForm" class="form-stack">
@@ -826,6 +832,7 @@
           </div>
           <label>主题 *<input name="subject" required maxlength="160" value="${esc(h.subject)}"></label>
           <label>中文沟通摘要<textarea name="summary" rows="3" maxlength="4000">${esc(h.summary)}</textarea></label>
+          <label>客户核心问题（每行一条）<textarea name="questions" rows="4" maxlength="2000" placeholder="1. 推荐型号与规格书&#10;2. MOQ 与报价">${esc(h.questions || '')}</textarea></label>
           <label>邮件原文<textarea name="body" rows="6" maxlength="12000">${esc(h.body)}</textarea></label>
           <div class="modal-foot">
             <div>${old ? `<button type="button" class="danger" id="delHistBtn">删除记录</button>` : ''}</div>
@@ -835,7 +842,7 @@
       document.getElementById('histForm').onsubmit = async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
-        const nextEntry = { ...h, date: String(fd.get('date') || ''), kind: String(fd.get('kind') || '客户来信'), subject: String(fd.get('subject') || '').trim(), summary: String(fd.get('summary') || '').trim(), body: String(fd.get('body') || '').trim() };
+        const nextEntry = { ...h, date: String(fd.get('date') || ''), kind: String(fd.get('kind') || '客户来信'), subject: String(fd.get('subject') || '').trim(), summary: String(fd.get('summary') || '').trim(), questions: String(fd.get('questions') || '').trim(), body: String(fd.get('body') || '').trim() };
         const nextHistory = old ? cust.history.map(x => x.id === old.id ? nextEntry : x) : [...(cust.history || []), nextEntry];
         const nextList = state.customers.map(x => x.id === cust.id ? { ...x, history: nextHistory } : x);
         if (await persist({ customers: nextList }, `Update history for ${cust.name}`)) modalEl.close();
