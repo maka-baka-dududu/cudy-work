@@ -150,6 +150,42 @@
     const clean = String(text || '').replace(/【[^】]{2,16}】/g, '').replace(/\s+/g, ' ').trim();
     return clean ? clean.slice(0, 88) + (clean.length > 88 ? '…' : '') : '待补充';
   }
+  function shortRevenue(text) {
+    const s = String(text || '').trim();
+    if (!s) return '—';
+    if (/^(未公开|无法核查|待核查|未知)/.test(s)) return s.match(/^(未公开|无法核查|待核查|未知)/)[1];
+    const m = s.match(/(?:约\s*)?(?:\$|US\$|USD|€|£|¥)?\s*\d[\d.,]*(?:\s*[-–~]\s*\d[\d.,]*)?\s*(?:亿|万|百万|千万|B|M|K|亿美元|万美元|亿卢布|万卢布|欧元|美元|人民币|RMB)?(?:\s*(?:卢布|美元|欧元|英镑|人民币|USD|EUR|GBP|RMB))?/i);
+    if (m && m[0].trim().length >= 2) { const raw = m[0].trim(); if (!/^20\d{2}$/.test(raw)) return raw; }
+    return s.replace(/[（(][^）)]*[）)]/g, '').split(/[；;。，,]/)[0].trim().slice(0, 18) || '—';
+  }
+  function shortScale(text) {
+    const s = String(text || '').trim();
+    if (!s) return '—';
+    if (/^(无法核查|待核查|未公开)/.test(s)) return s.match(/^(无法核查|待核查|未公开)/)[1];
+    if (/未查到确切.*人数|无公开确切人数/.test(s)) return '未公开';
+    const hm = s.match(/(?:约\s*|估算\s*)?\d[\d,.\-–~+]*\s*(?:名正式全职雇员|名全职|名员工|名股东|人以内|人以上|余人|人)/);
+    if (hm) return hm[0].replace(/名正式全职雇员|名全职|名员工/, '人').replace(/^估算\s*/, '约 ').replace(/\s+/g, ' ').trim();
+    const head = s.replace(/[（(][^）)]*[）)]/g, '').split(/[；;。，,]/)[0].trim();
+    return head.slice(0, 14) || '—';
+  }
+  function shortCustoms(text) {
+    const s = String(text || '').trim();
+    if (!s) return { label: '待核查', tone: 'is-muted' };
+    const cnt = s.match(/(\d[\d,]*)\s*(票|笔)/);
+    if (cnt) return { label: `有记录 · ${cnt[1]}${cnt[2]}`, tone: 'is-ok' };
+    if (/(未查到|无公开|暂无公开|记录较少|未见直接)/.test(s)) return { label: '无公开', tone: 'is-muted' };
+    if (/(出口记录|进口记录|提单|出货记录)/.test(s)) return { label: '有记录', tone: 'is-ok' };
+    return { label: '待核查', tone: 'is-muted' };
+  }
+  function shortModelChips(text) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(s => s.replace(/^\s*(?:\d+[.)、]\s*|[-*•]\s*)/, '').trim()).filter(Boolean);
+    if (!lines.length) return '<span class="muted">—</span>';
+    return `<div class="chip-row">${lines.slice(0, 2).map(l => {
+      const code = l.split(/\s*(?:—|–| - |：|:)\s*/)[0].trim();
+      const muted = /^(待确认|无需匹配)/.test(code);
+      return `<span class="model-chip ${muted ? 'is-muted' : ''}">${esc(code)}</span>`;
+    }).join('')}</div>`;
+  }
   function formatBgBlocks(text) {
     const clean = String(text || '').replace(/\r\n?/g, '\n').trim();
     if (!clean) return '<p class="muted">待补充</p>';
@@ -448,8 +484,8 @@
     const hasFilter = state.custCountry !== 'all' || state.custStage !== 'all' || state.custDateRange !== 'all' || state.custSort !== 'date_desc' || Boolean(term);
     const stageSeg = `<button type="button" class="seg-btn ${state.custStage === 'all' ? 'is-active' : ''}" onclick="CudyApp.custFilter('stage','all')">全部 ${all.length}</button>` +
       STAGES.map(st => { const n = all.filter(c => c.stage === st).length; return n || state.custStage === st ? `<button type="button" class="seg-btn ${state.custStage === st ? 'is-active' : ''}" onclick="CudyApp.custFilter('stage','${st}')">${st} ${n}</button>` : ''; }).join('');
-    const cell = (c, field, val, multiline = false, cls = '') =>
-      `<td class="editable-cell ${cls}" title="${esc(val ? val + '\n（点击直接编辑）' : '点击直接编辑')}" onclick="event.stopPropagation();CudyApp.inlineEdit('customer','${c.id}','${field}',this,${multiline})"><div class="row-clamp">${esc(val || '—')}</div></td>`;
+    const cell = (c, field, raw, disp, multiline = false, cls = '') =>
+      `<td class="editable-cell ${cls}" title="${esc(raw ? raw + '\n（点击直接编辑）' : '点击直接编辑')}" onclick="event.stopPropagation();CudyApp.inlineEdit('customer','${c.id}','${field}',this,${multiline})">${disp}</td>`;
     return `
       <div class="filter-bar">
         <div class="search-box"><input type="search" id="searchInput" placeholder="搜索客户公司、国家、联系人、邮箱、背景…" value="${esc(state.query)}"></div>
@@ -467,21 +503,18 @@
       </div>
       <div class="edit-hint"><span>提示：点击公司名称查看完整档案与邮件翻译；点击其他任意单元格可直接行内编辑并自动保存。</span><span>显示 ${rows.length} / ${all.length} 家</span></div>
       ${rows.length ? `<div class="card table-wrap"><table class="crm-table inquiry-table">
-        <colgroup><col style="width:12%"><col style="width:5.5%"><col style="width:7%"><col style="width:8.5%"><col style="width:11%"><col style="width:8.5%"><col style="width:8%"><col style="width:9%"><col style="width:17%"><col style="width:9.5%"><col style="width:4%"></colgroup>
-        <thead><tr><th>客户公司</th><th>地区</th><th>联系人</th><th>邮箱</th><th>匹配样机</th><th>年营收</th><th>体量 / 人数</th><th>海关数据</th><th>背景</th><th>阶段 / 日期</th><th aria-label="操作"></th></tr></thead>
-        <tbody>${rows.map(({ c, recent }) => `<tr>
-          <td style="cursor:pointer" onclick="CudyApp.openCustomer('${c.id}')"><b>${esc(c.name)}</b>${c.website ? `<small>${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 38))}</small>` : ''}</td>
-          ${cell(c, 'country', c.country, false, 'col-nowrap')}
-          ${cell(c, 'contact', c.contact, false)}
-          ${cell(c, 'email', c.email, false, 'cell-email')}
-          ${cell(c, 'matchedModels', c.matchedModels, true, 'cell-models')}
-          ${cell(c, 'revenue', c.revenue, true)}
-          ${cell(c, 'scale', c.scale, true)}
-          ${cell(c, 'customs', c.customs, true)}
-          ${cell(c, 'background', c.background, true, 'cell-bg')}
+        <colgroup><col style="width:27%"><col style="width:8%"><col style="width:21%"><col style="width:12%"><col style="width:11%"><col style="width:9%"><col style="width:9%"><col style="width:3%"></colgroup>
+        <thead><tr><th>客户公司</th><th>地区</th><th>匹配样机</th><th>年营收</th><th>人数 / 体量</th><th>海关</th><th>阶段 / 日期</th><th aria-label="操作"></th></tr></thead>
+        <tbody>${rows.map(({ c, recent }) => { const cm = shortCustoms(c.customs); return `<tr>
+          <td style="cursor:pointer" title="点击查看完整档案、联系人与邮件" onclick="CudyApp.openCustomer('${c.id}')"><b>${esc(c.name)}</b>${c.website ? `<small>${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 38))}</small>` : ''}</td>
+          ${cell(c, 'country', c.country, `<span class="col-nowrap">${esc(c.country || '—')}</span>`, false, 'col-nowrap')}
+          ${cell(c, 'matchedModels', c.matchedModels, shortModelChips(c.matchedModels), true)}
+          ${cell(c, 'revenue', c.revenue, `<span class="compact-val">${esc(shortRevenue(c.revenue))}</span>`, true)}
+          ${cell(c, 'scale', c.scale, `<span class="compact-val">${esc(shortScale(c.scale))}</span>`, true)}
+          ${cell(c, 'customs', c.customs, `<span class="customs-tag ${cm.tone}">${esc(cm.label)}</span>`, true, 'col-nowrap')}
           <td class="col-nowrap editable-cell" title="点击切换阶段" onclick="event.stopPropagation();CudyApp.inlineSelect('customer','${c.id}','stage',this)"><span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span>${recent ? `<small class="date-line">${recent}</small>` : ''}${c.followUp ? `<small class="date-line">跟进 ${c.followUp}</small>` : ''}</td>
           <td class="col-nowrap col-act"><button type="button" class="row-act-btn" title="弹窗编辑或删除" onclick="event.stopPropagation();CudyApp.editCustomer('${c.id}')">⋯</button></td>
-        </tr>`).join('')}</tbody>
+        </tr>`; }).join('')}</tbody>
       </table></div>` : `<div class="card empty">${state.loaded ? '当前筛选条件下没有匹配的客户记录。' : '正在加载客户数据…'}</div>`}`;
   }
 
