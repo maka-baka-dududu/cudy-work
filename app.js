@@ -390,7 +390,6 @@
         <button type="button" onclick="CudyApp.openCustomer('')">← 返回列表</button>
         <div class="actions">
           <button type="button" onclick="CudyApp.editCustomer('${c.id}')">编辑资料</button>
-          <button type="button" onclick="CudyApp.openDueDiligence('${c.id}')">背调 SOP</button>
           <button type="button" class="primary" onclick="CudyApp.editContact('${c.id}')">＋ 记录沟通</button>
         </div>
       </div>
