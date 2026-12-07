@@ -5,7 +5,7 @@
   const DATA_REPO = 'cudy-work-data';
   const DATA_PATH = 'data.json';
   const TOKEN_KEY = 'cudy_gh_work_token_v1';
-  const STAGES = ['新询盘', '已回复', '样品阶段', '报价跟进', '已成交', '暂停'];
+  const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
 
   const state = {
@@ -47,7 +47,7 @@
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
   }
   function stageTone(st) {
-    return { '新询盘': 'st-new', '已回复': 'st-replied', '样品阶段': 'st-sample', '报价跟进': 'st-quote', '已成交': 'st-won', '暂停': 'st-paused' }[st] || 'st-new';
+    return { '新询盘': 'st-new', '已回复': 'st-replied', '跟进中': 'st-follow', '样品阶段': 'st-sample', '样品验证': 'st-sample', '报价跟进': 'st-quote', '商务洽谈': 'st-quote', '已成交': 'st-won', '已合作': 'st-won', '暂停': 'st-paused', '暂缓': 'st-paused' }[st] || 'st-new';
   }
   function linkify(line) {
     return esc(line)
@@ -483,7 +483,7 @@
       `<option value="followup_asc" ${state.custSort === 'followup_asc' ? 'selected' : ''}>有计划跟进优先</option>`;
     const hasFilter = state.custCountry !== 'all' || state.custStage !== 'all' || state.custDateRange !== 'all' || state.custSort !== 'date_desc' || Boolean(term);
     const stageSeg = `<button type="button" class="seg-btn ${state.custStage === 'all' ? 'is-active' : ''}" onclick="CudyApp.custFilter('stage','all')">全部 ${all.length}</button>` +
-      STAGES.map(st => { const n = all.filter(c => c.stage === st).length; return n || state.custStage === st ? `<button type="button" class="seg-btn ${state.custStage === st ? 'is-active' : ''}" onclick="CudyApp.custFilter('stage','${st}')">${st} ${n}</button>` : ''; }).join('');
+      STAGES.map(st => { const n = all.filter(c => c.stage === st).length; return n || state.custStage === st ? `<button type="button" class="seg-btn ${state.custStage === st ? 'is-active' : ''}" onclick="CudyApp.custFilter('stage','${st}')"><span class="seg-dot ${stageTone(st)}"></span>${st} ${n}</button>` : ''; }).join('');
     const cell = (c, field, raw, disp, multiline = false, cls = '') =>
       `<td class="editable-cell ${cls}" title="${esc(raw ? raw + '\n（点击直接编辑）' : '点击直接编辑')}" onclick="event.stopPropagation();CudyApp.inlineEdit('customer','${c.id}','${field}',this,${multiline})">${disp}</td>`;
     return `

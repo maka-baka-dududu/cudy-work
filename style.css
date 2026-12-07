@@ -374,10 +374,18 @@ input:focus, select:focus, textarea:focus {
 }
 .st-new { background: #e0f2fe; color: #0369a1; }
 .st-replied { background: #ede9fe; color: #6d28d9; }
+.st-follow { background: #ccfbf1; color: #0f766e; }
 .st-sample { background: #fef3c7; color: #b45309; }
 .st-quote { background: #ffedd5; color: #c2410c; }
 .st-won { background: #dcfce7; color: #15803d; }
 .st-paused { background: #f1f5f9; color: #475569; }
+.seg-dot.st-new { background: #0284c7; }
+.seg-dot.st-replied { background: #7c3aed; }
+.seg-dot.st-follow { background: #0d9488; }
+.seg-dot.st-sample { background: #d97706; }
+.seg-dot.st-quote { background: #ea580c; }
+.seg-dot.st-won { background: #16a34a; }
+.seg-dot.st-paused { background: #64748b; }
 
 /* Detail View */
 .profile-card { padding: 24px 28px; }
