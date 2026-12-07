@@ -273,7 +273,13 @@
       const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${DATA_PATH}?ref=main&t=${Date.now()}`;
       const { ok, data } = await ghApi(url, { cache: 'no-store' });
       if (!ok) throw new Error(data.message || '读取私有数据失败');
-      const parsed = JSON.parse(b64ToUtf8(data.content || ''));
+      let b64 = data.content || '';
+      if (!b64 && data.git_url) {
+        const blobRes = await ghApi(data.git_url, { cache: 'no-store' });
+        if (!blobRes.ok) throw new Error(blobRes.data?.message || '读取大体积私有数据失败');
+        b64 = blobRes.data?.content || '';
+      }
+      const parsed = JSON.parse(b64ToUtf8(b64));
       state.sha = data.sha || '';
       state.customers = Array.isArray(parsed.customers) ? parsed.customers : [];
       state.odmCustomers = Array.isArray(parsed.odmCustomers) ? parsed.odmCustomers : [];
@@ -305,7 +311,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: note,
-          content: utf8ToB64(JSON.stringify(nextDoc, null, 2)),
+          content: utf8ToB64(JSON.stringify(nextDoc)),
           sha: state.sha || undefined,
           branch: 'main',
         }),
