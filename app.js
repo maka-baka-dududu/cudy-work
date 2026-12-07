@@ -411,7 +411,7 @@
       <section class="comm-section">
         <div class="comm-head"><h2>沟通记录 <small>${history.length} 条</small></h2></div>
         ${history.map((h, i) => `
-          <details class="card comm-card" ${i === 0 ? 'open' : ''}>
+          <details class="card comm-card">
             <summary>
               <div class="comm-summary"><span class="kind-pill ${h.kind === '我方回复' ? 'is-out' : 'is-in'}">${esc(h.kind)}</span><b>${esc(h.subject)}</b></div>
               <time class="muted" style="font-size:12px">${esc(h.date)}</time>
