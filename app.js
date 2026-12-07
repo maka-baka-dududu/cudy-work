@@ -401,15 +401,16 @@
           </div>
           <span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span>
         </div>
-        <div class="metrics-strip">${facts.map(([k, v]) => `<div class="metric-col"><span class="fact-label">${k}</span><div class="fact-val">${esc(v)}</div></div>`).join('')}</div>
-        <div class="detail-cols">
-          <div class="detail-sec"><h3>我司匹配样机</h3>${renderMatchedModels(c.matchedModels)}</div>
-          <div class="detail-sec"><h3>下一步跟进</h3><p class="prose">${esc(c.nextStep || '待安排')}</p>${c.followUp ? `<div class="followup-line">计划跟进：${esc(c.followUp)}</div>` : ''}</div>
+        <div class="kv-group">
+          ${facts.map(([k, v]) => `<div class="kv-row"><div class="kv-k">${k}</div><div class="kv-v">${esc(v)}</div></div>`).join('')}
         </div>
-        <details class="bg-fold">
-          <summary><span class="fact-label" style="margin:0">客户背景与背调</span><span class="bg-preview">${esc(bgPreviewText(c.background))}</span></summary>
-          <div class="bg-fold-body"><div class="bg-stack">${formatBgBlocks(c.background)}</div></div>
-        </details>
+        <div class="kv-group">
+          <div class="kv-row"><div class="kv-k">匹配样机</div><div class="kv-v">${renderMatchedModels(c.matchedModels)}</div></div>
+          <div class="kv-row"><div class="kv-k">下一步跟进</div><div class="kv-v"><p class="prose">${esc(c.nextStep || '待安排')}</p>${c.followUp ? `<div class="followup-line">计划跟进：${esc(c.followUp)}</div>` : ''}</div></div>
+        </div>
+        <div class="kv-group">
+          <div class="kv-row"><div class="kv-k">客户背景</div><div class="kv-v"><div class="bg-stack">${formatBgBlocks(c.background)}</div></div></div>
+        </div>
       </section>
       <section class="comm-section">
         <div class="comm-head"><h2>沟通记录 <small>${history.length} 条</small></h2></div>
