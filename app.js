@@ -132,10 +132,10 @@
       </div>
     </div>`;
   }
-  function renderQuestionsBlock(text) {
+  function renderQuestionsBlock(text, label = '客户核心问题') {
     const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(s => s.replace(/^\s*(?:\d+[.)、]\s*|[-*•]\s*)/, '').trim()).filter(Boolean);
     if (!lines.length) return '';
-    return `<div class="comm-questions"><span class="fact-label">客户核心问题 · ${lines.length} 项</span><ol>${lines.map(l => `<li>${linkify(l)}</li>`).join('')}</ol></div>`;
+    return `<div class="comm-questions"><span class="fact-label">${esc(label)} · ${lines.length} 项</span><ol>${lines.map(l => `<li>${linkify(l)}</li>`).join('')}</ol></div>`;
   }
   function renderMatchedModels(text) {
     const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(s => s.replace(/^\s*(?:\d+[.)、]\s*|[-*•]\s*)/, '').trim()).filter(Boolean);
@@ -425,7 +425,7 @@
               <time class="muted" style="font-size:12px">${esc(h.date)}</time>
             </summary>
             <div class="comm-body">
-              ${h.questions ? renderQuestionsBlock(h.questions) : ''}
+              ${h.questions ? renderQuestionsBlock(h.questions, i === 0 ? (history.length > 1 ? '本轮新问题' : '客户核心问题') : '历史问题') : ''}
               ${h.summary ? `<div class="comm-lead">${linkify(h.summary).replace(/\n/g, '<br>')}</div>` : ''}
               ${h.body ? `<details class="mail-fold"><summary>查看邮件全文（中文翻译 / 原文 / 双语对照）</summary>${formatRichMail(h.body)}</details>` : ''}
               <div class="actions"><button type="button" class="ghost-btn" onclick="CudyApp.editContact('${c.id}','${h.id}')">编辑记录</button></div>
