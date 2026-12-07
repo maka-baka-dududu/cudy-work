@@ -288,7 +288,10 @@ input:focus, select:focus, textarea:focus {
 .crm-table tbody tr:last-child td { border-bottom: 0; }
 .crm-table td b { display: block; font-size: 13.5px; line-height: 1.4; }
 .crm-table td small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 3px; }
-.col-nowrap { white-space: nowrap; }
+.col-nowrap { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.inquiry-table td { overflow: hidden; }
+.inquiry-table .chip-row { min-width: 0; max-width: 100%; overflow: hidden; }
+.inquiry-table .model-chip { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 .cell-email { word-break: break-all; font-size: 12.5px; color: var(--muted); min-width: 150px; max-width: 200px; }
 .clamp-3 {
   white-space: pre-wrap;

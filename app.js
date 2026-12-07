@@ -149,9 +149,10 @@
     const s = String(text || '').trim();
     if (!s) return '—';
     if (/^(未公开|无法核查|待核查|未知)/.test(s)) return s.match(/^(未公开|无法核查|待核查|未知)/)[1];
-    const m = s.match(/(?:约\s*)?(?:\$|US\$|USD|€|£|¥)?\s*\d[\d.,]*(?:\s*[-–~]\s*\d[\d.,]*)?\s*(?:亿|万|百万|千万|B|M|K|亿美元|万美元|亿卢布|万卢布|欧元|美元|人民币|RMB)?(?:\s*(?:卢布|美元|欧元|英镑|人民币|USD|EUR|GBP|RMB))?/i);
-    if (m && m[0].trim().length >= 2) { const raw = m[0].trim(); if (!/^20\d{2}$/.test(raw)) return raw; }
-    return s.replace(/[（(][^）)]*[）)]/g, '').split(/[；;。，,]/)[0].trim().slice(0, 18) || '—';
+    const cleaned = s.replace(/^20\d{2}\s*年?(?:合并)?营收\s*(?:约\s*)?/, '').replace(/^(?:估算|约)\s*/, '');
+    const m = cleaned.match(/(?:NT\$|US\$|USD|AED|EUR|GBP|RMB|\$|€|£|¥)?\s*\d[\d.,]*(?:\s*[-–~]\s*\d[\d.,]*)?\+?\s*(?:亿美元|万美元|亿卢布|万卢布|亿日元|亿元人民币|亿元|亿|万|百万|千万|B|M|K|欧元|美元|人民币|RMB)?(?:\s*(?:卢布|美元|欧元|英镑|人民币|日元|USD|EUR|GBP|RMB|AED))?/i);
+    if (m && m[0].trim().length >= 2) { const raw = m[0].trim().replace(/亿元人民币/, '亿元'); if (!/^20\d{2}$/.test(raw)) return raw; }
+    return cleaned.replace(/[（(][^）)]*[）)]/g, '').split(/[；;。，,]/)[0].trim().slice(0, 14) || '—';
   }
   function shortScale(text) {
     const s = String(text || '').trim();
@@ -176,9 +177,9 @@
     const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(s => s.replace(/^\s*(?:\d+[.)、]\s*|[-*•]\s*)/, '').trim()).filter(Boolean);
     if (!lines.length) return '<span class="muted">—</span>';
     return `<div class="chip-row">${lines.slice(0, 2).map(l => {
-      const code = l.split(/\s*(?:—|–| - |：|:)\s*/)[0].trim();
+      const code = l.split(/\s*(?:—|–| - |：|:)\s*/)[0].replace(/[（(][^）)]*[）)]/g, '').trim();
       const muted = /^(待确认|无需匹配)/.test(code);
-      return `<span class="model-chip ${muted ? 'is-muted' : ''}">${esc(code)}</span>`;
+      return `<span class="model-chip ${muted ? 'is-muted' : ''}" title="${esc(code)}">${esc(code)}</span>`;
     }).join('')}</div>`;
   }
   function formatBgBlocks(text) {
