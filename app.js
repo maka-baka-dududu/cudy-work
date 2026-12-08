@@ -163,11 +163,36 @@
         if (t) blocks.push({ type: 'text', text: t });
       }
     }
+    const renderCell = (val, colHeader) => {
+      const h = String(colHeader || '').trim();
+      const s = String(val || '').trim();
+      if (!s) return '<span class="muted">—</span>';
+      if (/^(业务|商务|负责人|跟进人|对接人)/.test(h) && !/https?:\/\//i.test(s)) {
+        const parts = s.split(/[/,，、]+/).map(x => x.trim()).filter(Boolean);
+        if (parts.length && parts.every(p => p.length <= 16)) {
+          const tone = name => {
+            const k = name.toLowerCase();
+            if (k === 'louie') return 'tp-blue';
+            if (k === 'michael') return 'tp-green';
+            if (k === 'daniel') return 'tp-purple';
+            if (k === 'icy') return 'tp-cyan';
+            if (k === 'cassie') return 'tp-amber';
+            if (k === 'helena') return 'tp-rose';
+            if (k === 'cyma') return 'tp-indigo';
+            if (k === 'vicky') return 'tp-teal';
+            return 'tp-slate';
+          };
+          return `<div class="team-pills">${parts.map(p => `<span class="team-pill ${tone(p)}">${esc(p)}</span>`).join('')}</div>`;
+        }
+      }
+      return linkify(s);
+    };
     return blocks.map(b => {
       if (b.type === 'text') return renderParagraphs(b.text, false);
       const cols = Math.max(b.header.length, ...b.rows.map(r => r.length));
       const pad = row => Array.from({ length: cols }, (_, idx) => row[idx] || '');
-      return `<div class="team-table-wrap"><table class="team-table"><thead><tr>${pad(b.header).map(c => `<th>${linkify(c)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r => `<tr>${pad(r).map(c => `<td>${linkify(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      const hdr = pad(b.header);
+      return `<div class="team-table-wrap"><table class="team-table"><thead><tr>${hdr.map(c => `<th>${linkify(c)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r => `<tr>${pad(r).map((c, idx) => `<td>${renderCell(c, hdr[idx])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     }).join('');
   }
   function parseMailParts(raw) {
