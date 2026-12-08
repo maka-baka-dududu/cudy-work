@@ -134,6 +134,47 @@
       return `<p class="mail-p ${sigStart >= 0 && i >= sigStart ? 'mail-sig' : ''}">${html}</p>`;
     }).join('');
   }
+  function parseRuleTable(text) {
+    const raw = String(text || '').replace(/\r\n?/g, '\n').trim();
+    if (!raw) return null;
+    const lines = raw.split('\n');
+    const isPipeRow = ln => /^\s*\|.+\|\s*$/.test(ln) || ((ln.match(/\|/g) || []).length >= 2 && !/^https?:\/\//i.test(ln.trim()));
+    const isSepRow = ln => /^\s*\|?[\s:-]+(?:\|[\s:-]+)+\|?\s*$/.test(ln);
+    const parsePipeCells = ln => ln.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(s => s.trim());
+    let start = -1, end = -1, mode = '';
+    for (let i = 0; i < lines.length - 1; i++) {
+      if (isPipeRow(lines[i]) && isPipeRow(lines[i + 1])) { start = i; mode = 'pipe'; break; }
+      if (lines[i].includes('\t') && lines[i + 1].includes('\t')) { start = i; mode = 'tsv'; break; }
+    }
+    if (start < 0) return null;
+    end = start;
+    if (mode === 'pipe') while (end < lines.length && isPipeRow(lines[end])) end++;
+    else while (end < lines.length && lines[end].includes('\t')) end++;
+    const slice = lines.slice(start, end);
+    const header = mode === 'pipe' ? parsePipeCells(slice[0]) : slice[0].split('\t').map(s => s.trim());
+    const rows = mode === 'pipe'
+      ? slice.slice(1).filter(r => !isSepRow(r)).map(parsePipeCells)
+      : slice.slice(1).map(r => r.split('\t').map(s => s.trim()));
+    const cols = Math.max(2, header.length, ...rows.map(r => r.length));
+    const norm = arr => Array.from({ length: cols }, (_, idx) => String(arr[idx] || '').trim());
+    const note = [...lines.slice(0, start), ...lines.slice(end)].join('\n').trim();
+    return { note, header: norm(header), rows: rows.map(norm) };
+  }
+  function serializeRuleTable(note, header, rows) {
+    const cleanCell = v => String(v || '').trim().replace(/\|/g, '/').replace(/\r?\n/g, ' ');
+    const cols = Math.max(1, header.length);
+    const hdr = Array.from({ length: cols }, (_, idx) => cleanCell(header[idx]) || `列${idx + 1}`);
+    const body = rows
+      .map(r => Array.from({ length: cols }, (_, idx) => cleanCell(r[idx])))
+      .filter(r => r.some(Boolean));
+    const tblLines = [
+      `| ${hdr.join(' | ')} |`,
+      `| ${hdr.map(() => '---').join(' | ')} |`,
+      ...body.map(r => `| ${r.join(' | ')} |`),
+    ].join('\n');
+    const cleanNote = String(note || '').trim();
+    return cleanNote ? `${cleanNote}\n\n${tblLines}` : tblLines;
+  }
   function renderTeamContent(text) {
     const raw = String(text || '').replace(/\r\n?/g, '\n').trim();
     if (!raw) return '<p class="muted">（无正文内容）</p>';
@@ -1140,7 +1181,9 @@
     const catBtns = `<button type="button" class="seg-btn ${state.ruleCat === 'all' ? 'is-active' : ''}" onclick="CudyApp.ruleFilter('all')">全部 ${all.length}</button>` +
       RULE_CATS.map(c => `<button type="button" class="seg-btn ${state.ruleCat === c ? 'is-active' : ''}" onclick="CudyApp.ruleFilter(${esc(JSON.stringify(c))})">${esc(c)} ${all.filter(x => normRuleCat(x.category) === c).length}</button>`).join('');
     const catTone = c => ({ '商务规范': 'rc-biz', '业务与物流': 'rc-ops', '常用账号与地址': 'rc-acc', '团队与区域分工': 'rc-area', '其他资料': 'rc-other' }[normRuleCat(c)] || 'rc-other');
-    const cards = filtered.map(r => `<article class="card team-card ${r.pinned ? 'is-pinned' : ''}">
+    const cards = filtered.map(r => {
+      const isTbl = Boolean(parseRuleTable(r.content || ''));
+      return `<article class="card team-card ${r.pinned ? 'is-pinned' : ''}">
       <div class="team-card-head">
         <div class="team-card-meta">
           <span class="rule-badge ${catTone(r.category)}">${esc(normRuleCat(r.category))}</span>
@@ -1148,8 +1191,9 @@
           <h3>${esc(r.title)}</h3>
         </div>
         <div class="actions">
+          ${isTbl ? `<button type="button" class="ghost-btn" onclick="CudyApp.editRule(${esc(JSON.stringify(r.id))},{addRow:true})">＋ 加一行</button>` : ''}
           <button type="button" class="ghost-btn" data-copy="${esc(r.content || '')}" onclick="CudyApp.copyText(this)">复制内容</button>
-          <button type="button" class="ghost-btn" onclick="CudyApp.editRule(${esc(JSON.stringify(r.id))})">编辑</button>
+          <button type="button" class="ghost-btn" onclick="CudyApp.editRule(${esc(JSON.stringify(r.id))})">${isTbl ? '表格编辑' : '编辑'}</button>
         </div>
       </div>
       <div class="team-card-body">${renderTeamContent(r.content || '')}</div>
@@ -1157,7 +1201,8 @@
       <div class="team-card-foot">
         <span>更新人：${esc(r.updatedBy || r.author || '团队成员')} · ${esc(r.updatedAt || r.createdAt || '')}</span>
       </div>
-    </article>`).join('');
+    </article>`;
+    }).join('');
     return `
       <div class="page-head">
         <div>
@@ -1800,6 +1845,13 @@
         createdAt: workDate.format(new Date()),
       };
       let files = Array.isArray(r.files) ? r.files.slice() : [];
+      const parsedTbl = parseRuleTable(r.content || '');
+      let editorMode = (parsedTbl || preset?.addRow) ? 'table' : 'text';
+      let tblNote = parsedTbl ? parsedTbl.note : '';
+      let tblHeader = parsedTbl ? parsedTbl.header.slice() : ['客户', '业务', '商务'];
+      let tblRows = parsedTbl ? parsedTbl.rows.map(row => row.slice()) : [['', '', '']];
+      if (preset?.addRow) tblRows.push(tblHeader.map(() => ''));
+
       const renderFileList = () => {
         const box = document.getElementById('ruleFilesBox');
         if (!box) return;
@@ -1810,14 +1862,146 @@
           btn.onclick = () => { files.splice(Number(btn.dataset.rm), 1); renderFileList(); };
         });
       };
+
+      const renderContentEditor = (focusRowIdx = -1) => {
+        const host = document.getElementById('ruleEditorBody');
+        const modeBar = document.getElementById('ruleModeBar');
+        if (!host) return;
+        if (modeBar) {
+          modeBar.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('is-active', b.dataset.mode === editorMode));
+        }
+        if (editorMode === 'text') {
+          host.innerHTML = `<textarea name="content" id="ruleTextArea" rows="9" maxlength="8000" placeholder="写明内容（网址自动可点击，保存后支持一键复制），例如：\n- 出口香港报价系数 / 备料周期要求\n- 40HQ / 40GP / 20GP 装柜打板与散货 CBM\n- 监管仓 / 报关平台网址与共用账号…">${esc(r.content || '')}</textarea>`;
+          return;
+        }
+        const dlFor = colName => {
+          const h = String(colName || '').trim();
+          if (/^(业务|负责人|跟进人)/.test(h)) return ' list="dlSalesOwners"';
+          if (/^商务/.test(h)) return ' list="dlBizOwners"';
+          return '';
+        };
+        host.innerHTML = `
+          <div class="tbl-editor-wrap">
+            <datalist id="dlSalesOwners"><option value="Michael"><option value="Daniel"><option value="Louie"><option value="Daniel/Louie"><option value="Michael/Louie"><option value="Michael/Daniel"></datalist>
+            <datalist id="dlBizOwners"><option value="Icy"><option value="Cassie"><option value="Helena"><option value="Cyma"><option value="Vicky"><option value="Helena/Cyma"><option value="Cassie/Vicky"></datalist>
+            <div class="tbl-editor-bar">
+              <span class="muted" style="font-size:12px">像 Excel 一样直接点格子填就行，也支持从 Excel 直接粘贴多行；改完点右下角「保存」</span>
+              <div class="actions">
+                <button type="button" class="ghost-btn" id="tblAddColBtn">＋ 加一列</button>
+                <button type="button" class="ghost-btn" id="tblAddRowTopBtn">＋ 加一行</button>
+              </div>
+            </div>
+            <div class="tbl-editor-scroll">
+              <table class="tbl-editor">
+                <thead>
+                  <tr>
+                    ${tblHeader.map((h, ci) => `<th><div class="tbl-th-cell"><input type="text" data-th="${ci}" value="${esc(h)}" placeholder="列名">${tblHeader.length > 1 ? `<button type="button" class="tbl-icon-btn" data-del-col="${ci}" title="删除此列">×</button>` : ''}</div></th>`).join('')}
+                    <th style="width:42px"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${tblRows.map((row, ri) => `<tr>
+                    ${tblHeader.map((h, ci) => `<td><input type="text" data-r="${ri}" data-c="${ci}" value="${esc(row[ci] || '')}" placeholder="${esc(h || '输入内容')}"${dlFor(h)}></td>`).join('')}
+                    <td style="text-align:center"><button type="button" class="tbl-icon-btn" data-del-row="${ri}" title="删除此行">×</button></td>
+                  </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+            <div class="tbl-editor-foot">
+              <button type="button" class="ghost-btn" id="tblAddRowBtn">＋ 新增一行</button>
+              <input type="text" id="tblNoteInput" value="${esc(tblNote)}" placeholder="表格补充说明（选填，例如更新说明或注意事项）">
+            </div>
+          </div>`;
+        host.querySelectorAll('[data-th]').forEach(inp => {
+          inp.oninput = () => { tblHeader[Number(inp.dataset.th)] = inp.value; };
+        });
+        host.querySelectorAll('[data-r]').forEach(inp => {
+          const ri = Number(inp.dataset.r), ci = Number(inp.dataset.c);
+          inp.oninput = () => { if (!tblRows[ri]) tblRows[ri] = tblHeader.map(() => ''); tblRows[ri][ci] = inp.value; };
+          inp.onkeydown = ev => {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              if (ri === tblRows.length - 1) {
+                tblRows.push(tblHeader.map(() => ''));
+                renderContentEditor(tblRows.length - 1);
+              } else {
+                const next = host.querySelector(`[data-r="${ri + 1}"][data-c="${ci}"]`);
+                if (next) next.focus();
+              }
+            }
+          };
+          inp.onpaste = ev => {
+            const clip = (ev.clipboardData || window.clipboardData)?.getData('text') || '';
+            if (!clip.includes('\t') && !clip.includes('\n')) return;
+            ev.preventDefault();
+            const pastedRows = clip.replace(/\r\n?/g, '\n').split('\n').filter(l => l.trim() !== '').map(l => l.split('\t').map(s => s.trim()));
+            if (!pastedRows.length) return;
+            pastedRows.forEach((pr, dr) => {
+              while (tblRows.length <= ri + dr) tblRows.push(tblHeader.map(() => ''));
+              pr.forEach((val, dc) => {
+                while (tblHeader.length <= ci + dc) {
+                  tblHeader.push(`列${tblHeader.length + 1}`);
+                  tblRows.forEach(x => x.push(''));
+                }
+                tblRows[ri + dr][ci + dc] = val;
+              });
+            });
+            renderContentEditor();
+          };
+        });
+        host.querySelectorAll('[data-del-row]').forEach(btn => {
+          btn.onclick = () => {
+            const ri = Number(btn.dataset.delRow);
+            if (tblRows.length <= 1) tblRows = [tblHeader.map(() => '')];
+            else tblRows.splice(ri, 1);
+            renderContentEditor();
+          };
+        });
+        host.querySelectorAll('[data-del-col]').forEach(btn => {
+          btn.onclick = () => {
+            if (tblHeader.length <= 1) return;
+            const ci = Number(btn.dataset.delCol);
+            tblHeader.splice(ci, 1);
+            tblRows.forEach(row => row.splice(ci, 1));
+            renderContentEditor();
+          };
+        });
+        const addRow = () => { tblRows.push(tblHeader.map(() => '')); renderContentEditor(tblRows.length - 1); };
+        const addBtn1 = document.getElementById('tblAddRowBtn');
+        const addBtn2 = document.getElementById('tblAddRowTopBtn');
+        const addColBtn = document.getElementById('tblAddColBtn');
+        if (addBtn1) addBtn1.onclick = addRow;
+        if (addBtn2) addBtn2.onclick = addRow;
+        if (addColBtn) addColBtn.onclick = () => {
+          tblHeader.push(`新列${tblHeader.length + 1}`);
+          tblRows.forEach(row => row.push(''));
+          renderContentEditor();
+        };
+        const noteInp = document.getElementById('tblNoteInput');
+        if (noteInp) noteInp.oninput = () => { tblNote = noteInp.value; };
+        if (focusRowIdx >= 0) {
+          const target = host.querySelector(`[data-r="${focusRowIdx}"][data-c="0"]`);
+          if (target) { target.scrollIntoView({ block: 'nearest' }); target.focus(); }
+        }
+      };
+
       openModal(`
         <div class="modal-head"><h2>${old ? '编辑部门资料 / 规范' : '新增部门资料 / 规范'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
         <form id="ruleForm" class="form-stack">
           <div class="formgrid">
-            <label>标题 *<input name="title" required maxlength="120" value="${esc(r.title)}" placeholder="例如：各类地址与报关账号 / 装柜 CBM 参考 / 出口香港报价系数"></label>
+            <label>标题 *<input name="title" required maxlength="120" value="${esc(r.title)}" placeholder="例如：ODM 客户团队分工表 / 各类地址与报关账号 / 出口香港报价系数"></label>
             <label>所属分类<select name="category">${RULE_CATS.map(c => `<option ${c === normRuleCat(r.category) ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
           </div>
-          <label>详细内容 *<textarea name="content" rows="8" required maxlength="8000" placeholder="写明内容（网址自动可点击，支持直接从 Excel 粘贴或用 | 客户 | 业务 | 商务 | 自动渲染成表格），例如：\n- 出口香港报价系数 / 备料周期要求\n- 40HQ / 40GP / 20GP 装柜打板与散货 CBM\n- 监管仓 / 报关平台网址与共用账号\n- 团队业务/商务分工表…">${esc(r.content)}</textarea></label>
+          <div>
+            <div class="rule-editor-head">
+              <span class="rule-editor-label">详细内容 *</span>
+              <div class="seg-group" id="ruleModeBar" role="group">
+                <button type="button" class="seg-btn ${editorMode === 'text' ? 'is-active' : ''}" data-mode="text">📝 文本模式</button>
+                <button type="button" class="seg-btn ${editorMode === 'table' ? 'is-active' : ''}" data-mode="table">📊 表格模式</button>
+              </div>
+            </div>
+            <div id="ruleEditorBody"></div>
+          </div>
           <div class="upload-field">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
               <span style="font-size:12px;font-weight:600;color:var(--muted)">📎 文档附件（选填，支持 PDF / Excel / Word / TXT / 图片）</span>
@@ -1832,9 +2016,38 @@
           </div>
         </form>`);
       renderFileList();
+      renderContentEditor(preset?.addRow ? tblRows.length - 1 : -1);
+      document.getElementById('ruleModeBar')?.querySelectorAll('[data-mode]').forEach(btn => {
+        btn.onclick = () => {
+          const nextMode = btn.dataset.mode;
+          if (nextMode === editorMode) return;
+          if (editorMode === 'table') {
+            r.content = serializeRuleTable(tblNote, tblHeader, tblRows);
+          } else {
+            const ta = document.getElementById('ruleTextArea');
+            r.content = ta ? ta.value : r.content;
+            const p = parseRuleTable(r.content);
+            if (p) { tblNote = p.note; tblHeader = p.header; tblRows = p.rows.length ? p.rows : [p.header.map(() => '')]; }
+            else { tblNote = String(r.content || '').trim(); tblHeader = ['客户', '业务', '商务']; tblRows = [['', '', '']]; }
+          }
+          editorMode = nextMode;
+          renderContentEditor();
+        };
+      });
       document.getElementById('ruleForm').onsubmit = async (e) => {
         e.preventDefault();
         const btn = e.target.querySelector('button[type="submit"]');
+        const finalContent = editorMode === 'table'
+          ? serializeRuleTable(tblNote, tblHeader, tblRows)
+          : String(document.getElementById('ruleTextArea')?.value || '').trim();
+        if (editorMode === 'table' && !tblRows.some(row => row.some(v => String(v || '').trim()))) {
+          toast('请至少填写一行表格内容');
+          return;
+        }
+        if (!finalContent) {
+          toast('请填写详细内容');
+          return;
+        }
         if (btn) { btn.disabled = true; btn.textContent = '上传并保存中…'; }
         try {
           const fd = new FormData(e.target);
@@ -1845,7 +2058,7 @@
             ...r,
             title: String(fd.get('title') || '').trim(),
             category: String(fd.get('category') || '商务规范'),
-            content: String(fd.get('content') || '').trim(),
+            content: finalContent,
             pinned: Boolean(fd.get('pinned')),
             files,
             updatedBy: state.editor || r.author || '团队成员',
@@ -1857,11 +2070,11 @@
           );
           if (ok) { state.tab = 'rules'; modalEl.close(); render(); }
         } catch (err) { toast(err.message || '保存失败'); }
-        finally { if (btn) { btn.disabled = false; btn.textContent = '保存守则'; } }
+        finally { if (btn) { btn.disabled = false; btn.textContent = '保存'; } }
       };
       const delBtn = document.getElementById('delRuleBtn');
       if (delBtn) delBtn.onclick = async () => {
-        if (!confirm(`确定删除守则「${r.title}」？`)) return;
+        if (!confirm(`确定删除「${r.title}」？`)) return;
         if (await persist(({ teamRules }) => ({ teamRules: (teamRules || []).filter(x => x.id !== r.id) }), `Delete team rule: ${r.title}`)) modalEl.close();
       };
     },

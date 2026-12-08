@@ -631,6 +631,24 @@ dialog::backdrop { background: rgba(15, 23, 42, .35); backdrop-filter: blur(3px)
 .team-pill.tp-indigo { background: #eef2ff; color: #4338ca; }
 .team-pill.tp-teal { background: #f0fdfa; color: #0f766e; }
 .team-pill.tp-slate { background: #f1f5f9; color: #334155; }
+.rule-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.rule-editor-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.tbl-editor-wrap { border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; overflow: hidden; }
+.tbl-editor-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; background: #f8fafc; border-bottom: 1px solid #e5e7eb; flex-wrap: wrap; }
+.tbl-editor-scroll { max-height: 46vh; overflow: auto; }
+.tbl-editor { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.tbl-editor th, .tbl-editor td { padding: 5px 6px; border-bottom: 1px solid #f1f5f9; border-right: 1px solid #f1f5f9; vertical-align: middle; }
+.tbl-editor th:last-child, .tbl-editor td:last-child { border-right: 0; }
+.tbl-editor thead th { background: #f8fafc; position: sticky; top: 0; z-index: 2; border-bottom: 1px solid #e5e7eb; }
+.tbl-th-cell { display: flex; align-items: center; gap: 4px; }
+.tbl-editor input[type="text"] { width: 100%; min-width: 0; height: 32px; padding: 4px 9px; border: 1px solid transparent; border-radius: 7px; background: transparent; font-size: 13px; color: var(--ink); margin: 0; }
+.tbl-editor thead input[type="text"] { font-weight: 700; color: #334155; font-size: 12.5px; }
+.tbl-editor input[type="text"]:hover { background: #f8fafc; border-color: #e2e8f0; }
+.tbl-editor input[type="text"]:focus { background: #fff; border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px rgba(37, 99, 235, .12); }
+.tbl-icon-btn { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #94a3b8; font-size: 16px; line-height: 1; cursor: pointer; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; }
+.tbl-icon-btn:hover { background: #fee2e2; color: #dc2626; }
+.tbl-editor-foot { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: #f8fafc; border-top: 1px solid #e5e7eb; flex-wrap: wrap; }
+.tbl-editor-foot input[type="text"] { flex: 1; min-width: 220px; height: 32px; padding: 4px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; font-size: 12.5px; margin: 0; }
 .team-card-foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .rule-badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .rule-badge.rc-biz { background: #fef3c7; color: #b45309; }
@@ -732,6 +750,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .35); backdrop-filter: blur(3px)
 .detail-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .detail-panel-head h3 { margin: 0; }
 dialog.modal:has(.dd-modal-body) { width: min(980px, calc(100vw - 28px)); max-width: 980px; }
+dialog.modal:has(.tbl-editor-wrap) { width: min(820px, calc(100vw - 28px)); max-width: 820px; }
 .dd-modal-body { display: grid; gap: 14px; }
 .dd-skill-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 11px 14px; border-radius: 10px; background: var(--accent-soft); border: 1px solid rgba(37, 99, 235, .2); font-size: 12.5px; line-height: 1.6; }
 .dd-skill-banner code { padding: 1px 6px; border-radius: 5px; background: var(--card); font-size: 12px; }
