@@ -1210,7 +1210,6 @@
         <div>
           <span class="eyebrow">Cudy ODM Workspace</span>
           <h1>团队业务工作台</h1>
-          <p>全球 ODM 客户推进、产品规格库、部门守则与内部讨论 · 全员实时协同</p>
         </div>
         <div class="actions">
           <button type="button" class="primary" onclick="CudyApp.editOdm('')">＋ 新增 ODM 客户</button>
