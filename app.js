@@ -2533,6 +2533,56 @@
       document.getElementById('cudyDdName')?.addEventListener('input', renderLinks);
       document.getElementById('cudyDdDomain')?.addEventListener('input', renderLinks);
     },
+    async researchOdm(id, { auto = false } = {}) {
+      const row = state.odmCustomers.find(x => x.id === id);
+      if (!row || !row.name || !state.token) return false;
+      if (auto && /【自动背调/.test(String(row.note || ''))) return false;
+      try {
+        const res = await fetch(`${ATTACHMENT_ORIGIN}/api/work/odm-research`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${state.token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: row.name,
+            country: row.country,
+            region: row.region,
+            type: row.type,
+            product: row.product,
+            model: row.models,
+            contactInfo: row.contactInfo,
+            note: row.note,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.summary) {
+          if (!auto) toast(data.error || '自动背调暂时不可用');
+          return false;
+        }
+        const dateStr = data.date || workDate.format(new Date());
+        const block = `【自动背调 ${dateStr}】\n${String(data.summary).trim()}`;
+        const mergeNote = (prev) => {
+          const raw = String(prev || '').trim();
+          if (!raw) return block;
+          const idx = raw.indexOf('【自动背调');
+          if (idx >= 0) {
+            if (auto) return raw;
+            const userPart = raw.slice(0, idx).trim();
+            return userPart ? `${userPart}\n\n${block}` : block;
+          }
+          return `${raw}\n\n${block}`;
+        };
+        const ok = await persist(
+          ({ odmCustomers }) => ({
+            odmCustomers: odmCustomers.map(x => x.id === id ? { ...x, note: mergeNote(x.note) } : x),
+          }),
+          `Auto-research ODM: ${row.name}`
+        );
+        if (ok) toast(`已为「${row.name}」自动补充背调备注`);
+        return ok;
+      } catch {
+        if (!auto) toast('自动背调网络异常，请稍后重试');
+        return false;
+      }
+    },
     editOdm(id, presetRegion = '') {
       const old = state.odmCustomers.find(x => x.id === id);
       const defaultOwner = (state.odmOwner !== 'all' && state.odmOwner !== '_none') ? state.odmOwner : (ODM_OWNERS.find(o => o.toLowerCase() === (state.editor || '').toLowerCase()) || '');
@@ -2557,12 +2607,61 @@
           <label>产品/方向<textarea name="product" rows="2" maxlength="300">${esc(r.product)}</textarea></label>
           <label>合作型号<textarea name="models" rows="2" maxlength="600">${esc(r.models)}</textarea></label>
           <label>后续合作机会<textarea name="opportunity" rows="2" maxlength="400">${esc(r.opportunity)}</textarea></label>
-          <label>备注<textarea name="note" rows="3" maxlength="1000">${esc(r.note)}</textarea></label>
+          <div>
+            <div class="rule-editor-head">
+              <span class="rule-editor-label">备注${old ? '' : '（保存新客户后会自动在末尾追加背调信息）'}</span>
+              <button type="button" class="ghost-btn" id="odmAutoResearchBtn">🔍 立即背调并追加</button>
+            </div>
+            <textarea name="note" id="odmNoteArea" rows="4" maxlength="2500" placeholder="填写内部备注；新客户保存后会自动调查背景并追加在原有内容后面…">${esc(r.note)}</textarea>
+          </div>
           <div class="modal-foot">
             <div>${old ? `<button type="button" class="danger" id="delOdmBtn">删除</button>` : ''}</div>
             <div class="actions"><button type="button" onclick="document.getElementById('modal').close()">取消</button><button type="submit" class="primary">保存</button></div>
           </div>
         </form>`);
+      const resBtn = document.getElementById('odmAutoResearchBtn');
+      if (resBtn) resBtn.onclick = async () => {
+        const form = document.getElementById('odmForm');
+        const noteEl = document.getElementById('odmNoteArea');
+        const fd = new FormData(form);
+        const name = String(fd.get('name') || '').trim();
+        if (name.length < 2) { toast('请先填写客户名称'); return; }
+        resBtn.disabled = true;
+        resBtn.textContent = '背调中…';
+        try {
+          const resp = await fetch(`${ATTACHMENT_ORIGIN}/api/work/odm-research`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${state.token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name,
+              country: String(fd.get('country') || '').trim(),
+              region: String(fd.get('region') || '').trim(),
+              type: String(fd.get('type') || '').trim(),
+              product: String(fd.get('product') || '').trim(),
+              model: String(fd.get('models') || '').trim(),
+              contactInfo: String(fd.get('contactInfo') || '').trim(),
+              note: String(noteEl?.value || '').trim(),
+            }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.summary) throw new Error(data.error || '背调失败');
+          const block = `【自动背调 ${data.date || workDate.format(new Date())}】\n${String(data.summary).trim()}`;
+          const cur = String(noteEl?.value || '').trim();
+          const idx = cur.indexOf('【自动背调');
+          if (idx >= 0) {
+            const userPart = cur.slice(0, idx).trim();
+            noteEl.value = userPart ? `${userPart}\n\n${block}` : block;
+          } else {
+            noteEl.value = cur ? `${cur}\n\n${block}` : block;
+          }
+          toast('背调完成，已追加到备注末尾（未覆盖原内容）');
+        } catch (err) {
+          toast(err.message || '自动背调失败');
+        } finally {
+          resBtn.disabled = false;
+          resBtn.textContent = '🔍 立即背调并追加';
+        }
+      };
       document.getElementById('odmForm').onsubmit = async (e) => {
         e.preventDefault();
         const btn = e.target.querySelector('button[type="submit"]');
@@ -2575,7 +2674,13 @@
           ({ odmCustomers }) => ({ odmCustomers: old ? odmCustomers.map(x => x.id === old.id ? nextRow : x) : [...odmCustomers, nextRow] }),
           `${old ? 'Update' : 'Add'} ODM: ${nextRow.name}`
         );
-        if (ok) modalEl.close();
+        if (ok) {
+          modalEl.close();
+          if (!old && nextRow.name.length >= 2 && !/【自动背调/.test(nextRow.note)) {
+            toast(`已新增「${nextRow.name}」，后台正在自动背调并追加备注…`);
+            void CudyApp.researchOdm(nextRow.id, { auto: true });
+          }
+        }
         else if (btn) { btn.disabled = false; btn.textContent = '保存'; }
       };
       const delBtn = document.getElementById('delOdmBtn');
