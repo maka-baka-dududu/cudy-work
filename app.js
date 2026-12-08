@@ -362,7 +362,6 @@
         ? patchOrUpdater({ customers: state.customers, odmCustomers: state.odmCustomers, catalogNotes: state.catalogNotes })
         : patchOrUpdater;
       const nextDoc = {
-        customers: patch.customers ?? state.customers,
         odmCustomers: patch.odmCustomers ?? state.odmCustomers,
         catalogNotes: patch.catalogNotes ?? state.catalogNotes,
         updatedAt: new Date().toISOString(),
@@ -962,7 +961,6 @@
   }
 
   function renderHomeTab() {
-    const custs = state.customers;
     const odms = state.odmCustomers;
     const coopCount = odms.filter(r => r.status === '已合作').length;
     const followCount = odms.filter(r => r.status === '跟进中').length;
@@ -977,30 +975,21 @@
     }
     const regionStats = [...regionsMap.entries()].sort((a, b) => b[1].total - a[1].total);
     const maxRegion = regionStats.length ? regionStats[0][1].total : 1;
-    const recentCusts = custs.map(c => ({ c, recent: recentDate(c.history) }))
-      .sort((a, b) => b.recent.localeCompare(a.recent) || a.c.name.localeCompare(b.c.name))
-      .slice(0, 6);
 
     return `
       <section class="home-hero">
         <div>
           <span class="eyebrow">Cudy Workspace</span>
           <h1>团队业务工作台</h1>
-          <p>集中管理询盘客户档案、全球 ODM 客户推进与后续扩展业务模块。</p>
+          <p>集中管理全球 ODM 客户推进与 Cudy 全系产品规格库，输入密码即可全员协同编辑。</p>
         </div>
         <div class="actions">
           <button type="button" onclick="CudyApp.refresh()">刷新数据</button>
-          <button type="button" onclick="CudyApp.editCustomer('')">＋ 新增 Cudy 询盘客户</button>
           <button type="button" class="primary" onclick="CudyApp.editOdm('')">＋ 新增 ODM 客户</button>
         </div>
       </section>
 
       <section class="kpi-grid">
-        <button type="button" class="kpi-card" onclick="CudyApp.switchTab('customers')">
-          <span class="kpi-label">Cudy 询盘客户</span>
-          <div class="kpi-num">${custs.length}</div>
-          <div class="kpi-sub">含背景核查与邮件记录</div>
-        </button>
         <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','all')">
           <span class="kpi-label">ODM 客户总数</span>
           <div class="kpi-num">${odms.length}</div>
@@ -1012,43 +1001,19 @@
           <div class="kpi-sub">点击直接筛出已合作客户</div>
         </button>
         <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','跟进中')">
-          <span class="kpi-label"><span class="seg-dot d-跟进中"></span>跟进中 / 待开发</span>
-          <div class="kpi-num">${followCount} <span class="muted" style="font-size:15px;font-weight:500">/ ${todoCount}</span></div>
+          <span class="kpi-label"><span class="seg-dot d-跟进中"></span>ODM 跟进中</span>
+          <div class="kpi-num">${followCount}</div>
           <div class="kpi-sub">点击查看跟进中 ODM 项目</div>
+        </button>
+        <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','待开发')">
+          <span class="kpi-label"><span class="seg-dot d-待开发"></span>ODM 待开发</span>
+          <div class="kpi-num">${todoCount}</div>
+          <div class="kpi-sub">点击查看待开发客户池</div>
         </button>
       </section>
 
-      <h2 class="home-section-title">今日待跟进提醒</h2>
-      ${(() => {
-        const nowIso = workDate.format(new Date());
-        const diff = (a, b) => Math.max(0, Math.floor((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000));
-        const due = [];
-        for (const c of custs) {
-          const last = recentDate(c.history);
-          const age = last ? diff(last, nowIso) : 0;
-          if (c.stage === '新询盘') {
-            due.push({ c, kind: 'daily', age, sub: last ? (age === 0 ? '今日收到 · 每日提醒回复' : `已等待 ${age} 天（${last}）· 每日提醒回复`) : '每日提醒回复' });
-          } else if ((c.stage === '已回复' || c.stage === '跟进中') && (!last || age >= 7)) {
-            due.push({ c, kind: 'weekly', age, sub: `距上次联系 ${age} 天（${last || '—'}）· 每周提醒跟进` });
-          }
-        }
-        due.sort((a, b) => (a.kind === b.kind ? b.age - a.age : (a.kind === 'daily' ? -1 : 1)));
-        if (!due.length) return '<div class="card home-panel" style="margin-bottom:20px"><p class="muted" style="margin:0">今日暂无待回复新询盘或满 7 天待跟进客户。</p></div>';
-        return `<div class="card home-panel" style="margin-bottom:20px"><div class="recent-list">${due.map(d => `<button type="button" class="recent-item" onclick="CudyApp.jumpCustomer('${d.c.id}')">
-          <div style="min-width:0"><b>${d.kind === 'daily' ? '回复新询盘：' : '每周跟进：'}${esc(d.c.name)}</b><small>${esc(d.sub)}</small></div>
-          <span class="stage-badge ${stageTone(d.c.stage)}">${esc(d.c.stage)}</span>
-        </button>`).join('')}</div></div>`;
-      })()}
-
       <h2 class="home-section-title">工作模块</h2>
       <section class="module-grid">
-        <button type="button" class="module-card" onclick="CudyApp.switchTab('customers')">
-          <div>
-            <div class="module-head"><span class="module-icon">◎</span><span class="stage-badge st-new">${custs.length} 家</span></div>
-            <div style="margin-top:12px"><b>Cudy 询盘客户</b><span class="desc">海外询盘客户、年营收/体量/海关背调、沟通时间线与排版后的邮件原文，支持行内编辑。</span></div>
-          </div>
-          <span class="module-foot">进入 Cudy 询盘客户 →</span>
-        </button>
         <button type="button" class="module-card" onclick="CudyApp.openOdmPreset('all','all')">
           <div>
             <div class="module-head"><span class="module-icon">▦</span><span class="stage-badge st-won">${odms.length} 家</span></div>
@@ -1059,37 +1024,27 @@
         <button type="button" class="module-card" onclick="CudyApp.switchTab('catalog')">
           <div>
             <div class="module-head"><span class="module-icon">⊞</span><span class="stage-badge st-follow">${state.catData?.total || 452} 款</span></div>
-            <div style="margin-top:12px"><b>Cudy 产品规格库</b><span class="desc">官网全系硬件规格检索，按 Wi-Fi、4G/5G、网口、RAM/Flash、认证与特性秒筛，支持并排对比与一键复制参数。</span></div>
+            <div style="margin-top:12px"><b>Cudy 产品规格库</b><span class="desc">官网全系硬件规格检索，按品类特性、Wi-Fi、4G/5G、网口、RAM/Flash、芯片与认证秒筛，支持直下规格书 PDF 与写内部备注。</span></div>
           </div>
           <span class="module-foot">进入产品规格库 →</span>
         </button>
       </section>
 
-      <section class="home-split">
-        <div class="card home-panel">
-          <div class="home-panel-head"><h3>最近联系的 Cudy 询盘客户</h3><button type="button" onclick="CudyApp.switchTab('customers')">查看全部 →</button></div>
-          <div class="recent-list">
-            ${recentCusts.map(({ c, recent }) => `<button type="button" class="recent-item" onclick="CudyApp.jumpCustomer('${c.id}')">
-              <div style="min-width:0"><b>${esc(c.name)}</b><small>${esc([c.country, c.contact, recent ? '最近 ' + recent : ''].filter(Boolean).join(' · '))}</small></div>
-              <span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span>
-            </button>`).join('') || '<p class="muted">暂无客户记录</p>'}
-          </div>
-        </div>
-        <div class="card home-panel">
-          <div class="home-panel-head"><h3>ODM 全球大区分布</h3><button type="button" onclick="CudyApp.openOdmPreset('all','all')">进入总表 →</button></div>
-          <div class="region-bars">
-            ${regionStats.map(([rg, info]) => `<button type="button" class="region-bar-row" onclick="CudyApp.openOdmPreset(${esc(JSON.stringify(rg))},'all')">
-              <span class="region-bar-name">${esc(rg)}</span>
-              <span class="region-bar-track"><span class="region-bar-fill" style="width:${Math.max(6, Math.round((info.total / maxRegion) * 100))}%"></span></span>
-              <span class="region-bar-val">${info.total} 家${info.coop ? ` · ${info.coop}合作` : ''}</span>
-            </button>`).join('') || '<p class="muted">暂无 ODM 数据</p>'}
-          </div>
+      <section class="card home-panel" style="margin-top:18px">
+        <div class="home-panel-head"><h3>ODM 全球大区分布</h3><button type="button" onclick="CudyApp.openOdmPreset('all','all')">进入总表 →</button></div>
+        <div class="region-bars">
+          ${regionStats.map(([rg, info]) => `<button type="button" class="region-bar-row" onclick="CudyApp.openOdmPreset(${esc(JSON.stringify(rg))},'all')">
+            <span class="region-bar-name">${esc(rg)}</span>
+            <span class="region-bar-track"><span class="region-bar-fill" style="width:${Math.max(6, Math.round((info.total / maxRegion) * 100))}%"></span></span>
+            <span class="region-bar-val">${info.total} 家${info.coop ? ` · ${info.coop}合作` : ''}</span>
+          </button>`).join('') || '<p class="muted">暂无 ODM 数据</p>'}
         </div>
       </section>`;
   }
 
   function render() {
     if (!state.token) { renderLogin(); return; }
+    if (!['home', 'odm', 'catalog'].includes(state.tab)) state.tab = 'home';
     const timeLabel = state.updatedAt ? `更新于 ${new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}` : '已连接';
     appEl.innerHTML = `
       <header class="topbar">
@@ -1098,7 +1053,6 @@
             <span class="brand-title" style="cursor:pointer" onclick="CudyApp.switchTab('home')">Cudy 工作台</span>
             <nav class="tabs">
               <button type="button" class="${state.tab === 'home' ? 'is-active' : ''}" onclick="CudyApp.switchTab('home')">主页</button>
-              <button type="button" class="${state.tab === 'customers' ? 'is-active' : ''}" onclick="CudyApp.switchTab('customers')">Cudy 询盘客户 (${state.customers.length})</button>
               <button type="button" class="${state.tab === 'odm' ? 'is-active' : ''}" onclick="CudyApp.switchTab('odm')">ODM 客户表 (${state.odmCustomers.length})</button>
               <button type="button" class="${state.tab === 'catalog' ? 'is-active' : ''}" onclick="CudyApp.switchTab('catalog')">产品规格库 (${state.catData?.total || 452})</button>
             </nav>
@@ -1112,7 +1066,7 @@
         </div>
       </header>
       <main class="container">
-        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'customers' ? renderCustomersTab() : state.tab === 'catalog' ? renderCatalogTab() : renderOdmTab()}
+        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : renderOdmTab()}
       </main>`;
     const input = document.getElementById('searchInput');
     if (input) {
