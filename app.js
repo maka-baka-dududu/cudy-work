@@ -50,6 +50,7 @@
     catChip: 'all',
     catOnlyNoted: false,
     catFeats: new Set(),
+    catSubFeats: new Set(),
     catCompare: [],
     catLimit: 60,
     customers: [],
@@ -641,8 +642,8 @@
       for (const p of d.products) {
         p._search = [
           p.model, p.id, p.title, p.type, p.cat, p.cpu, p.ram, p.flash,
-          p.wifiGen, p.wifiSpeeds, p.cellular, p.cellBands, p.ports, p.antennas, p.poeBudget, p.certs,
-          ...(p.tags || []), ...(p.features || []),
+          p.wifiGen, p.wifiSpeeds, p.cellular, p.cellBands, p.ports, p.antennas, p.poeBudget, p.range, p.ipRating, p.opTemp, p.install, p.certs,
+          ...(p.catSpecs || []), ...(p.tags || []), ...(p.features || []),
           ...(p.specs || []).filter(s => !/compatib|recommend/i.test(s.s || '')).flatMap(s => s.rows.filter(([k]) => !/compatible\s*product|recommended\s*(?:router|model|product)/i.test(k || '')).map(([k, v]) => `${k} ${v}`)),
         ].join(' ').toLowerCase();
       }
@@ -709,6 +710,9 @@
         p.ports ? `- Interfaces: ${p.ports}` : '',
         p.antennas ? `- Antennas: ${p.antennas}` : '',
         p.poeBudget ? `- PoE Budget: ${p.poeBudget}` : '',
+        p.range ? `- Range / Distance: ${p.range}` : '',
+        p.ipRating ? `- Protection: ${p.ipRating}` : '',
+        p.catSpecs?.length ? `- Key Specs: ${p.catSpecs.join(' | ')}` : '',
         p.certs ? `- Certifications: ${p.certs}` : '',
         p.features?.length ? `- Highlights: ${p.features.join(', ')}` : '',
         `Product Page: ${p.url}`,
@@ -722,6 +726,9 @@
         p.ports ? `- 网口/接口：${p.ports}` : '',
         p.antennas ? `- 天线：${p.antennas}` : '',
         p.poeBudget ? `- PoE 功率：${p.poeBudget}` : '',
+        p.range ? `- 传输/覆盖距离：${p.range}` : '',
+        p.ipRating ? `- 防护等级：${p.ipRating}` : '',
+        p.catSpecs?.length ? `- 品类特性：${p.catSpecs.join(' · ')}` : '',
         p.certs ? `- 认证：${p.certs}` : '',
         p.carton ? `- 装箱规格：${p.carton}` : '',
         p.features?.length ? `- 特性：${p.features.join(' / ')}` : '',
@@ -729,6 +736,72 @@
       ];
     return lines.filter(Boolean).join('\n');
   }
+
+  const CAT_SUB_FILTERS = {
+    '无线网桥 / CPE': [
+      ['≥ 10 km', p => (p.rangeM || 0) >= 10000],
+      ['≥ 5 km', p => (p.rangeM || 0) >= 5000],
+      ['500 m', p => (p.rangeM || 0) > 0 && p.rangeM <= 1000],
+      ['IP65 防护', p => /ip6[5-8]/i.test(p.ipRating || '')],
+      ['支持 PoE Out', p => /poe\s*out/i.test((p.catSpecs || []).join(' ') + ' ' + p._search)],
+      ['5 GHz 高速', p => /5\s*ghz|5g:/i.test((p.wifiSpeeds || '') + ' ' + (p.title || ''))],
+    ],
+    '交换机': [
+      ['网管 / 云管', p => /网管|managed|smart/i.test((p.catSpecs || []).join(' ') + ' ' + p.title) && !/unmanaged/i.test(p.title)],
+      ['非网管', p => /unmanaged|非网管/i.test((p.catSpecs || []).join(' ') + ' ' + p.title)],
+      ['PoE 交换机', p => (p.features || []).includes('PoE') || /poe/i.test(p.title || '')],
+      ['250m Extend', p => /250\s*m|extend/i.test((p.catSpecs || []).join(' ') + ' ' + (p.range || ''))],
+      ['机架式', p => /rackmount/i.test((p.install || '') + ' ' + (p.title || ''))],
+      ['导轨工业级', p => /din-?rail/i.test((p.install || '') + ' ' + (p.title || '')) || (p.features || []).includes('工业级')],
+      ['背板 ≥ 20G', p => { const m = ((p.catSpecs || []).join(' ')).match(/背板:\s*(\d+(?:\.\d+)?)\s*Gbps/i); return !!(m && parseFloat(m[1]) >= 20); }],
+    ],
+    '光模块 / 收发器': [
+      ['单模 Single-Mode', p => /单模|single[-\s]?mode/i.test((p.range || '') + ' ' + (p.title || ''))],
+      ['多模 Multi-Mode', p => /多模|multi[-\s]?mode/i.test((p.range || '') + ' ' + (p.title || ''))],
+      ['BiDi 单纤双向', p => /bidi|单纤/i.test((p.catSpecs || []).join(' ') + ' ' + (p.title || ''))],
+      ['≥ 10 km', p => (p.rangeM || 0) >= 10000],
+      ['≥ 40 km', p => (p.rangeM || 0) >= 40000],
+      ['SFP28 (25G)', p => /sfp28/i.test((p.catSpecs || []).join(' ') + ' ' + (p.title || ''))],
+      ['SFP+ (10G)', p => /sfp\+/i.test((p.catSpecs || []).join(' ') + ' ' + (p.title || ''))],
+      ['SFP (1G)', p => /\bsfp\b/i.test((p.catSpecs || []).join(' ') + ' ' + (p.title || '')) && !/sfp\+|sfp28/i.test((p.catSpecs || []).join(' ') + ' ' + (p.title || ''))],
+    ],
+    'PON / 光猫': [
+      ['XGS-PON (10G)', p => /xgs-?pon/i.test((p.catSpecs || []).join(' ') + ' ' + (p.title || ''))],
+      ['GPON', p => /\bgpon\b/i.test((p.catSpecs || []).join(' ') + ' ' + p._search)],
+      ['EPON', p => /\bepon\b/i.test((p.catSpecs || []).join(' ') + ' ' + p._search)],
+      ['20 km', p => (p.rangeM || 0) >= 20000],
+      ['支持 VoIP 语音', p => /voip|fxs/i.test((p.catSpecs || []).join(' ') + ' ' + (p.title || ''))],
+    ],
+    'PoE 供电器': [
+      ['802.3bt (60W/90W)', p => /802\.3bt|60w|90w/i.test((p.catSpecs || []).join(' ') + ' ' + (p.title || ''))],
+      ['802.3at (30W)', p => /802\.3at|30w/i.test((p.catSpecs || []).join(' ') + ' ' + (p.title || ''))],
+      ['802.3af (15W)', p => /802\.3af|15\.4w|15w/i.test((p.catSpecs || []).join(' ') + ' ' + (p.title || ''))],
+      ['Passive PoE', p => /passive/i.test((p.catSpecs || []).join(' ') + ' ' + (p.title || ''))],
+      ['导轨工业级', p => /din-?rail/i.test((p.install || '') + ' ' + (p.title || '')) || (p.features || []).includes('工业级')],
+    ],
+    '无线 AP': [
+      ['吸顶 Ceiling', p => /ceiling/i.test((p.install || '') + ' ' + (p.title || ''))],
+      ['面板 Wall-Plate', p => /wall-?plate|\bwall\b/i.test(p.title || '')],
+      ['室外 IP65', p => /ip6[5-8]/i.test(p.ipRating || '') || /outdoor/i.test(p.title || '')],
+      ['覆盖 ≥ 200 m', p => (p.rangeM || 0) >= 200],
+    ],
+    '4G/5G 蜂窝': [
+      ['室外 ODU (IP65)', p => /ip6[5-8]/i.test(p.ipRating || '') || /outdoor|odu/i.test(p.title || '')],
+      ['双 SIM 卡', p => /2×|dual\s*sim/i.test((p.catSpecs || []).join(' ') + ' ' + p._search)],
+      ['宽温工业级', p => (p.features || []).includes('工业级') || /-\d+/.test(p.opTemp || '')],
+      ['便携 MiFi', p => /mobile wi-?fi|mifi/i.test(p.title || '')],
+    ],
+    '路由器': [
+      ['覆盖 ≥ 200 m', p => (p.rangeM || 0) >= 200],
+      ['便携旅行款', p => /travel|pocket/i.test(p.title || '') || /^TR/i.test(p.model || '')],
+      ['工业路由器', p => (p.features || []).includes('工业级') || /^IR/i.test(p.model || '')],
+    ],
+    'Mesh 套装': [
+      ['覆盖 ≥ 200 m', p => (p.rangeM || 0) >= 200],
+      ['2.5G 网口', p => (p.portSpeeds || []).includes('2.5G')],
+      ['Wi-Fi 7', p => p.wifiGen === 'Wi-Fi 7'],
+    ],
+  };
 
   function renderCatalogTab() {
     if (!state.catData && !state.catLoading && !state.catError) void ensureCatalogLoaded();
@@ -773,6 +846,8 @@
       if (state.catChip !== 'all' && !matchCatChip(p, state.catChip, catNote(p.id))) return false;
       if (state.catOnlyNoted && !catNote(p.id)) return false;
       for (const f of state.catFeats) if (!(p.features || []).includes(f)) return false;
+      const subDefs = CAT_SUB_FILTERS[state.catCategory] || [];
+      for (const sf of state.catSubFeats) { const def = subDefs.find(([lbl]) => lbl === sf); if (def && !def[1](p)) return false; }
       if (terms.length) {
         const hay = p._search + (catNote(p.id) ? ' ' + catNote(p.id).toLowerCase() : '');
         if (!terms.every(t => hay.includes(t))) return false;
@@ -796,7 +871,8 @@
     }
     const featOpts = ['TR-069', 'PoE', '室外防水', 'Mesh', 'VPN', 'OpenWrt', '工业级'];
     const notedCount = Object.values(state.catalogNotes || {}).filter(Boolean).length;
-    const hasFilter = state.catCategory !== 'all' || state.catWifi !== 'all' || state.catCell !== 'all' || state.catPort !== 'all' || state.catRam !== 'all' || state.catFlash !== 'all' || state.catCert !== 'all' || state.catChip !== 'all' || state.catOnlyNoted || state.catFeats.size > 0 || !!state.query.trim();
+    const subDefs = CAT_SUB_FILTERS[state.catCategory] || [];
+    const hasFilter = state.catCategory !== 'all' || state.catWifi !== 'all' || state.catCell !== 'all' || state.catPort !== 'all' || state.catRam !== 'all' || state.catFlash !== 'all' || state.catCert !== 'all' || state.catChip !== 'all' || state.catOnlyNoted || state.catFeats.size > 0 || state.catSubFeats.size > 0 || !!state.query.trim();
     const sel = (label, key, val, optsHtml) => `<label class="cat-field"><span>${label}</span><select class="cat-sel ${val !== 'all' ? 'is-selected' : ''}" aria-label="${label}" onchange="CudyApp.catFilter('${key}',this.value)">${optsHtml}</select></label>`;
     const shown = filtered.slice(0, state.catLimit);
     return `
@@ -830,6 +906,7 @@
           <button type="button" class="cat-pill ${state.catOnlyNoted ? 'is-active' : ''}" onclick="CudyApp.catFilter('noted','')">${state.catOnlyNoted ? '✓ ' : ''}📝 有备注${notedCount ? ` (${notedCount})` : ''}</button>
           ${hasFilter ? '<button type="button" class="cat-reset" onclick="CudyApp.catFilter(\'reset\',\'\')">✕ 重置全部</button>' : ''}
         </div>
+        ${subDefs.length ? `<div class="cat-feats cat-subfeats"><span class="cat-feats-label">${esc(state.catCategory)} 专项</span>${subDefs.map(([lbl]) => { const on = state.catSubFeats.has(lbl); return `<button type="button" class="cat-pill is-sub ${on ? 'is-active' : ''}" onclick="CudyApp.catFilter('sub',${esc(JSON.stringify(lbl))})">${on ? '✓ ' : ''}${esc(lbl)}</button>`; }).join('')}</div>` : ''}
         <div class="cat-meta-bar">
           <span class="muted">匹配 <b>${filtered.length}</b> / ${all.length} 款 · 点击任意行查看官网完整参数表，勾选可并排对比</span>
           ${state.catCompare.length ? `<div class="actions"><button type="button" class="primary" onclick="CudyApp.catOpenCompare()">并排对比 (${state.catCompare.length})</button><button type="button" class="ghost-btn" onclick="CudyApp.catClearCompare()">清空</button></div>` : ''}
@@ -837,19 +914,20 @@
       </section>
       ${!filtered.length ? '<section class="card empty">没有符合当前硬件规格条件的产品，可以放宽筛选条件或点「重置全部」。</section>' : `
         <div class="card table-wrap"><table class="crm-table cat-table">
-          <colgroup><col style="width:4%"><col style="width:20%"><col style="width:14%"><col style="width:13%"><col style="width:16%"><col style="width:15%"><col style="width:18%"></colgroup>
-          <thead><tr><th>对比</th><th>型号 / 分类</th><th>CPU</th><th>RAM / Flash</th><th>无线 / 蜂窝</th><th>网口与特性</th><th>操作</th></tr></thead>
+          <colgroup><col style="width:4%"><col style="width:20%"><col style="width:13%"><col style="width:12%"><col style="width:18%"><col style="width:15%"><col style="width:18%"></colgroup>
+          <thead><tr><th>对比</th><th>型号 / 分类</th><th>CPU</th><th>RAM / Flash</th><th>无线 / 品类核心指标</th><th>网口与特性</th><th>操作</th></tr></thead>
           <tbody>${shown.map(p => {
             const checked = state.catCompare.includes(p.id);
             const note = catNote(p.id);
             const mem = [p.ram ? `RAM: ${p.ram.replace(/\s*\([^)]*\)/, '')}` : '', p.flash ? `Flash: ${p.flash.replace(/\s*\([^)]*\)/, '')}` : ''].filter(Boolean).join('\n') || '—';
-            const radio = [p.cellular, p.wifiGen, p.wifiSpeeds].filter(Boolean).join('\n') || '—';
+            const radio = [p.cellular, p.wifiGen, p.wifiSpeeds].filter(Boolean).join('\n');
+            const specChips = (p.catSpecs || []).slice(0, 4).map(s => `<span class="cat-spec-chip">${esc(s)}</span>`).join('');
             return `<tr class="cat-row" onclick="CudyApp.catOpenProduct(${esc(JSON.stringify(p.id))})">
               <td onclick="event.stopPropagation()" style="text-align:center"><input type="checkbox" aria-label="对比 ${esc(p.model)}" ${checked ? 'checked' : ''} onchange="CudyApp.catToggleCompare(${esc(JSON.stringify(p.id))})"></td>
               <td><div class="cat-prod">${catThumbHtml(p.img, 'cat-thumb', p.id, false)}<div style="min-width:0"><b>${esc(p.model)}</b><small>${esc(p.cat)}</small><div class="cat-sub" title="${esc(p.title)}">${esc(p.title)}</div>${note ? `<button type="button" class="cat-note-chip" onclick="event.stopPropagation();CudyApp.catOpenNote(${esc(JSON.stringify(p.id))})" title="${esc(note)}">📝 ${esc(note)}</button>` : ''}</div></div></td>
               <td><div class="clamp-3">${esc(p.cpu || '—')}</div></td>
               <td><div class="cat-mem">${esc(mem)}</div></td>
-              <td><div class="cat-mem">${esc(radio)}</div></td>
+              <td>${radio ? `<div class="cat-mem">${esc(radio)}</div>` : ''}${specChips ? `<div class="cat-spec-chips">${specChips}</div>` : (!radio ? '<div class="cat-mem">—</div>' : '')}</td>
               <td><div class="cat-mem">${esc(p.ports || '—')}</div>${p.features?.length ? `<div class="cat-tags">${p.features.slice(0, 5).map(f => `<span class="model-chip">${esc(f)}</span>`).join('')}</div>` : ''}</td>
               <td onclick="event.stopPropagation()"><div class="actions" style="flex-wrap:wrap;gap:5px"><button type="button" class="ghost-btn" onclick="CudyApp.catOpenProduct(${esc(JSON.stringify(p.id))})">规格</button><button type="button" class="ghost-btn ${note ? 'has-note' : ''}" onclick="CudyApp.catOpenNote(${esc(JSON.stringify(p.id))})" title="${note ? '查看或修改内部备注' : '给该型号添加内部备注'}">${note ? '✎ 备注' : '备注'}</button>${catDatasheets(p).length ? `<button type="button" class="ghost-btn" onclick="CudyApp.catDownloadDs(${esc(JSON.stringify(p.id))})" title="直接下载 ${esc(p.model)} 官方规格书 PDF">规格书↓</button>` : `<a class="ghost-btn" href="${esc(catDownloadCenterUrl(p))}" target="_blank" rel="noopener noreferrer" style="text-decoration:none" title="打开 ${esc(p.model)} 官网下载中心">下载页↗</a>`}<button type="button" class="ghost-btn" onclick="CudyApp.catCopy(${esc(JSON.stringify(p.id))},'en')">复制EN</button><a class="ghost-btn" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">官网↗</a></div></td>
             </tr>`;
@@ -1056,7 +1134,7 @@
     reloadCatalog() { state.catData = null; state.catError = ''; void ensureCatalogLoaded(); render(); },
     catFilter(key, val) {
       state.catLimit = 60;
-      if (key === 'cat') state.catCategory = val;
+      if (key === 'cat') { state.catCategory = val; state.catSubFeats = new Set(); }
       else if (key === 'wifi') state.catWifi = val;
       else if (key === 'cell') state.catCell = val;
       else if (key === 'port') state.catPort = val;
@@ -1065,10 +1143,11 @@
       else if (key === 'cert') state.catCert = val;
       else if (key === 'chip') state.catChip = val;
       else if (key === 'noted') state.catOnlyNoted = !state.catOnlyNoted;
+      else if (key === 'sub') { if (state.catSubFeats.has(val)) state.catSubFeats.delete(val); else state.catSubFeats.add(val); }
       else if (key === 'feat') { if (state.catFeats.has(val)) state.catFeats.delete(val); else state.catFeats.add(val); }
       else if (key === 'reset') {
         state.catCategory = 'all'; state.catWifi = 'all'; state.catCell = 'all'; state.catPort = 'all';
-        state.catRam = 'all'; state.catFlash = 'all'; state.catCert = 'all'; state.catChip = 'all'; state.catOnlyNoted = false; state.catFeats = new Set(); state.query = '';
+        state.catRam = 'all'; state.catFlash = 'all'; state.catCert = 'all'; state.catChip = 'all'; state.catOnlyNoted = false; state.catFeats = new Set(); state.catSubFeats = new Set(); state.query = '';
       }
       render();
     },
@@ -1222,7 +1301,10 @@
         ['产品大类', p.cat], ['处理器 CPU', p.cpu || '官网未单列'], ['内存 RAM', p.ram || '官网未单列'],
         ['闪存 Flash', p.flash || '官网未单列'], ['无线规格', [p.wifiGen, p.wifiSpeeds].filter(Boolean).join(' · ') || '—'],
         ['蜂窝制式', p.cellular || '—'], ['蜂窝频段', p.cellBands || '—'], ['网口与接口', p.ports || '—'],
-        ['天线', p.antennas || '—'], ['PoE 预算', p.poeBudget || '—'], ['认证', p.certs || '—'], ['装箱数', p.carton || '—'],
+        ['天线', p.antennas || '—'], ['PoE 预算', p.poeBudget || '—'],
+        ['传输 / 覆盖距离', p.range || '—'], ['防护 / 工作温度', [p.ipRating, p.opTemp].filter(Boolean).join(' · ') || '—'],
+        ['安装方式', p.install || '—'], ['品类核心指标', (p.catSpecs || []).join(' · ') || '—'],
+        ['认证', p.certs || '—'], ['装箱数', p.carton || '—'],
       ].filter(([, v]) => v && v !== '—');
       const secHtml = (p.specs || []).length
         ? p.specs.map(sec => `<div class="cat-sec"><h4>${esc(sec.s)}</h4><table class="cat-kv"><tbody>${sec.rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table></div>`).join('')
@@ -1237,7 +1319,9 @@
         ['产品大类', p => p.cat || '—'], ['处理器 CPU', p => p.cpu || '—'], ['内存 RAM', p => p.ram || '—'],
         ['闪存 Flash', p => p.flash || '—'], ['Wi-Fi 代际', p => p.wifiGen || '—'], ['无线速率', p => p.wifiSpeeds || '—'],
         ['蜂窝制式', p => p.cellular || '—'], ['蜂窝频段', p => p.cellBands || '—'], ['网口/接口', p => p.ports || '—'],
-        ['天线', p => p.antennas || '—'], ['PoE 预算', p => p.poeBudget || '—'], ['认证', p => p.certs || '—'],
+        ['天线', p => p.antennas || '—'], ['PoE 预算', p => p.poeBudget || '—'],
+        ['传输 / 覆盖距离', p => p.range || '—'], ['防护 / 工作温度', p => [p.ipRating, p.opTemp].filter(Boolean).join(' · ') || '—'],
+        ['品类核心指标', p => (p.catSpecs || []).join(' · ') || '—'], ['认证', p => p.certs || '—'],
         ['装箱规格', p => p.carton || '—'], ['特性标签', p => (p.features || []).join(' · ') || '—'],
       ];
       openModal(`<div class="modal-head"><div><h3>Cudy 型号规格并排对比（${items.length} 款）</h3><small class="muted">自动标黄差异项</small></div><div class="actions"><button type="button" class="ghost-btn" onclick="document.getElementById('modal').close();CudyApp.catClearCompare()">清空已选</button><button type="button" onclick="document.getElementById('modal').close()">✕</button></div></div>
