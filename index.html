@@ -23,12 +23,12 @@
   <script>
     function showStartupRetry() {
       const status = document.getElementById('boot-status');
-      if (!status) return;
+      if (!status || status.textContent !== '正在连接工作台…') return;
       status.textContent = '工作台加载时间较长，请检查网络后重试。';
       document.getElementById('boot-retry').hidden = false;
     }
     setTimeout(showStartupRetry, 10000);
   </script>
-  <script src="./app.js?v=32" defer onerror="showStartupRetry()"></script>
+  <script src="./app.js?v=33" defer onerror="showStartupRetry()"></script>
 </body>
 </html>

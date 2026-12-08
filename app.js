@@ -361,6 +361,8 @@
     }
   }
 
+  const workDate = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Asia/Shanghai' });
+
   function recentDate(history) {
     return (history || []).reduce((a, b) => (b.date > a ? b.date : a), '');
   }
@@ -654,7 +656,7 @@
 
       <h2 class="home-section-title">今日待跟进提醒</h2>
       ${(() => {
-        const nowIso = today();
+        const nowIso = workDate.format(new Date());
         const diff = (a, b) => Math.max(0, Math.floor((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000));
         const due = [];
         for (const c of custs) {
@@ -1113,5 +1115,11 @@
     await loadVault();
     render();
     if (state.token) await loadData();
-  })();
+  })().catch(error => {
+    console.error('工作台初始化失败', error);
+    const status = document.getElementById('boot-status');
+    if (!status) return;
+    status.textContent = '工作台初始化失败，请重新加载。';
+    document.getElementById('boot-retry').hidden = false;
+  });
 })();
