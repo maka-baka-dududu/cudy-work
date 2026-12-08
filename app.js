@@ -10,8 +10,16 @@
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
   const ODM_OWNERS = ['Louie', 'Michael', 'Daniel'];
-  const RULE_CATS = ['商务规范', '业务与物流', '常用账号与地址', '团队与区域分工', '其他资料'];
-  const normRuleCat = c => ({ '国家与分工': '团队与区域分工', '业务流程': '业务与物流', '其他要求': '其他资料' }[c] || c || '其他资料');
+  const RULE_CATS = ['常用链接', '业务与流程', '商务规范', '账号与地址', '团队分工'];
+  const normRuleCat = c => ({
+    '常用链接与模板': '常用链接',
+    '业务与物流': '业务与流程',
+    '业务流程': '业务与流程',
+    '常用账号与地址': '账号与地址',
+    '国家与分工': '团队分工',
+    '团队与区域分工': '团队分工',
+    '其他要求': '其他资料',
+  }[c] || c || '业务与流程');
   const DISC_CATS = ['问题讨论', '流程建议', '客户协作', '产品反馈'];
   const DISC_STATUSES = ['讨论中', '已定论', '已采纳'];
   const parseOwners = v => String(v || '').split(/[,，/、]+/).map(s => s.trim()).filter(Boolean);
@@ -204,10 +212,21 @@
         if (t) blocks.push({ type: 'text', text: t });
       }
     }
+    const inlineRich = s => linkify(s).replace(/\*\*([^*\n]{1,60})\*\*/g, '<b>$1</b>');
     const renderCell = (val, colHeader) => {
       const h = String(colHeader || '').trim();
       const s = String(val || '').trim();
       if (!s) return '<span class="muted">—</span>';
+      if (/^https?:\/\/\S+$/i.test(s)) {
+        const lbl = /feishu\.cn\/sheets\//i.test(s) ? '打开飞书表格 ↗'
+          : /feishu\.cn\/(wiki|docx|docs)\//i.test(s) ? '打开飞书文档 ↗'
+          : /doc\.weixin\.qq\.com/i.test(s) ? '打开企微表格 ↗'
+          : '打开链接 ↗';
+        return `<a class="tbl-link-btn" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="${esc(s)}">${lbl}</a>`;
+      }
+      if (/^\\\\[^\\]+\\/.test(s)) {
+        return `<div class="tbl-path-cell"><code title="${esc(s)}">${esc(s)}</code><button type="button" class="ghost-btn tbl-copy-mini" data-copy="${esc(s)}" onclick="event.stopPropagation();CudyApp.copyText(this)">复制路径</button></div>`;
+      }
       if (/^(业务|商务|负责人|跟进人|对接人)/.test(h) && !/https?:\/\//i.test(s)) {
         const parts = s.split(/[/,，、]+/).map(x => x.trim()).filter(Boolean);
         if (parts.length && parts.every(p => p.length <= 16)) {
@@ -226,10 +245,20 @@
           return `<div class="team-pills">${parts.map(p => `<span class="team-pill ${tone(p)}">${esc(p)}</span>`).join('')}</div>`;
         }
       }
-      return linkify(s);
+      return inlineRich(s);
+    };
+    const renderRichTextBlock = txt => {
+      const paras = String(txt || '').trim().split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
+      return paras.map(p => {
+        const ls = p.split('\n').map(l => l.trim()).filter(Boolean);
+        if (ls.length >= 2 && ls.every(l => /^[-•*]\s+/.test(l))) {
+          return `<ul class="team-ul">${ls.map(l => `<li>${inlineRich(l.replace(/^[-•*]\s+/, ''))}</li>`).join('')}</ul>`;
+        }
+        return `<p class="mail-p">${ls.map(inlineRich).join('<br>')}</p>`;
+      }).join('');
     };
     return blocks.map(b => {
-      if (b.type === 'text') return renderParagraphs(b.text, false);
+      if (b.type === 'text') return renderRichTextBlock(b.text);
       const cols = Math.max(b.header.length, ...b.rows.map(r => r.length));
       const pad = row => Array.from({ length: cols }, (_, idx) => row[idx] || '');
       const hdr = pad(b.header);
@@ -1178,43 +1207,51 @@
       )
       .slice()
       .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+    const allCats = [...RULE_CATS, ...all.map(x => normRuleCat(x.category)).filter(c => !RULE_CATS.includes(c))].filter((v, i, arr) => arr.indexOf(v) === i);
     const catBtns = `<button type="button" class="seg-btn ${state.ruleCat === 'all' ? 'is-active' : ''}" onclick="CudyApp.ruleFilter('all')">全部 ${all.length}</button>` +
-      RULE_CATS.map(c => `<button type="button" class="seg-btn ${state.ruleCat === c ? 'is-active' : ''}" onclick="CudyApp.ruleFilter(${esc(JSON.stringify(c))})">${esc(c)} ${all.filter(x => normRuleCat(x.category) === c).length}</button>`).join('');
-    const catTone = c => ({ '商务规范': 'rc-biz', '业务与物流': 'rc-ops', '常用账号与地址': 'rc-acc', '团队与区域分工': 'rc-area', '其他资料': 'rc-other' }[normRuleCat(c)] || 'rc-other');
+      allCats.map(c => `<button type="button" class="seg-btn ${state.ruleCat === c ? 'is-active' : ''}" onclick="CudyApp.ruleFilter(${esc(JSON.stringify(c))})">${esc(c)} ${all.filter(x => normRuleCat(x.category) === c).length}</button>`).join('');
+    const catTone = c => ({ '常用链接': 'rc-link', '商务规范': 'rc-biz', '业务与流程': 'rc-ops', '账号与地址': 'rc-acc', '团队分工': 'rc-area' }[normRuleCat(c)] || 'rc-other');
     const cards = filtered.map(r => {
-      const isTbl = Boolean(parseRuleTable(r.content || ''));
-      return `<article class="card team-card ${r.pinned ? 'is-pinned' : ''}">
-      <div class="team-card-head">
+      const parsed = parseRuleTable(r.content || '');
+      const isTbl = Boolean(parsed);
+      const isLongTbl = isTbl && parsed.rows.length > 8;
+      const defaultOpen = Boolean(term) || state.ruleCat !== 'all' || !isLongTbl;
+      const hint = isTbl ? `${parsed.rows.length} 条记录` : `${String(r.content || '').split('\n').filter(Boolean).length} 行`;
+      return `<details class="card team-card team-acc ${r.pinned ? 'is-pinned' : ''}" ${defaultOpen ? 'open' : ''}>
+      <summary class="team-card-head">
         <div class="team-card-meta">
+          <span class="team-chev" aria-hidden="true">▸</span>
           <span class="rule-badge ${catTone(r.category)}">${esc(normRuleCat(r.category))}</span>
           ${r.pinned ? '<span class="pin-badge">📌 置顶</span>' : ''}
           <h3>${esc(r.title)}</h3>
+          <span class="team-card-hint">${esc(hint)}${(r.files || []).length ? ` · ${r.files.length} 附件` : ''}</span>
         </div>
-        <div class="actions">
-          ${isTbl ? `<button type="button" class="ghost-btn" onclick="CudyApp.editRule(${esc(JSON.stringify(r.id))},{addRow:true})">＋ 加一行</button>` : ''}
-          <button type="button" class="ghost-btn" data-copy="${esc(r.content || '')}" onclick="CudyApp.copyText(this)">复制内容</button>
-          <button type="button" class="ghost-btn" onclick="CudyApp.editRule(${esc(JSON.stringify(r.id))})">${isTbl ? '表格编辑' : '编辑'}</button>
+        <div class="actions" onclick="event.stopPropagation()">
+          ${isTbl ? `<button type="button" class="ghost-btn" onclick="event.preventDefault();CudyApp.editRule(${esc(JSON.stringify(r.id))},{addRow:true})">＋ 加一行</button>` : ''}
+          <button type="button" class="ghost-btn" data-copy="${esc(r.content || '')}" onclick="event.preventDefault();CudyApp.copyText(this)">复制</button>
+          <button type="button" class="ghost-btn" onclick="event.preventDefault();CudyApp.editRule(${esc(JSON.stringify(r.id))})">${isTbl ? '表格编辑' : '编辑'}</button>
         </div>
-      </div>
+      </summary>
       <div class="team-card-body">${renderTeamContent(r.content || '')}</div>
       ${renderTeamFileChips(r.files)}
       <div class="team-card-foot">
         <span>更新人：${esc(r.updatedBy || r.author || '团队成员')} · ${esc(r.updatedAt || r.createdAt || '')}</span>
       </div>
-    </article>`;
+    </details>`;
     }).join('');
     return `
       <div class="page-head">
         <div>
           <h1>部门资料与规范库</h1>
-          <p class="muted">集中存放商务规范、备料与装柜物流要求、报关/平台常用账号与地址、国家分工及部门文档（仅团队私有云端可见）。</p>
+          <p class="muted">按分类速查常用表格链接、备料与定制流程、商务口径、账号地址及团队分工（点标题可折叠/展开）。</p>
         </div>
         <div class="actions">
+          ${filtered.length > 1 ? `<button type="button" class="ghost-btn" onclick="document.querySelectorAll('.team-acc').forEach(el=>el.open=false)">全部收起</button><button type="button" class="ghost-btn" onclick="document.querySelectorAll('.team-acc').forEach(el=>el.open=true)">全部展开</button>` : ''}
           <button type="button" class="primary" onclick="CudyApp.editRule('')">＋ 新增资料 / 规范</button>
         </div>
       </div>
       <div class="filter-bar">
-        <div class="search-box"><input type="search" id="searchInput" placeholder="搜商务规范、装柜 CBM、报关账号、地址、备料周期、国家分工、附件…" value="${esc(state.query)}"></div>
+        <div class="search-box"><input type="search" id="searchInput" placeholder="搜飞书模板、本地费用、备料周期、香港系数、账号、分工、附件…" value="${esc(state.query)}"></div>
         <div class="seg-group" role="group">${catBtns}</div>
       </div>
       ${cards ? `<div class="team-list">${cards}</div>` : `<section class="card empty">
@@ -2185,7 +2222,7 @@
       if (!d) return;
       const replyNotes = (d.comments || []).map(c => `- ${c.author}: ${c.text}`).join('\n');
       const mergedContent = [d.content, replyNotes ? `\n【讨论结论与补充】\n${replyNotes}` : ''].filter(Boolean).join('\n');
-      CudyApp.editRule('', { title: d.title, category: d.category === '流程建议' ? '业务与物流' : '商务规范', content: mergedContent, files: d.files || [] });
+      CudyApp.editRule('', { title: d.title, category: d.category === '流程建议' ? '业务与流程' : '商务规范', content: mergedContent, files: d.files || [] });
     },
     inlineSelect(kind, id, field, td) {
       if (!td || td.querySelector('select')) return;
