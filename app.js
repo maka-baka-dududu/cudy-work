@@ -8,10 +8,26 @@
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
 
+  function storedToken() {
+    for (const name of ['sessionStorage', 'localStorage']) {
+      try {
+        const token = window[name].getItem(TOKEN_KEY);
+        if (token) return token;
+      } catch { /* Browser storage can be blocked. */ }
+    }
+    return '';
+  }
+
+  function clearStoredToken() {
+    for (const name of ['sessionStorage', 'localStorage']) {
+      try { window[name].removeItem(TOKEN_KEY); } catch { /* Storage unavailable. */ }
+    }
+  }
+
   const state = {
-    token: sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '',
+    token: storedToken(),
     vault: null,
-    vaultLoaded: false,
+    vaultUnavailable: false,
     tab: 'home',
     customerId: '',
     query: '',
@@ -234,14 +250,24 @@
   }
 
   async function loadVault() {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6500);
+    state.vaultUnavailable = false;
     try {
-      const res = await fetch(`./vault.json?t=${Date.now()}`, { cache: 'no-store' });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.ciphertext && data.salt && data.iv) state.vault = data;
-      }
-    } catch { /* vault not yet sealed */ }
-    state.vaultLoaded = true;
+      const res = await fetch(`./vault.json?t=${Date.now()}`, {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (res.status === 404) return;
+      if (!res.ok) throw new Error('团队登录配置暂不可用');
+      const data = await res.json();
+      if (data?.ciphertext && data.salt && data.iv) state.vault = data;
+      else throw new Error('团队登录配置格式无效');
+    } catch {
+      state.vaultUnavailable = true;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   async function ghApi(url, opts = {}) {
@@ -257,8 +283,7 @@
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 || res.status === 403) {
       state.token = '';
-      localStorage.removeItem(TOKEN_KEY);
-      sessionStorage.removeItem(TOKEN_KEY);
+      clearStoredToken();
       render();
       throw new Error('访问凭证失效或无权限，请重新输入团队密码');
     }
@@ -341,6 +366,18 @@
   }
 
   function renderLogin() {
+    if (state.vaultUnavailable) {
+      appEl.innerHTML = `
+        <main class="login-shell">
+          <section class="login-card">
+            <span class="login-badge">Cudy Workspace</span>
+            <h1>CudyODM客户工作台</h1>
+            <p role="status">团队登录配置暂时加载失败，请检查网络后重试。</p>
+            <a href="./">重新加载</a>
+          </section>
+        </main>`;
+      return;
+    }
     const hasVault = Boolean(state.vault);
     appEl.innerHTML = `
       <main class="login-shell">
@@ -371,7 +408,7 @@
           return;
         }
         state.token = token;
-        localStorage.setItem(TOKEN_KEY, token);
+        try { localStorage.setItem(TOKEN_KEY, token); } catch { /* Use this tab's session. */ }
         await loadData();
         if (!state.loaded) {
           errEl.textContent = '无法连接数据仓库，请检查密码或网络';
@@ -739,7 +776,7 @@
       render();
     },
     refresh() { loadData(); },
-    logout() { state.token = ''; localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); render(); },
+    logout() { state.token = ''; clearStoredToken(); render(); },
     custFilter(kind, value) {
       if (kind === 'country') state.custCountry = value || 'all';
       if (kind === 'stage') state.custStage = (value === 'all' || state.custStage === value) ? 'all' : value;

@@ -7,9 +7,28 @@
   <link rel="stylesheet" href="./style.css?v=31">
 </head>
 <body>
-  <div id="app"></div>
+  <div id="app">
+    <main class="login-shell">
+      <section class="login-card">
+        <span class="login-badge">Cudy Workspace</span>
+        <h1>CudyODM客户工作台</h1>
+        <p id="boot-status" role="status">正在连接工作台…</p>
+        <a href="./" id="boot-retry" hidden>重新加载</a>
+        <noscript><p>请启用 JavaScript 后重新打开工作台。</p></noscript>
+      </section>
+    </main>
+  </div>
   <dialog id="modal"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script src="./app.js?v=31" defer></script>
+  <script>
+    function showStartupRetry() {
+      const status = document.getElementById('boot-status');
+      if (!status) return;
+      status.textContent = '工作台加载时间较长，请检查网络后重试。';
+      document.getElementById('boot-retry').hidden = false;
+    }
+    setTimeout(showStartupRetry, 10000);
+  </script>
+  <script src="./app.js?v=32" defer onerror="showStartupRetry()"></script>
 </body>
 </html>
