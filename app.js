@@ -6,8 +6,21 @@
   const DATA_PATH = 'data.json';
   const ATTACHMENT_ORIGIN = 'https://louie-study-access.louie-zhuo-lv.workers.dev';
   const TOKEN_KEY = 'cudy_gh_work_token_v1';
+  const EDITOR_KEY = 'cudy_gh_work_editor_v1';
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
+
+  function storedEditor() {
+    try { return (localStorage.getItem(EDITOR_KEY) || '').trim().slice(0, 30); } catch { return ''; }
+  }
+  function saveEditor(name) {
+    const clean = String(name || '').trim().slice(0, 30);
+    state.editor = clean;
+    try {
+      if (clean) localStorage.setItem(EDITOR_KEY, clean);
+      else localStorage.removeItem(EDITOR_KEY);
+    } catch { /* ignore */ }
+  }
 
   function storedToken() {
     for (const name of ['sessionStorage', 'localStorage']) {
@@ -27,6 +40,7 @@
 
   const state = {
     token: storedToken(),
+    editor: storedEditor(),
     vault: null,
     vaultUnavailable: false,
     tab: 'home',
@@ -299,11 +313,14 @@
       },
     });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401 || (res.status === 403 && (!opts.method || opts.method === 'GET'))) {
       state.token = '';
       clearStoredToken();
       render();
       throw new Error('访问凭证失效或无权限，请重新输入团队密码');
+    }
+    if (res.status === 403) {
+      throw new Error('当前团队密码绑定的 Token 缺少写入权限，请联系管理员更新为读写权限 Token');
     }
     return { status: res.status, ok: res.ok, data };
   }
@@ -351,17 +368,18 @@
         updatedAt: new Date().toISOString(),
       };
       const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${DATA_PATH}`;
+      const commitMsg = state.editor ? `[${state.editor}] ${note}` : note;
       const { status, ok, data } = await ghApi(url, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: note,
+          message: commitMsg,
           content: utf8ToB64(JSON.stringify(nextDoc)),
           sha: state.sha || undefined,
           branch: 'main',
         }),
       });
-      if ((status === 409 || status === 422) && attempt < 2) {
+      if ((status === 409 || status === 422) && attempt < 3) {
         await loadData(true);
         return await persist(patchOrUpdater, note, attempt + 1);
       }
@@ -405,10 +423,13 @@
     appEl.innerHTML = `
       <main class="login-shell">
         <form class="login-card" id="loginForm">
-          <span class="login-badge">Cudy Workspace</span>
-          <h1 style="margin-bottom:20px">CudyODM客户工作台</h1>
+          <span class="login-badge">Cudy Workspace · 团队协同</span>
+          <h1 style="margin-bottom:8px">CudyODM客户工作台</h1>
+          <p class="muted" style="margin:0 0 18px;font-size:12.5px">输入团队密码即可进入 · 全员可查看、新增与编辑客户资料</p>
           <label for="passcodeInput">${hasVault ? '团队访问密码' : '团队密码 / 专用 Token'}</label>
           <input id="passcodeInput" name="passcode" type="password" autocomplete="current-password" required placeholder="${hasVault ? '输入团队密码…' : '输入密码或 github_pat_…'}">
+          <label for="editorInput" style="margin-top:10px">你的称呼（选填，用于记录谁修改了资料）</label>
+          <input id="editorInput" name="editor" type="text" maxlength="30" value="${esc(state.editor)}" placeholder="例如：Louie、小王…">
           <button type="submit" class="primary">进入工作台</button>
           <div class="login-err" id="loginErr"></div>
         </form>
@@ -418,8 +439,11 @@
       e.preventDefault();
       const errEl = document.getElementById('loginErr');
       errEl.textContent = '';
-      const raw = String(new FormData(form).get('passcode') || '').trim();
+      const fd = new FormData(form);
+      const raw = String(fd.get('passcode') || '').trim();
+      const ed = String(fd.get('editor') || '').trim();
       if (!raw) return;
+      if (ed) saveEditor(ed);
       try {
         let token = '';
         if (/^(github_pat_|ghp_)/.test(raw)) {
@@ -1080,7 +1104,9 @@
             </nav>
           </div>
           <div class="topbar-right">
-            <span class="sync-pill"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : timeLabel}</span>
+            <span class="sync-pill" title="全员输入密码即可实时协同编辑并自动同步"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : `协同可编辑 · ${timeLabel}`}</span>
+            <button type="button" class="ghost-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="拉取同事最新修改">↻ 同步</button>
+            <button type="button" class="ghost-btn" onclick="CudyApp.setEditorName()" title="设置当前操作人称呼">${state.editor ? `👤 ${esc(state.editor)}` : '👤 称呼'}</button>
             <button type="button" onclick="CudyApp.logout()">退出</button>
           </div>
         </div>
@@ -1345,6 +1371,13 @@
       render();
     },
     refresh() { loadData(); },
+    setEditorName() {
+      const next = prompt('输入你的称呼（用于保存记录署名，留空可清除）：', state.editor || '');
+      if (next === null) return;
+      saveEditor(next);
+      render();
+      toast(state.editor ? `已设置操作人：${state.editor}` : '已清除操作人称呼');
+    },
     logout() { state.token = ''; clearStoredToken(); render(); },
     custFilter(kind, value) {
       if (kind === 'country') state.custCountry = value || 'all';
@@ -1470,8 +1503,7 @@
       const delBtn = document.getElementById('delCustBtn');
       if (delBtn) delBtn.onclick = async () => {
         if (!confirm(`确定删除客户「${c.name}」？`)) return;
-        const nextList = state.customers.filter(x => x.id !== c.id);
-        if (await persist({ customers: nextList }, `Delete customer: ${c.name}`)) { state.customerId = ''; modalEl.close(); }
+        if (await persist(({ customers }) => ({ customers: customers.filter(x => x.id !== c.id) }), `Delete customer: ${c.name}`)) { state.customerId = ''; modalEl.close(); }
       };
     },
     editContact(custId, histId = '') {
@@ -1499,15 +1531,27 @@
         e.preventDefault();
         const fd = new FormData(e.target);
         const nextEntry = { ...h, date: String(fd.get('date') || ''), kind: String(fd.get('kind') || '客户来信'), subject: String(fd.get('subject') || '').trim(), summary: String(fd.get('summary') || '').trim(), questions: String(fd.get('questions') || '').trim(), body: String(fd.get('body') || '').trim() };
-        const nextHistory = old ? cust.history.map(x => x.id === old.id ? nextEntry : x) : [...(cust.history || []), nextEntry];
-        const nextList = state.customers.map(x => x.id === cust.id ? { ...x, history: nextHistory } : x);
-        if (await persist({ customers: nextList }, `Update history for ${cust.name}`)) modalEl.close();
+        const ok = await persist(
+          ({ customers }) => ({
+            customers: customers.map(x => x.id === cust.id ? {
+              ...x,
+              history: old ? (x.history || []).map(i => i.id === old.id ? nextEntry : i) : [...(x.history || []), nextEntry],
+            } : x),
+          }),
+          `Update history for ${cust.name}`
+        );
+        if (ok) modalEl.close();
       };
       const delBtn = document.getElementById('delHistBtn');
       if (delBtn) delBtn.onclick = async () => {
         if (!confirm('确定删除这条沟通记录？')) return;
-        const nextList = state.customers.map(x => x.id === cust.id ? { ...x, history: x.history.filter(i => i.id !== h.id) } : x);
-        if (await persist({ customers: nextList }, `Delete history for ${cust.name}`)) modalEl.close();
+        const ok = await persist(
+          ({ customers }) => ({
+            customers: customers.map(x => x.id === cust.id ? { ...x, history: (x.history || []).filter(i => i.id !== h.id) } : x),
+          }),
+          `Delete history for ${cust.name}`
+        );
+        if (ok) modalEl.close();
       };
     },
     openDueDiligence(id = '') {
@@ -1668,15 +1712,24 @@
       const delBtn = document.getElementById('delOdmBtn');
       if (delBtn) delBtn.onclick = async () => {
         if (!confirm(`确定删除 ODM 客户「${r.name}」？`)) return;
-        const nextList = state.odmCustomers.filter(x => x.id !== r.id);
-        if (await persist({ odmCustomers: nextList }, `Delete ODM: ${r.name}`)) modalEl.close();
+        if (await persist(({ odmCustomers }) => ({ odmCustomers: odmCustomers.filter(x => x.id !== r.id) }), `Delete ODM: ${r.name}`)) modalEl.close();
       };
     },
   };
 
+  function isEditingActive() {
+    if (modalEl?.open) return true;
+    const tag = document.activeElement?.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
+
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.token && !state.busy) loadData(true);
+    if (document.visibilityState === 'visible' && state.token && !state.busy && !isEditingActive()) loadData(true);
   });
+
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && state.token && !state.busy && !isEditingActive()) loadData(true);
+  }, 60000);
 
   (async () => {
     await loadVault();
