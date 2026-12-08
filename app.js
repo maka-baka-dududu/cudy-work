@@ -127,9 +127,6 @@
     if (/^https?:\/\/[^/]*(?:feishu\.cn|larkoffice\.com|larksuite\.com)\//i.test(u)) {
       return { app: 'feishu', label: '飞书打开 ↗', href: `feishu://client/web_url/open?mode=window&url=${encodeURIComponent(u)}` };
     }
-    if (/^https?:\/\/(?:doc|work)\.weixin\.qq\.com\//i.test(u)) {
-      return { app: 'wxwork', label: '企微打开 ↗', href: `wxwork://openurl?url=${encodeURIComponent(u)}` };
-    }
     return null;
   }
   function linkify(line) {
@@ -235,7 +232,10 @@
       if (/^https?:\/\/\S+$/i.test(s)) {
         const dl = appDeepLink(s);
         if (dl) {
-          return `<div class="tbl-link-group"><a class="tbl-link-btn" href="${esc(dl.href)}" title="直接在客户端打开（免网页重登）：${esc(s)}">${dl.label}</a><a class="tbl-link-sub" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="在浏览器网页打开">网页</a></div>`;
+          return `<div class="tbl-link-group"><a class="tbl-link-btn" href="${esc(dl.href)}" title="直接在飞书客户端打开（免网页重登）：${esc(s)}">${dl.label}</a><a class="tbl-link-sub" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="在浏览器网页打开">网页</a></div>`;
+        }
+        if (/doc\.weixin\.qq\.com/i.test(s)) {
+          return `<div class="tbl-link-group"><a class="tbl-link-btn" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="${esc(s)}">打开企微表格 ↗</a><button type="button" class="ghost-btn tbl-copy-mini" data-copy="${esc(s)}" onclick="event.stopPropagation();CudyApp.copyText(this)">复制链接</button></div>`;
         }
         return `<a class="tbl-link-btn" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="${esc(s)}">打开链接 ↗</a>`;
       }
