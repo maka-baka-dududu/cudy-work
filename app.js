@@ -1071,11 +1071,7 @@
         <div class="topbar-inner">
           <div class="brand">
             <span class="brand-title" style="cursor:pointer" onclick="CudyApp.switchTab('home')">Cudy 工作台</span>
-            <nav class="tabs">
-              <button type="button" class="${state.tab === 'home' ? 'is-active' : ''}" onclick="CudyApp.switchTab('home')">主页</button>
-              <button type="button" class="${state.tab === 'odm' ? 'is-active' : ''}" onclick="CudyApp.switchTab('odm')">ODM 客户表 (${state.odmCustomers.length})</button>
-              <button type="button" class="${state.tab === 'catalog' ? 'is-active' : ''}" onclick="CudyApp.switchTab('catalog')">产品规格库 (${state.catData?.total || 452})</button>
-            </nav>
+            ${state.tab !== 'home' ? `<button type="button" class="ghost-btn" onclick="CudyApp.switchTab('home')">← 返回主页</button>` : ''}
           </div>
           <div class="topbar-right">
             <button type="button" class="sync-pill sync-pill-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="点击拉取同事最新修改"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : `已同步 ${timeLabel} ↻`}</button>
