@@ -603,9 +603,10 @@ dialog::backdrop { background: rgba(15, 23, 42, .35); backdrop-filter: blur(3px)
 .module-icon.is-amber { background: #fffbeb; border-color: #fde68a; color: #b45309; }
 .module-icon.is-purple { background: #f5f3ff; border-color: #ddd6fe; color: #6d28d9; }
 .team-list { display: grid; gap: 14px; }
-.team-card { padding: 18px 22px; border-radius: 14px; }
+.team-card { padding: 15px 20px; border-radius: 14px; }
 .team-card.is-pinned { border-color: var(--line); border-left: 3px solid #f59e0b; background: var(--card); }
-.team-acc > summary { list-style: none; cursor: pointer; user-select: none; }
+.team-acc > summary { list-style: none; cursor: pointer; user-select: none; align-items: center; }
+.team-acc:not([open]):hover { border-color: #cbd5e1; background: #fafbfc; }
 .team-acc > summary::-webkit-details-marker { display: none; }
 .team-chev { display: inline-block; color: #94a3b8; font-size: 13px; transition: transform .15s ease; width: 12px; text-align: center; }
 .team-acc[open] .team-chev { transform: rotate(90deg); color: var(--ink); }

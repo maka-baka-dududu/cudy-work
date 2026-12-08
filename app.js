@@ -1214,10 +1214,8 @@
     const cards = filtered.map(r => {
       const parsed = parseRuleTable(r.content || '');
       const isTbl = Boolean(parsed);
-      const isLongTbl = isTbl && parsed.rows.length > 8;
-      const defaultOpen = Boolean(term) || state.ruleCat !== 'all' || !isLongTbl;
       const hint = isTbl ? `${parsed.rows.length} 条记录` : `${String(r.content || '').split('\n').filter(Boolean).length} 行`;
-      return `<details class="card team-card team-acc ${r.pinned ? 'is-pinned' : ''}" ${defaultOpen ? 'open' : ''}>
+      return `<details class="card team-card team-acc ${r.pinned ? 'is-pinned' : ''}">
       <summary class="team-card-head">
         <div class="team-card-meta">
           <span class="team-chev" aria-hidden="true">▸</span>
