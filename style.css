@@ -616,6 +616,7 @@ dialog::backdrop { background: rgba(15, 23, 42, .35); backdrop-filter: blur(3px)
 .rule-badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .rule-badge.rc-biz { background: #fef3c7; color: #b45309; }
 .rule-badge.rc-ops { background: #e0f2fe; color: #0369a1; }
+.rule-badge.rc-acc { background: #ede9fe; color: #6d28d9; }
 .rule-badge.rc-area { background: #dcfce7; color: #15803d; }
 .rule-badge.rc-other { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
 .pin-badge { font-size: 11.5px; font-weight: 600; color: #b45309; }

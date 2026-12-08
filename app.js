@@ -10,7 +10,7 @@
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
   const ODM_OWNERS = ['Louie', 'Michael', 'Daniel'];
-  const RULE_CATS = ['商务规范', '业务流程', '国家与分工', '其他要求'];
+  const RULE_CATS = ['商务规范', '业务与物流', '常用账号与地址', '国家与分工', '其他资料'];
   const DISC_CATS = ['问题讨论', '流程建议', '客户协作', '产品反馈'];
   const DISC_STATUSES = ['讨论中', '已定论', '已采纳'];
   const parseOwners = v => String(v || '').split(/[,，/、]+/).map(s => s.trim()).filter(Boolean);
@@ -1077,15 +1077,16 @@
       .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
     const catBtns = `<button type="button" class="seg-btn ${state.ruleCat === 'all' ? 'is-active' : ''}" onclick="CudyApp.ruleFilter('all')">全部 ${all.length}</button>` +
       RULE_CATS.map(c => `<button type="button" class="seg-btn ${state.ruleCat === c ? 'is-active' : ''}" onclick="CudyApp.ruleFilter(${esc(JSON.stringify(c))})">${esc(c)} ${all.filter(x => x.category === c).length}</button>`).join('');
-    const catTone = c => ({ '商务规范': 'rc-biz', '业务流程': 'rc-ops', '国家与分工': 'rc-area', '其他要求': 'rc-other' }[c] || 'rc-other');
+    const catTone = c => ({ '商务规范': 'rc-biz', '业务与物流': 'rc-ops', '业务流程': 'rc-ops', '常用账号与地址': 'rc-acc', '国家与分工': 'rc-area', '其他资料': 'rc-other', '其他要求': 'rc-other' }[c] || 'rc-other');
     const cards = filtered.map(r => `<article class="card team-card ${r.pinned ? 'is-pinned' : ''}">
       <div class="team-card-head">
         <div class="team-card-meta">
-          <span class="rule-badge ${catTone(r.category)}">${esc(r.category || '其他要求')}</span>
+          <span class="rule-badge ${catTone(r.category)}">${esc(r.category || '其他资料')}</span>
           ${r.pinned ? '<span class="pin-badge">📌 置顶</span>' : ''}
           <h3>${esc(r.title)}</h3>
         </div>
         <div class="actions">
+          <button type="button" class="ghost-btn" data-copy="${esc(r.content || '')}" onclick="CudyApp.copyText(this)">复制内容</button>
           <button type="button" class="ghost-btn" onclick="CudyApp.editRule(${esc(JSON.stringify(r.id))})">编辑</button>
         </div>
       </div>
@@ -1098,21 +1099,21 @@
     return `
       <div class="page-head">
         <div>
-          <h1>部门守则与注意事项</h1>
-          <p class="muted">沉淀 ODM 部门的商务口径（如出口香港系数、报价/NRE 规则）、业务流程（备料周期/交期）与国家分工，支持上传文档供全员随时查询。</p>
+          <h1>部门资料与规范库</h1>
+          <p class="muted">集中存放商务规范、备料与装柜物流要求、报关/平台常用账号与地址、国家分工及部门文档（仅团队私有云端可见）。</p>
         </div>
         <div class="actions">
-          <button type="button" class="primary" onclick="CudyApp.editRule('')">＋ 新增守则 / 文档</button>
+          <button type="button" class="primary" onclick="CudyApp.editRule('')">＋ 新增资料 / 规范</button>
         </div>
       </div>
       <div class="filter-bar">
-        <div class="search-box"><input type="search" id="searchInput" placeholder="搜商务规范、香港系数、备料周期、国家分工、附件文件名…" value="${esc(state.query)}"></div>
+        <div class="search-box"><input type="search" id="searchInput" placeholder="搜商务规范、装柜 CBM、报关账号、地址、备料周期、国家分工、附件…" value="${esc(state.query)}"></div>
         <div class="seg-group" role="group">${catBtns}</div>
       </div>
       ${cards ? `<div class="team-list">${cards}</div>` : `<section class="card empty">
-        <p style="margin:0 0 8px"><b>还没有录入部门守则或注意事项</b></p>
-        <p class="muted" style="margin:0 0 14px;font-size:13px">可以把部门常用要求记在这里并附上文档，比如：出口香港报价系数（×0.9）、备料与交期要求、各国负责人分工、包装/认证规范等。</p>
-        <button type="button" class="primary" onclick="CudyApp.editRule('')">＋ 新增第一条守则</button>
+        <p style="margin:0 0 8px"><b>还没有录入部门资料或规范</b></p>
+        <p class="muted" style="margin:0 0 14px;font-size:13px">可以把部门常用的资料与要求统一存这里，比如：出口香港报价系数、装柜打板 CBM、报关/监管仓平台网址与账号、备料要求、国家分工表及相关文档。</p>
+        <button type="button" class="primary" onclick="CudyApp.editRule('')">＋ 新增第一条资料</button>
       </section>`}`;
   }
 
@@ -1142,7 +1143,7 @@
             <h3>${esc(d.title)}</h3>
           </div>
           <div class="actions">
-            <button type="button" class="ghost-btn" onclick="CudyApp.promoteDiscussionToRule(${esc(JSON.stringify(d.id))})" title="将这条讨论结论直接沉淀为部门守则">→ 沉淀为守则</button>
+            <button type="button" class="ghost-btn" onclick="CudyApp.promoteDiscussionToRule(${esc(JSON.stringify(d.id))})" title="将这条讨论结论直接沉淀进部门资料与规范库">→ 沉淀进资料库</button>
             <button type="button" class="ghost-btn" onclick="CudyApp.editDiscussion(${esc(JSON.stringify(d.id))})">编辑</button>
           </div>
         </div>
@@ -1166,7 +1167,7 @@
       <div class="page-head">
         <div>
           <h1>ODM 内部讨论区</h1>
-          <p class="muted">部门内部提意见、抛问题、提流程建议；达成一致后点「→ 沉淀为守则」即可归档进注意事项库。</p>
+          <p class="muted">部门内部提意见、抛问题、提流程建议；达成一致后点「→ 沉淀进资料库」即可归档长期查询。</p>
         </div>
         <div class="actions">
           <button type="button" class="primary" onclick="CudyApp.editDiscussion('')">＋ 发起讨论 / 提建议</button>
@@ -1274,11 +1275,11 @@
                 <span class="stage-badge st-quote">${rules.length} 条</span>
               </div>
               <div class="module-body">
-                <b>部门守则与注意事项</b>
-                <span class="desc">商务规范、备料周期、国家分工与部门制度文档上传查询，全员统一口径。</span>
+                <b>部门资料与规范库</b>
+                <span class="desc">商务规范、装柜/备料物流、报关平台账号地址、国家分工与部门文档上传查询。</span>
               </div>
             </div>
-            <span class="module-foot">查看守则与文档 →</span>
+            <span class="module-foot">进入资料库 →</span>
           </button>
           <button type="button" class="module-card" onclick="CudyApp.switchTab('discussions')">
             <div>
@@ -1288,7 +1289,7 @@
               </div>
               <div class="module-body">
                 <b>ODM 内部讨论区</b>
-                <span class="desc">团队提意见、讨论问题与流程建议，达成共识后可一键沉淀为部门守则。</span>
+                <span class="desc">团队提意见、讨论问题与流程建议，达成共识后可一键沉淀进资料库。</span>
               </div>
             </div>
             <span class="module-foot">进入讨论区 →</span>
@@ -1317,7 +1318,7 @@
   function render() {
     if (!state.token) { renderLogin(); return; }
     if (!['home', 'odm', 'catalog', 'rules', 'discussions'].includes(state.tab)) state.tab = 'home';
-    const tabTitle = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门守则与注意事项', discussions: 'ODM 内部讨论区' }[state.tab] || '';
+    const tabTitle = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', discussions: 'ODM 内部讨论区' }[state.tab] || '';
     const timeLabel = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '已连接';
     appEl.innerHTML = `
       <header class="topbar">
@@ -1748,24 +1749,24 @@
         });
       };
       openModal(`
-        <div class="modal-head"><h2>${old ? '编辑部门守则 / 注意事项' : '新增部门守则 / 注意事项'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
+        <div class="modal-head"><h2>${old ? '编辑部门资料 / 规范' : '新增部门资料 / 规范'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
         <form id="ruleForm" class="form-stack">
           <div class="formgrid">
-            <label>标题 *<input name="title" required maxlength="120" value="${esc(r.title)}" placeholder="例如：出口香港报价折算规则 / 备料周期要求 / 国家分工表"></label>
-            <label>所属栏目<select name="category">${RULE_CATS.map(c => `<option ${c === r.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+            <label>标题 *<input name="title" required maxlength="120" value="${esc(r.title)}" placeholder="例如：各类地址与报关账号 / 装柜 CBM 参考 / 出口香港报价系数"></label>
+            <label>所属分类<select name="category">${RULE_CATS.map(c => `<option ${c === r.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
           </div>
-          <label>具体要求 / 守则内容 *<textarea name="content" rows="7" required maxlength="8000" placeholder="写明具体要求与注意事项，例如：\n1. 出口香港报价系数：× 0.9\n2. 常规备料周期要求：提前 XX 天确认预测\n3. 区域分工：Louie / Michael / Daniel 各自负责国家…">${esc(r.content)}</textarea></label>
+          <label>详细内容 *<textarea name="content" rows="8" required maxlength="8000" placeholder="写明内容（网址会自动变成可点击链接，保存后支持一键复制），例如：\n- 出口香港报价系数 / 备料周期要求\n- 40HQ / 40GP / 20GP 装柜打板与散货 CBM\n- 监管仓 / 报关平台网址与共用账号\n- 各国负责人分工…">${esc(r.content)}</textarea></label>
           <div class="upload-field">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-              <span style="font-size:12px;font-weight:600;color:var(--muted)">📎 规范文档附件（选填，支持 PDF / Excel / Word / 图片）</span>
+              <span style="font-size:12px;font-weight:600;color:var(--muted)">📎 文档附件（选填，支持 PDF / Excel / Word / TXT / 图片）</span>
               <input type="file" name="attFiles" multiple style="width:auto;font-size:12px">
             </div>
             <div id="ruleFilesBox" class="team-files" style="margin-top:8px"></div>
           </div>
-          <label class="check-inline"><input type="checkbox" name="pinned" ${r.pinned ? 'checked' : ''}><span>📌 置顶这条重要守则</span></label>
+          <label class="check-inline"><input type="checkbox" name="pinned" ${r.pinned ? 'checked' : ''}><span>📌 置顶这条常用资料</span></label>
           <div class="modal-foot">
             <div>${old ? `<button type="button" class="danger" id="delRuleBtn">删除</button>` : ''}</div>
-            <div class="actions"><button type="button" onclick="document.getElementById('modal').close()">取消</button><button type="submit" class="primary">保存守则</button></div>
+            <div class="actions"><button type="button" onclick="document.getElementById('modal').close()">取消</button><button type="submit" class="primary">保存</button></div>
           </div>
         </form>`);
       renderFileList();
@@ -1909,7 +1910,7 @@
       if (!d) return;
       const replyNotes = (d.comments || []).map(c => `- ${c.author}: ${c.text}`).join('\n');
       const mergedContent = [d.content, replyNotes ? `\n【讨论结论与补充】\n${replyNotes}` : ''].filter(Boolean).join('\n');
-      CudyApp.editRule('', { title: d.title, category: d.category === '流程建议' ? '业务流程' : '商务规范', content: mergedContent, files: d.files || [] });
+      CudyApp.editRule('', { title: d.title, category: d.category === '流程建议' ? '业务与物流' : '商务规范', content: mergedContent, files: d.files || [] });
     },
     inlineSelect(kind, id, field, td) {
       if (!td || td.querySelector('select')) return;
