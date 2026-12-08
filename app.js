@@ -4,6 +4,7 @@
   const OWNER = 'maka-baka-dududu';
   const DATA_REPO = 'cudy-work-data';
   const DATA_PATH = 'data.json';
+  const ATTACHMENT_ORIGIN = 'https://louie-study-access.louie-zhuo-lv.workers.dev';
   const TOKEN_KEY = 'cudy_gh_work_token_v1';
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
@@ -421,6 +422,17 @@
     };
   }
 
+  function renderMailAttachments(customerId, mail) {
+    const files = Array.isArray(mail.attachments) ? mail.attachments.filter(file => file?.fileId && file?.name) : [];
+    if (!files.length) return '';
+    return `<div class="mail-attachments">
+      <span class="muted">邮件附件 · ${files.length} 份</span>
+      <div class="actions">${files.map(file => `<button type="button" class="ghost-btn"
+        data-customer="${esc(customerId)}" data-mail="${esc(mail.id)}" data-file="${esc(file.fileId)}"
+        onclick="CudyApp.downloadMailAttachment(this)">下载 ${esc(file.name)}</button>`).join('')}</div>
+    </div>`;
+  }
+
   function renderCustomerDetail(c) {
     const history = (c.history || []).slice().reverse().sort((a, b) => b.date.localeCompare(a.date));
     const facts = [['年营收', c.revenue || '待核查'], ['体量 · 人数', c.scale || '待核查'], ['海关数据', c.customs || '待核查']];
@@ -465,6 +477,7 @@
               ${h.questions ? renderQuestionsBlock(h.questions) : ''}
               ${h.summary ? `<div class="comm-lead">${linkify(h.summary).replace(/\n/g, '<br>')}</div>` : ''}
               ${h.body ? `<details class="mail-fold"><summary>查看邮件正文（双语对照）</summary>${formatRichMail(h.body)}</details>` : ''}
+              ${renderMailAttachments(c.id, h)}
               <div class="actions"><button type="button" class="ghost-btn" onclick="CudyApp.editContact('${c.id}','${h.id}')">编辑记录</button></div>
             </div>
           </details>`).join('') || '<div class="card empty">暂无沟通记录。</div>'}
@@ -759,6 +772,36 @@
   }
 
   window.CudyApp = {
+    async downloadMailAttachment(button) {
+      if (button.disabled || !state.token) return;
+      const { customer: customerId, mail: mailId, file: fileId } = button.dataset;
+      const label = button.textContent;
+      button.disabled = true;
+      button.textContent = '准备下载…';
+      try {
+        const response = await fetch(ATTACHMENT_ORIGIN + '/api/team-mail-attachments/ticket', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + state.token },
+          signal: AbortSignal.timeout(20000),
+          body: JSON.stringify({ customerId, mailId, fileId }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || '暂时无法下载附件。');
+        if (!/^\/team-mail-attachment\?ticket=[\w-]+\.[\w-]+$/.test(result.downloadPath)) throw new Error('下载地址无效。');
+        const link = document.createElement('a');
+        link.href = ATTACHMENT_ORIGIN + result.downloadPath;
+        link.referrerPolicy = 'no-referrer';
+        document.body.append(link);
+        link.click();
+        link.remove();
+      } catch (error) {
+        toast(error.name === 'TimeoutError' || error instanceof TypeError ? '附件连接超时或中断，请重试。' : error.message);
+      } finally {
+        button.disabled = false;
+        button.textContent = label;
+      }
+    },
+
     switchTab(tab) { state.tab = tab; state.customerId = ''; state.query = ''; render(); },
     switchMailTab(btn, mode) {
       const box = btn?.closest('.mail-box');

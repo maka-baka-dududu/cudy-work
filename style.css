@@ -676,3 +676,6 @@ dialog.modal:has(.dd-modal-body) { width: min(980px, calc(100vw - 28px)); max-wi
   .fact-grid, .detail-cols, .formgrid, .dd-inputs, .dd-grid { grid-template-columns: minmax(0, 1fr); }
   .topbar-inner, .container { padding-left: 14px; padding-right: 14px; }
 }
+
+.mail-attachments{margin:12px 0;display:grid;gap:6px}
+.mail-attachments button{text-align:left;max-width:100%;overflow-wrap:anywhere;white-space:normal}
