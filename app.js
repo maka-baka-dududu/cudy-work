@@ -47,6 +47,7 @@
     catRam: 'all',
     catFlash: 'all',
     catCert: 'all',
+    catChip: 'all',
     catOnlyNoted: false,
     catFeats: new Set(),
     catCompare: [],
@@ -662,6 +663,25 @@
     return String((state.catalogNotes || {})[id] || '');
   }
 
+  function matchCatChip(p, val, noteText) {
+    if (val === 'all') return true;
+    const full = `${p.cpu || ''} ${p.title || ''} ${noteText || ''}`.toLowerCase();
+    if (val === 'mtk') return /\b(mtk|mediatek|filogic|mt\d{4}[a-z]?)\b|联发科/.test(full);
+    if (val === 'qualcomm') return /\b(qualcomm|qca\d{4}|ipq\d{4}|sdx\d{2}|snapdragon)\b|高通/.test(full);
+    if (val === 'broadcom') return /\b(broadcom|bcm\d{4}[a-z]?)\b|博通/.test(full);
+    if (val === 'realtek') return /\b(realtek|rtl\d{4}[a-z]?)\b|瑞昱/.test(full);
+    if (val === 'airoha') return /\b(airoha|econet|an75\d{2}|en75\d{2})\b|达发/.test(full);
+    if (val === 'intel') return /\b(intel|ax200|ax210|be200)\b/.test(full);
+    if (val === 'quad') return /quad[-\s]?core|四核/.test(full);
+    if (val === 'dual') return /dual[-\s]?core|双核/.test(full);
+    if (val === 'single') return /single[-\s]?core|单核/.test(full);
+    if (val === 'a55') return /cortex-a55/.test(full);
+    if (val === 'a53') return /cortex-a53/.test(full);
+    if (val === 'a7a9') return /cortex-a(7|9)\b/.test(full);
+    if (val === 'mips') return /\bmips/.test(full);
+    return true;
+  }
+
   function catDatasheetUrl(p) {
     return `https://www.cudy.com/pages/download-center/${encodeURIComponent(p.id)}`;
   }
@@ -746,6 +766,7 @@
         if (state.catCert === 'FCC+CE' && !(/\bfcc\b/.test(cs) && /\bce\b/.test(cs))) return false;
         else if (state.catCert !== 'FCC+CE' && !cs.includes(state.catCert.toLowerCase()) && !(p.features || []).includes(state.catCert)) return false;
       }
+      if (state.catChip !== 'all' && !matchCatChip(p, state.catChip, catNote(p.id))) return false;
       if (state.catOnlyNoted && !catNote(p.id)) return false;
       for (const f of state.catFeats) if (!(p.features || []).includes(f)) return false;
       if (terms.length) {
@@ -771,7 +792,7 @@
     }
     const featOpts = ['TR-069', 'PoE', '室外防水', 'Mesh', 'VPN', 'OpenWrt', '工业级'];
     const notedCount = Object.values(state.catalogNotes || {}).filter(Boolean).length;
-    const hasFilter = state.catCategory !== 'all' || state.catWifi !== 'all' || state.catCell !== 'all' || state.catPort !== 'all' || state.catRam !== 'all' || state.catFlash !== 'all' || state.catCert !== 'all' || state.catOnlyNoted || state.catFeats.size > 0 || !!state.query.trim();
+    const hasFilter = state.catCategory !== 'all' || state.catWifi !== 'all' || state.catCell !== 'all' || state.catPort !== 'all' || state.catRam !== 'all' || state.catFlash !== 'all' || state.catCert !== 'all' || state.catChip !== 'all' || state.catOnlyNoted || state.catFeats.size > 0 || !!state.query.trim();
     const sel = (label, key, val, optsHtml) => `<label class="cat-field"><span>${label}</span><select class="cat-sel ${val !== 'all' ? 'is-selected' : ''}" aria-label="${label}" onchange="CudyApp.catFilter('${key}',this.value)">${optsHtml}</select></label>`;
     const shown = filtered.slice(0, state.catLimit);
     return `
@@ -797,6 +818,7 @@
           ${sel('内存 RAM', 'ram', state.catRam, `<option value="all" ${state.catRam === 'all' ? 'selected' : ''}>不限</option><option value="512" ${state.catRam === '512' ? 'selected' : ''}>≥ 512 MB</option><option value="256" ${state.catRam === '256' ? 'selected' : ''}>≥ 256 MB</option><option value="128" ${state.catRam === '128' ? 'selected' : ''}>≥ 128 MB</option><option value="64" ${state.catRam === '64' ? 'selected' : ''}>≤ 64 MB</option>`)}
           ${sel('闪存 Flash', 'flash', state.catFlash, `<option value="all" ${state.catFlash === 'all' ? 'selected' : ''}>不限</option><option value="128" ${state.catFlash === '128' ? 'selected' : ''}>≥ 128 MB</option><option value="32" ${state.catFlash === '32' ? 'selected' : ''}>≥ 32 MB</option><option value="16" ${state.catFlash === '16' ? 'selected' : ''}>≥ 16 MB</option><option value="NAND" ${state.catFlash === 'NAND' ? 'selected' : ''}>NAND Flash</option><option value="NOR" ${state.catFlash === 'NOR' ? 'selected' : ''}>NOR Flash</option>`)}
           ${sel('合规认证', 'cert', state.catCert, `<option value="all" ${state.catCert === 'all' ? 'selected' : ''}>不限</option><option value="FCC+CE" ${state.catCert === 'FCC+CE' ? 'selected' : ''}>FCC + CE 双认证</option><option value="CE" ${state.catCert === 'CE' ? 'selected' : ''}>CE 认证</option><option value="FCC" ${state.catCert === 'FCC' ? 'selected' : ''}>FCC 认证</option><option value="RoHS" ${state.catCert === 'RoHS' ? 'selected' : ''}>RoHS</option><option value="REACH" ${state.catCert === 'REACH' ? 'selected' : ''}>REACH</option><option value="CCC" ${state.catCert === 'CCC' ? 'selected' : ''}>CCC</option><option value="VCCI" ${state.catCert === 'VCCI' ? 'selected' : ''}>VCCI</option>`)}
+          ${sel('芯片 / CPU', 'chip', state.catChip, `<option value="all" ${state.catChip === 'all' ? 'selected' : ''}>不限</option><optgroup label="芯片厂商（官网 + 备注）"><option value="mtk" ${state.catChip === 'mtk' ? 'selected' : ''}>MTK / 联发科</option><option value="qualcomm" ${state.catChip === 'qualcomm' ? 'selected' : ''}>Qualcomm / 高通</option><option value="broadcom" ${state.catChip === 'broadcom' ? 'selected' : ''}>Broadcom / 博通</option><option value="realtek" ${state.catChip === 'realtek' ? 'selected' : ''}>Realtek / 瑞昱</option><option value="airoha" ${state.catChip === 'airoha' ? 'selected' : ''}>Airoha / 达发</option><option value="intel" ${state.catChip === 'intel' ? 'selected' : ''}>Intel</option></optgroup><optgroup label="官网 CPU 架构与核数"><option value="quad" ${state.catChip === 'quad' ? 'selected' : ''}>四核 (Quad-Core)</option><option value="dual" ${state.catChip === 'dual' ? 'selected' : ''}>双核 (Dual-Core)</option><option value="single" ${state.catChip === 'single' ? 'selected' : ''}>单核 (Single-Core)</option><option value="a55" ${state.catChip === 'a55' ? 'selected' : ''}>ARM Cortex-A55</option><option value="a53" ${state.catChip === 'a53' ? 'selected' : ''}>ARM Cortex-A53</option><option value="a7a9" ${state.catChip === 'a7a9' ? 'selected' : ''}>ARM Cortex-A7 / A9</option><option value="mips" ${state.catChip === 'mips' ? 'selected' : ''}>MIPS (1004Kc / 24KEC)</option></optgroup>`)}
         </div>
         <div class="cat-feats">
           <span class="cat-feats-label">特性筛选</span>
@@ -1037,11 +1059,12 @@
       else if (key === 'ram') state.catRam = val;
       else if (key === 'flash') state.catFlash = val;
       else if (key === 'cert') state.catCert = val;
+      else if (key === 'chip') state.catChip = val;
       else if (key === 'noted') state.catOnlyNoted = !state.catOnlyNoted;
       else if (key === 'feat') { if (state.catFeats.has(val)) state.catFeats.delete(val); else state.catFeats.add(val); }
       else if (key === 'reset') {
         state.catCategory = 'all'; state.catWifi = 'all'; state.catCell = 'all'; state.catPort = 'all';
-        state.catRam = 'all'; state.catFlash = 'all'; state.catCert = 'all'; state.catOnlyNoted = false; state.catFeats = new Set(); state.query = '';
+        state.catRam = 'all'; state.catFlash = 'all'; state.catCert = 'all'; state.catChip = 'all'; state.catOnlyNoted = false; state.catFeats = new Set(); state.query = '';
       }
       render();
     },
@@ -1107,6 +1130,14 @@
       openModal(`<div class="modal-head"><div style="min-width:0"><h3>${esc(p.model)} · 产品高清图</h3><small class="muted">${esc(p.title)}（点击图片可放大 / 还原）</small></div><div class="actions">${fromSpec ? `<button type="button" class="ghost-btn" onclick="CudyApp.catOpenProduct(${esc(JSON.stringify(p.id))})">← 返回规格</button>` : ''}<button type="button" class="ghost-btn" onclick="CudyApp.catImgZoom('out')" title="缩小">－</button><button type="button" class="ghost-btn" id="catZoomLbl" onclick="CudyApp.catImgZoom('reset')" title="重置缩放">适合窗口</button><button type="button" class="ghost-btn" onclick="CudyApp.catImgZoom('in')" title="放大">＋</button><button type="button" class="primary" onclick="CudyApp.catDownloadImg(${esc(JSON.stringify(p.id))})">↓ 下载原图</button><button type="button" onclick="document.getElementById('modal').close()">✕</button></div></div>
         <div class="cat-img-stage"><img id="catZoomImg" data-zoom="1" src="${esc(full)}" alt="${esc(p.model)}" onclick="CudyApp.catImgZoom('toggle')" title="点击放大 / 还原"></div>`);
     },
+    catAppendChip(elId, tag) {
+      const ta = document.getElementById(elId);
+      if (!ta) return;
+      const cur = ta.value.trim();
+      ta.value = cur ? `${cur} | ${tag}` : tag;
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    },
     async catSaveNote(id, text, closeAfter = false) {
       if (!/^[\w-]{1,120}$/.test(id)) return;
       const v = String(text ?? '').trim().slice(0, 2000);
@@ -1128,7 +1159,8 @@
       const cur = catNote(p.id);
       openModal(`<div class="modal-head"><div><h3>${esc(p.model)} · 内部备注</h3><small class="muted">${esc(p.title)}（仅团队私有云端可见，支持在规格库直接搜索备注）</small></div><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
         <form id="catNoteForm" class="form-stack" style="margin-top:12px">
-          <label>型号备注 / 定制背景<textarea name="note" rows="5" maxlength="2000" placeholder="例如：专为 XX 客户开发、支持定制外壳/固件、已过 XX 认证、底价区间、替代型号等…">${esc(cur)}</textarea></label>
+          <label>型号备注 / 定制背景<textarea id="catModalNote" name="note" rows="5" maxlength="2000" placeholder="例如：芯片 MT7981B，专为 XX 客户开发、支持定制外壳/固件、已过 XX 认证、底价区间等…">${esc(cur)}</textarea></label>
+          <div class="cat-chip-quick"><span>快捷标芯片：</span>${['芯片：MTK ', '芯片：高通 Qualcomm ', '芯片：博通 Broadcom ', '芯片：瑞昱 Realtek ', '芯片：达发 Airoha ', '芯片：Intel '].map(t => `<button type="button" class="ghost-btn" onclick="CudyApp.catAppendChip('catModalNote',${esc(JSON.stringify(t))})">＋ ${esc(t.replace('芯片：', '').trim())}</button>`).join('')}</div>
           <div class="modal-foot">
             <div>${cur ? `<button type="button" class="danger" onclick="CudyApp.catSaveNote(${esc(JSON.stringify(p.id))},'',true)">清空备注</button>` : ''}</div>
             <div class="actions"><button type="button" onclick="document.getElementById('modal').close()">取消</button><button type="submit" class="primary">保存备注</button></div>
@@ -1155,7 +1187,7 @@
         ? p.specs.map(sec => `<div class="cat-sec"><h4>${esc(sec.s)}</h4><table class="cat-kv"><tbody>${sec.rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table></div>`).join('')
         : '<p class="muted">该产品官网页面暂无详细参数表，可点击右上角打开官网原页查看。</p>';
       openModal(`<div class="modal-head"><div style="display:flex;align-items:center;gap:12px;min-width:0">${catThumbHtml(p.img, 'cat-thumb-lg', p.id, true)}<div style="min-width:0"><h3>${esc(p.model)}</h3><small class="muted">${esc(p.title)}${p.img ? ' · 点击左侧图片可放大/下载' : ''}</small></div></div><div class="actions">${p.img ? `<button type="button" class="ghost-btn" onclick="CudyApp.catOpenImage(${esc(JSON.stringify(p.id))},true)">放大 / 下载图</button>` : ''}<button type="button" class="ghost-btn" onclick="CudyApp.catCopy(${esc(JSON.stringify(p.id))},'en')">复制英文</button><button type="button" class="ghost-btn" onclick="CudyApp.catCopy(${esc(JSON.stringify(p.id))},'zh')">复制中文</button><a class="primary" href="${esc(dsUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:7px 12px;border-radius:8px;font-size:12.5px">规格书↓</a><a class="ghost-btn" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">官网原页 ↗</a><button type="button" onclick="document.getElementById('modal').close()">✕</button></div></div>
-        <div class="cat-modal-body">${p.features?.length ? `<div class="cat-tags" style="margin-bottom:12px">${p.features.map(f => `<span class="model-chip">${esc(f)}</span>`).join('')}</div>` : ''}<div class="cat-note-box"><div class="cat-note-head"><b>📝 内部备注 / 定制背景</b><div class="actions"><span id="catNoteStatus" class="cat-note-status" role="status"></span><button type="button" id="catNoteClear" class="ghost-btn" ${curNote ? '' : 'hidden'} onclick="const el=document.getElementById('catDetailNote');if(el)el.value='';CudyApp.catSaveNote(${esc(JSON.stringify(p.id))},'',false)">清空</button><button type="button" class="primary" onclick="CudyApp.catSaveNote(${esc(JSON.stringify(p.id))},document.getElementById('catDetailNote')?.value||'',false)">保存备注</button></div></div><textarea id="catDetailNote" rows="2" maxlength="2000" placeholder="自己记录这个型号的专属信息，比如：专为哪家客户开发、客制化差异、底价区间、替代/停产说明…（Ctrl/⌘+Enter 保存）" onkeydown="if((event.metaKey||event.ctrlKey)&&event.key==='Enter'){event.preventDefault();CudyApp.catSaveNote(${esc(JSON.stringify(p.id))},this.value,false)}">${esc(curNote)}</textarea></div><table class="cat-kv" style="margin-bottom:16px"><tbody>${quick.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table><h4 style="margin:0 0 10px">官网完整硬件与软件规格表</h4>${secHtml}<div class="cat-doc-foot"><div><b>📄 ${esc(p.model)} 官方规格书下载（Datasheet）</b><small>自动跳转至 Cudy 官网下载中心对应型号页，可直接下载 PDF 规格书、快速指南与认证文件</small></div><div class="actions">${p.img ? `<button type="button" class="ghost-btn" onclick="CudyApp.catDownloadImg(${esc(JSON.stringify(p.id))})">↓ 下载高清产品图</button>` : ''}<a class="primary" href="${esc(dsUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:8px 14px;border-radius:8px;font-size:12.5px">↓ 下载对应规格书（官网）↗</a></div></div></div>`);
+        <div class="cat-modal-body">${p.features?.length ? `<div class="cat-tags" style="margin-bottom:12px">${p.features.map(f => `<span class="model-chip">${esc(f)}</span>`).join('')}</div>` : ''}<div class="cat-note-box"><div class="cat-note-head"><b>📝 内部备注 / 定制背景</b><div class="actions"><span id="catNoteStatus" class="cat-note-status" role="status"></span><button type="button" id="catNoteClear" class="ghost-btn" ${curNote ? '' : 'hidden'} onclick="const el=document.getElementById('catDetailNote');if(el)el.value='';CudyApp.catSaveNote(${esc(JSON.stringify(p.id))},'',false)">清空</button><button type="button" class="primary" onclick="CudyApp.catSaveNote(${esc(JSON.stringify(p.id))},document.getElementById('catDetailNote')?.value||'',false)">保存备注</button></div></div><textarea id="catDetailNote" rows="2" maxlength="2000" placeholder="自己记录这个型号的专属信息，比如：芯片 MT7981B、专为哪家客户开发、客制化差异、底价区间…（Ctrl/⌘+Enter 保存）" onkeydown="if((event.metaKey||event.ctrlKey)&&event.key==='Enter'){event.preventDefault();CudyApp.catSaveNote(${esc(JSON.stringify(p.id))},this.value,false)}">${esc(curNote)}</textarea><div class="cat-chip-quick"><span>快捷标芯片：</span>${['芯片：MTK ', '芯片：高通 Qualcomm ', '芯片：博通 Broadcom ', '芯片：瑞昱 Realtek ', '芯片：达发 Airoha ', '芯片：Intel '].map(t => `<button type="button" class="ghost-btn" onclick="CudyApp.catAppendChip('catDetailNote',${esc(JSON.stringify(t))})">＋ ${esc(t.replace('芯片：', '').trim())}</button>`).join('')}</div></div><table class="cat-kv" style="margin-bottom:16px"><tbody>${quick.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table><h4 style="margin:0 0 10px">官网完整硬件与软件规格表</h4>${secHtml}<div class="cat-doc-foot"><div><b>📄 ${esc(p.model)} 官方规格书下载（Datasheet）</b><small>自动跳转至 Cudy 官网下载中心对应型号页，可直接下载 PDF 规格书、快速指南与认证文件</small></div><div class="actions">${p.img ? `<button type="button" class="ghost-btn" onclick="CudyApp.catDownloadImg(${esc(JSON.stringify(p.id))})">↓ 下载高清产品图</button>` : ''}<a class="primary" href="${esc(dsUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:8px 14px;border-radius:8px;font-size:12.5px">↓ 下载对应规格书（官网）↗</a></div></div></div>`);
     },
     catOpenCompare() {
       const items = state.catCompare.map(id => (state.catData?.products || []).find(x => x.id === id)).filter(Boolean);
