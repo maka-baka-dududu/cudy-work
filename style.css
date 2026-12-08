@@ -701,10 +701,17 @@ dialog::backdrop { background: rgba(15, 23, 42, .35); backdrop-filter: blur(3px)
 .disc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .disc-title-row { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
 .disc-title-row h3 { margin: 0; font-size: 16.5px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; }
-.disc-actions { display: inline-flex; align-items: center; gap: 4px; opacity: .72; transition: opacity .15s; }
+.disc-card.is-resolved .disc-title-row h3 { color: var(--muted); text-decoration: line-through; text-decoration-color: #cbd5e1; }
+.disc-resolve-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 11px; border-radius: 999px; border: 1px solid #bae6fd; background: #f0f9ff; color: #0369a1; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s, color .15s; }
+.disc-resolve-pill:hover { background: #e0f2fe; border-color: #7dd3fc; }
+.disc-resolve-pill.is-done { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
+.disc-resolve-pill.is-done:hover { background: #dcfce7; border-color: #86efac; }
+.disc-actions { display: inline-flex; align-items: center; gap: 4px; opacity: .78; transition: opacity .15s; }
 .disc-card:hover .disc-actions { opacity: 1; }
 .disc-act-btn { border: 0; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; padding: 5px 10px; border-radius: 8px; cursor: pointer; }
 .disc-act-btn:hover { background: var(--bg); color: var(--ink); }
+.disc-act-btn.is-resolve { color: #15803d; font-weight: 600; }
+.disc-act-btn.is-resolve:hover { background: #f0fdf4; color: #166534; }
 .disc-meta { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
 .disc-body { margin-top: 14px; font-size: 14px; line-height: 1.75; color: #334155; }
 .disc-body p { margin: 0 0 8px; }

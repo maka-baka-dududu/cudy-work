@@ -21,7 +21,8 @@
     '其他要求': '其他资料',
   }[c] || c || '业务与流程');
   const DISC_CATS = ['问题讨论', '流程建议', '客户协作', '产品反馈'];
-  const DISC_STATUSES = ['讨论中', '已定论', '已采纳'];
+  const DISC_STATUSES = ['未解决', '已解决'];
+  const isDiscResolved = s => s === '已解决' || s === '已定论' || s === '已采纳';
   const parseOwners = v => String(v || '').split(/[,，/、]+/).map(s => s.trim()).filter(Boolean);
   function fmtSize(bytes) {
     const n = Number(bytes) || 0;
@@ -1274,32 +1275,31 @@
   function renderDiscussionsTab() {
     const all = state.teamDiscussions || [];
     const term = state.query.trim().toLowerCase();
-    const isResolved = s => s === '已定论' || s === '已采纳';
     const filtered = all
       .filter(d =>
-        (state.discStatus === 'all' || (state.discStatus === '已定论' ? isResolved(d.status) : d.status === state.discStatus)) &&
+        (state.discStatus === 'all' || (state.discStatus === '已解决' ? isDiscResolved(d.status) : !isDiscResolved(d.status))) &&
         (!term || [d.title, d.category, d.content, d.author, ...(d.comments || []).map(c => `${c.author} ${c.text}`), ...(d.files || []).map(f => f.name)].filter(Boolean).join('\n').toLowerCase().includes(term))
       )
       .slice()
-      .sort((a, b) => (isResolved(a.status) ? 1 : 0) - (isResolved(b.status) ? 1 : 0) || String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
-    const openCount = all.filter(x => !isResolved(x.status)).length;
-    const doneCount = all.filter(x => isResolved(x.status)).length;
+      .sort((a, b) => (isDiscResolved(a.status) ? 1 : 0) - (isDiscResolved(b.status) ? 1 : 0) || String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    const openCount = all.filter(x => !isDiscResolved(x.status)).length;
+    const doneCount = all.filter(x => isDiscResolved(x.status)).length;
     const stBtns = [
       ['all', `全部 ${all.length}`],
-      ['讨论中', `讨论中 ${openCount}`],
-      ['已定论', `已定论 ${doneCount}`],
+      ['未解决', `未解决 ${openCount}`],
+      ['已解决', `已解决 ${doneCount}`],
     ].map(([val, lbl]) => `<button type="button" class="seg-btn ${state.discStatus === val ? 'is-active' : ''}" onclick="CudyApp.discFilter('status',${esc(JSON.stringify(val))})">${lbl}</button>`).join('');
-    const stTone = s => ({ '讨论中': 'ds-open', '已定论': 'ds-done', '已采纳': 'ds-adopt' }[s] || 'ds-open');
     const cards = filtered.map(d => {
       const comments = Array.isArray(d.comments) ? d.comments : [];
-      const done = isResolved(d.status);
+      const done = isDiscResolved(d.status);
       return `<article class="card disc-card ${done ? 'is-resolved' : ''}">
         <div class="disc-head">
           <div class="disc-title-row">
-            <select class="disc-st-sel ${stTone(d.status)}" aria-label="讨论状态" onchange="CudyApp.discSetStatus(${esc(JSON.stringify(d.id))},this.value)">${DISC_STATUSES.map(s => `<option value="${s}" ${s === (d.status || '讨论中') ? 'selected' : ''}>${s}</option>`).join('')}</select>
+            <button type="button" class="disc-resolve-pill ${done ? 'is-done' : ''}" onclick="CudyApp.discToggleResolved(${esc(JSON.stringify(d.id))})" title="${done ? '点击重新标为未解决' : '点击标记为已解决'}">${done ? '✓ 已解决' : '○ 未解决'}</button>
             <h3>${esc(d.title)}</h3>
           </div>
           <div class="disc-actions">
+            <button type="button" class="disc-act-btn ${done ? '' : 'is-resolve'}" onclick="CudyApp.discToggleResolved(${esc(JSON.stringify(d.id))})">${done ? '重新打开' : '标记已解决'}</button>
             <button type="button" class="disc-act-btn" onclick="CudyApp.promoteDiscussionToRule(${esc(JSON.stringify(d.id))})" title="将讨论结论沉淀进部门资料与规范库">沉淀进资料库</button>
             <button type="button" class="disc-act-btn" onclick="CudyApp.editDiscussion(${esc(JSON.stringify(d.id))})">编辑</button>
           </div>
@@ -1309,6 +1309,7 @@
           <span>·</span>
           <span>${esc(d.createdAt || '')}</span>
           ${d.category ? `<span>·</span><span>${esc(d.category)}</span>` : ''}
+          ${done && d.resolvedBy ? `<span>·</span><span style="color:#15803d">✓ ${esc(d.resolvedBy)} 已解决${d.resolvedAt ? ` (${esc(d.resolvedAt)})` : ''}</span>` : ''}
         </div>
         <div class="disc-body">${renderTeamContent(d.content || '')}</div>
         ${renderTeamFileChips(d.files)}
@@ -1343,7 +1344,7 @@
     const odms = state.odmCustomers;
     const rules = state.teamRules || [];
     const discs = state.teamDiscussions || [];
-    const openDiscs = discs.filter(d => (d.status || '讨论中') === '讨论中').length;
+    const openDiscs = discs.filter(d => !isDiscResolved(d.status)).length;
     const coopCount = odms.filter(r => r.status === '已合作').length;
     const followCount = odms.filter(r => r.status === '跟进中').length;
     const todoCount = odms.filter(r => r.status === '待开发').length;
@@ -2170,7 +2171,7 @@
         id: uid('disc'),
         title: '',
         category: '问题讨论',
-        status: '讨论中',
+        status: '未解决',
         content: '',
         files: [],
         comments: [],
@@ -2258,10 +2259,39 @@
         if (await persist(({ teamDiscussions }) => ({ teamDiscussions: (teamDiscussions || []).filter(x => x.id !== d.id) }), `Delete discussion: ${d.title}`)) modalEl.close();
       };
     },
+    async discToggleResolved(id) {
+      const cur = (state.teamDiscussions || []).find(x => x.id === id);
+      if (!cur) return;
+      const nextResolved = !isDiscResolved(cur.status);
+      const nextStatus = nextResolved ? '已解决' : '未解决';
+      const nowDate = workDate.format(new Date());
+      await persist(
+        ({ teamDiscussions }) => ({
+          teamDiscussions: (teamDiscussions || []).map(x => x.id === id ? {
+            ...x,
+            status: nextStatus,
+            resolvedBy: nextResolved ? (state.editor || '团队成员') : '',
+            resolvedAt: nextResolved ? nowDate : '',
+            updatedAt: new Date().toISOString(),
+          } : x),
+        }),
+        `${nextResolved ? 'Resolve' : 'Reopen'} discussion: ${cur.title}`
+      );
+    },
     async discSetStatus(id, status) {
       if (!DISC_STATUSES.includes(status)) return;
+      const nextResolved = isDiscResolved(status);
+      const nowDate = workDate.format(new Date());
       await persist(
-        ({ teamDiscussions }) => ({ teamDiscussions: (teamDiscussions || []).map(x => x.id === id ? { ...x, status, updatedAt: new Date().toISOString() } : x) }),
+        ({ teamDiscussions }) => ({
+          teamDiscussions: (teamDiscussions || []).map(x => x.id === id ? {
+            ...x,
+            status,
+            resolvedBy: nextResolved ? (state.editor || '团队成员') : '',
+            resolvedAt: nextResolved ? nowDate : '',
+            updatedAt: new Date().toISOString(),
+          } : x),
+        }),
         `Update discussion status -> ${status}`
       );
     },
