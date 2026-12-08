@@ -692,17 +692,38 @@ dialog::backdrop { background: rgba(15, 23, 42, .35); backdrop-filter: blur(3px)
 .check-inline input { width: 16px; height: 16px; margin: 0 !important; }
 .team-preview-frame { width: 100%; height: 70vh; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; }
 .team-text-preview { margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.disc-comments { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-.disc-comments-head { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
-.disc-comment-list { display: grid; gap: 8px; margin-bottom: 10px; }
-.disc-comment-item { padding: 9px 12px; border-radius: 10px; background: var(--bg); }
-.disc-comment-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 3px; }
-.disc-comment-meta small { color: var(--muted); }
-.disc-del-btn { margin-left: auto; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; }
-.disc-del-btn:hover { color: #dc2626; }
-.disc-comment-text { font-size: 13px; line-height: 1.6; color: var(--ink); }
-.disc-reply-form { display: flex; gap: 8px; }
-.disc-reply-form input { flex: 1; min-width: 0; margin: 0; }
+.team-shell { max-width: 980px; margin: 0 auto; }
+.team-toolbar { margin-bottom: 16px; }
+.disc-list { display: grid; gap: 16px; }
+.disc-card { padding: 22px 26px; border-radius: 16px; transition: border-color .15s; }
+.disc-card:hover { border-color: #cbd5e1; }
+.disc-card.is-resolved { opacity: .82; background: #fcfcfd; }
+.disc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.disc-title-row { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.disc-title-row h3 { margin: 0; font-size: 16.5px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; }
+.disc-actions { display: inline-flex; align-items: center; gap: 4px; opacity: .72; transition: opacity .15s; }
+.disc-card:hover .disc-actions { opacity: 1; }
+.disc-act-btn { border: 0; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; padding: 5px 10px; border-radius: 8px; cursor: pointer; }
+.disc-act-btn:hover { background: var(--bg); color: var(--ink); }
+.disc-meta { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.disc-body { margin-top: 14px; font-size: 14px; line-height: 1.75; color: #334155; }
+.disc-body p { margin: 0 0 8px; }
+.disc-body p:last-child { margin-bottom: 0; }
+.disc-thread-wrap { margin-top: 18px; padding-top: 16px; border-top: 1px solid #f1f5f9; }
+.disc-thread { display: grid; gap: 12px; margin-bottom: 14px; padding-left: 14px; border-left: 2px solid #e2e8f0; }
+.disc-reply-row { position: relative; }
+.disc-reply-meta { display: flex; align-items: center; gap: 8px; font-size: 12.5px; margin-bottom: 2px; }
+.disc-reply-meta b { color: var(--ink); font-weight: 600; }
+.disc-reply-meta small { color: #94a3b8; font-size: 11.5px; }
+.disc-del-btn { margin-left: auto; border: 0; background: transparent; color: #cbd5e1; cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 6px; border-radius: 6px; opacity: 0; transition: opacity .12s, color .12s, background .12s; }
+.disc-reply-row:hover .disc-del-btn, .disc-del-btn:focus { opacity: 1; }
+.disc-del-btn:hover { color: #dc2626; background: #fee2e2; }
+.disc-reply-text { font-size: 13.5px; line-height: 1.65; color: #334155; }
+.disc-composer { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 14px; border: 1px solid #e2e8f0; border-radius: 11px; background: #f8fafc; transition: border-color .15s, background .15s; }
+.disc-composer:focus-within { border-color: var(--accent); background: #fff; box-shadow: 0 0 0 3px rgba(37, 99, 235, .08); }
+.disc-composer input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 6px 0; font-size: 13.5px; color: var(--ink); outline: none; margin: 0; }
+.disc-composer button { flex: 0 0 auto; border: 0; border-radius: 8px; padding: 6px 14px; background: var(--ink); color: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.disc-composer button:hover { opacity: .88; }
 @media (max-width: 640px) { .home-bento-modules.is-2x2 { grid-template-columns: minmax(0, 1fr); } }
 .module-card {
   background: var(--card);

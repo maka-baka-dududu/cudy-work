@@ -1252,19 +1252,12 @@
       </div>
     </details>`;
     }).join('');
-    return `
-      <div class="page-head">
-        <div>
-          <h1>部门资料与规范库</h1>
-          <p class="muted">按分类速查常用表格链接、备料与定制流程、商务口径、账号地址及团队分工（点标题可折叠/展开）。</p>
-        </div>
-        <div class="actions">
-          <button type="button" class="primary" onclick="CudyApp.editRule('')">＋ 新增资料 / 规范</button>
-        </div>
-      </div>
-      <div class="filter-bar">
-        <div class="search-box"><input type="search" id="searchInput" placeholder="搜飞书模板、本地费用、备料周期、香港系数、账号、分工、附件…" value="${esc(state.query)}"></div>
+    return `<div class="team-shell">
+      <div class="filter-bar team-toolbar">
+        <div class="search-box"><input type="search" id="searchInput" placeholder="搜索资料、模板、备料周期、账号、分工…" value="${esc(state.query)}"></div>
         <div class="seg-group" role="group">${catBtns}</div>
+        <div class="filter-spacer"></div>
+        <button type="button" class="primary" onclick="CudyApp.editRule('')">＋ 新增资料</button>
       </div>
       ${cards ? `<div class="team-list">${cards}</div>` : (term || state.ruleCat !== 'all') ? `<section class="card empty">
         <p style="margin:0 0 8px"><b>没有找到匹配的资料或规范</b></p>
@@ -1272,77 +1265,78 @@
         <button type="button" class="ghost-btn" onclick="CudyApp.ruleReset()">清空筛选与搜索</button>
       </section>` : `<section class="card empty">
         <p style="margin:0 0 8px"><b>还没有录入部门资料或规范</b></p>
-        <p class="muted" style="margin:0 0 14px;font-size:13px">可以把部门常用的资料与要求统一存这里，比如：出口香港报价系数、装柜打板 CBM、报关/监管仓平台网址与账号、备料要求、国家分工表及相关文档。</p>
+        <p class="muted" style="margin:0 0 14px;font-size:13px">可以把部门常用的链接、备料流程、商务口径、账号和团队分工统一存这里。</p>
         <button type="button" class="primary" onclick="CudyApp.editRule('')">＋ 新增第一条资料</button>
-      </section>`}`;
+      </section>`}
+    </div>`;
   }
 
   function renderDiscussionsTab() {
     const all = state.teamDiscussions || [];
     const term = state.query.trim().toLowerCase();
+    const isResolved = s => s === '已定论' || s === '已采纳';
     const filtered = all
       .filter(d =>
-        (state.discStatus === 'all' || d.status === state.discStatus) &&
-        (state.discCat === 'all' || d.category === state.discCat) &&
+        (state.discStatus === 'all' || (state.discStatus === '已定论' ? isResolved(d.status) : d.status === state.discStatus)) &&
         (!term || [d.title, d.category, d.content, d.author, ...(d.comments || []).map(c => `${c.author} ${c.text}`), ...(d.files || []).map(f => f.name)].filter(Boolean).join('\n').toLowerCase().includes(term))
       )
       .slice()
-      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
-    const stBtns = `<button type="button" class="seg-btn ${state.discStatus === 'all' ? 'is-active' : ''}" onclick="CudyApp.discFilter('status','all')">全部 ${all.length}</button>` +
-      DISC_STATUSES.map(st => `<button type="button" class="seg-btn ${state.discStatus === st ? 'is-active' : ''}" onclick="CudyApp.discFilter('status',${esc(JSON.stringify(st))})">${esc(st)} ${all.filter(x => x.status === st).length}</button>`).join('');
-    const catOpts = `<option value="all" ${state.discCat === 'all' ? 'selected' : ''}>全部分类 (${all.length})</option>` +
-      DISC_CATS.map(c => `<option value="${esc(c)}" ${state.discCat === c ? 'selected' : ''}>${esc(c)} (${all.filter(x => x.category === c).length})</option>`).join('');
+      .sort((a, b) => (isResolved(a.status) ? 1 : 0) - (isResolved(b.status) ? 1 : 0) || String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    const openCount = all.filter(x => !isResolved(x.status)).length;
+    const doneCount = all.filter(x => isResolved(x.status)).length;
+    const stBtns = [
+      ['all', `全部 ${all.length}`],
+      ['讨论中', `讨论中 ${openCount}`],
+      ['已定论', `已定论 ${doneCount}`],
+    ].map(([val, lbl]) => `<button type="button" class="seg-btn ${state.discStatus === val ? 'is-active' : ''}" onclick="CudyApp.discFilter('status',${esc(JSON.stringify(val))})">${lbl}</button>`).join('');
     const stTone = s => ({ '讨论中': 'ds-open', '已定论': 'ds-done', '已采纳': 'ds-adopt' }[s] || 'ds-open');
     const cards = filtered.map(d => {
       const comments = Array.isArray(d.comments) ? d.comments : [];
-      return `<article class="card team-card">
-        <div class="team-card-head">
-          <div class="team-card-meta">
+      const done = isResolved(d.status);
+      return `<article class="card disc-card ${done ? 'is-resolved' : ''}">
+        <div class="disc-head">
+          <div class="disc-title-row">
             <select class="disc-st-sel ${stTone(d.status)}" aria-label="讨论状态" onchange="CudyApp.discSetStatus(${esc(JSON.stringify(d.id))},this.value)">${DISC_STATUSES.map(s => `<option value="${s}" ${s === (d.status || '讨论中') ? 'selected' : ''}>${s}</option>`).join('')}</select>
-            <span class="rule-badge rc-other">${esc(d.category || '问题讨论')}</span>
             <h3>${esc(d.title)}</h3>
           </div>
-          <div class="actions">
-            <button type="button" class="ghost-btn" onclick="CudyApp.promoteDiscussionToRule(${esc(JSON.stringify(d.id))})" title="将这条讨论结论直接沉淀进部门资料与规范库">→ 沉淀进资料库</button>
-            <button type="button" class="ghost-btn" onclick="CudyApp.editDiscussion(${esc(JSON.stringify(d.id))})">编辑</button>
+          <div class="disc-actions">
+            <button type="button" class="disc-act-btn" onclick="CudyApp.promoteDiscussionToRule(${esc(JSON.stringify(d.id))})" title="将讨论结论沉淀进部门资料与规范库">沉淀进资料库</button>
+            <button type="button" class="disc-act-btn" onclick="CudyApp.editDiscussion(${esc(JSON.stringify(d.id))})">编辑</button>
           </div>
         </div>
-        <div class="team-card-sub">发起人：<b>${esc(d.author || '团队成员')}</b> · ${esc(d.createdAt || '')}</div>
-        <div class="team-card-body">${renderTeamContent(d.content || '')}</div>
+        <div class="disc-meta">
+          <span>${esc(d.author || '团队成员')}</span>
+          <span>·</span>
+          <span>${esc(d.createdAt || '')}</span>
+          ${d.category ? `<span>·</span><span>${esc(d.category)}</span>` : ''}
+        </div>
+        <div class="disc-body">${renderTeamContent(d.content || '')}</div>
         ${renderTeamFileChips(d.files)}
-        <div class="disc-comments">
-          <div class="disc-comments-head">内部回复（${comments.length}）</div>
-          ${comments.length ? `<div class="disc-comment-list">${comments.map(c => `<div class="disc-comment-item">
-            <div class="disc-comment-meta"><b>${esc(c.author || '团队成员')}</b><small>${esc(c.createdAt || '')}</small><button type="button" class="disc-del-btn" onclick="CudyApp.deleteComment(${esc(JSON.stringify(d.id))},${esc(JSON.stringify(c.id))})" title="删除回复">×</button></div>
-            <div class="disc-comment-text">${esc(c.text).replace(/\n/g, '<br>')}</div>
+        <div class="disc-thread-wrap">
+          ${comments.length ? `<div class="disc-thread">${comments.map(c => `<div class="disc-reply-row">
+            <div class="disc-reply-meta"><b>${esc(c.author || '团队成员')}</b><small>${esc(c.createdAt || '')}</small><button type="button" class="disc-del-btn" onclick="CudyApp.deleteComment(${esc(JSON.stringify(d.id))},${esc(JSON.stringify(c.id))})" title="删除回复">×</button></div>
+            <div class="disc-reply-text">${esc(c.text).replace(/\n/g, '<br>')}</div>
           </div>`).join('')}</div>` : ''}
-          <form class="disc-reply-form" onsubmit="event.preventDefault();CudyApp.addComment(${esc(JSON.stringify(d.id))},this)">
-            <input name="reply" maxlength="2000" required placeholder="写下你的意见、补充或结论（回车发送）…">
-            <button type="submit" class="ghost-btn">回复</button>
+          <form class="disc-composer" onsubmit="event.preventDefault();CudyApp.addComment(${esc(JSON.stringify(d.id))},this)">
+            <input name="reply" maxlength="2000" required placeholder="补充意见或结论，回车发送…">
+            <button type="submit">发送</button>
           </form>
         </div>
       </article>`;
     }).join('');
-    return `
-      <div class="page-head">
-        <div>
-          <h1>ODM 内部讨论区</h1>
-          <p class="muted">部门内部提意见、抛问题、提流程建议；达成一致后点「→ 沉淀进资料库」即可归档长期查询。</p>
-        </div>
-        <div class="actions">
-          <button type="button" class="primary" onclick="CudyApp.editDiscussion('')">＋ 发起讨论 / 提建议</button>
-        </div>
-      </div>
-      <div class="filter-bar">
-        <div class="search-box"><input type="search" id="searchInput" placeholder="搜索讨论主题、内容、回复、附件…" value="${esc(state.query)}"></div>
-        <select class="filter-select" aria-label="按分类筛选" onchange="CudyApp.discFilter('cat',this.value)">${catOpts}</select>
+    return `<div class="team-shell">
+      <div class="filter-bar team-toolbar">
+        <div class="search-box"><input type="search" id="searchInput" placeholder="搜索讨论主题、内容或回复…" value="${esc(state.query)}"></div>
         <div class="seg-group" role="group">${stBtns}</div>
+        <div class="filter-spacer"></div>
+        <button type="button" class="primary" onclick="CudyApp.editDiscussion('')">＋ 发起讨论</button>
       </div>
-      ${cards ? `<div class="team-list">${cards}</div>` : `<section class="card empty">
-        <p style="margin:0 0 8px"><b>暂无内部讨论帖</b></p>
-        <p class="muted" style="margin:0 0 14px;font-size:13px">有任何需要部门对齐的问题、报价/流程建议或客户协同事项，都可以发在这里讨论。</p>
+      ${cards ? `<div class="disc-list">${cards}</div>` : `<section class="card empty">
+        <p style="margin:0 0 8px"><b>${term || state.discStatus !== 'all' ? '没有匹配的讨论' : '暂无内部讨论'}</b></p>
+        <p class="muted" style="margin:0 0 14px;font-size:13px">有问题、建议或流程调整想法都可以发在这里，达成一致后一键沉淀进资料库。</p>
         <button type="button" class="primary" onclick="CudyApp.editDiscussion('')">＋ 发起第一条讨论</button>
-      </section>`}`;
+      </section>`}
+    </div>`;
   }
 
   function renderHomeTab() {
@@ -2184,28 +2178,35 @@
         createdAt: workDate.format(new Date()),
       };
       let files = Array.isArray(d.files) ? d.files.slice() : [];
+      let pendingFiles = [];
       const renderFileList = () => {
         const box = document.getElementById('discFilesBox');
         if (!box) return;
-        box.innerHTML = files.length
-          ? files.map((f, idx) => `<span class="team-file-chip"><span class="team-file-open">📎 <b>${esc(f.name)}</b><small>${fmtSize(f.size)}</small></span><button type="button" class="team-file-dl" data-rm="${idx}" title="移除附件">×</button></span>`).join('')
-          : '<span class="muted" style="font-size:12px">可上传相关资料、截图或表格（单文件 ≤ 15 MB）</span>';
+        const savedHtml = files.map((f, idx) => `<span class="team-file-chip"><span class="team-file-open">📎 <b>${esc(f.name)}</b><small>${fmtSize(f.size)}</small></span><button type="button" class="team-file-dl" data-rm="${idx}" title="移除附件">×</button></span>`).join('');
+        const pendingHtml = pendingFiles.map((f, idx) => `<span class="team-file-chip"><span class="team-file-open">📎 <b>${esc(f.name)}</b><small>${fmtSize(f.size)} · 待上传</small></span><button type="button" class="team-file-dl" data-rm-pending="${idx}" title="取消上传">×</button></span>`).join('');
+        box.innerHTML = savedHtml + pendingHtml;
+        box.style.display = (files.length || pendingFiles.length) ? 'flex' : 'none';
         box.querySelectorAll('[data-rm]').forEach(btn => {
           btn.onclick = () => { files.splice(Number(btn.dataset.rm), 1); renderFileList(); };
         });
+        box.querySelectorAll('[data-rm-pending]').forEach(btn => {
+          btn.onclick = () => { pendingFiles.splice(Number(btn.dataset.rmPending), 1); renderFileList(); };
+        });
       };
       openModal(`
-        <div class="modal-head"><h2>${old ? '编辑内部讨论' : '发起 ODM 内部讨论 / 建议'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
+        <div class="modal-head"><h2>${old ? '编辑讨论' : '发起讨论'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
         <form id="discForm" class="form-stack">
           <div class="formgrid">
-            <label>议题标题 *<input name="title" required maxlength="120" value="${esc(d.title)}" placeholder="例如：出口香港报价系数统一确认 / 备料周期是否提前"></label>
+            <label>标题 *<input name="title" required maxlength="120" value="${esc(d.title)}" placeholder="输入讨论主题"></label>
             <label>分类<select name="category">${DISC_CATS.map(c => `<option ${c === d.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
           </div>
-          <label>具体问题 / 意见 / 建议 *<textarea name="content" rows="6" required maxlength="8000" placeholder="把需要大家讨论的问题、背景或建议写清楚…">${esc(d.content)}</textarea></label>
-          <div class="upload-field">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-              <span style="font-size:12px;font-weight:600;color:var(--muted)">📎 附件（选填）</span>
-              <input type="file" name="attFiles" multiple style="width:auto;font-size:12px">
+          <label>内容 *<textarea name="content" rows="6" required maxlength="8000" placeholder="写明问题、背景或建议…">${esc(d.content)}</textarea></label>
+          <div>
+            <div class="rule-meta-bar">
+              <div class="actions">
+                <input type="file" id="discFileInput" multiple style="display:none">
+                <button type="button" class="ghost-btn" id="discPickFileBtn">📎 上传附件</button>
+              </div>
             </div>
             <div id="discFilesBox" class="team-files" style="margin-top:8px"></div>
           </div>
@@ -2214,6 +2215,18 @@
             <div class="actions"><button type="button" onclick="document.getElementById('modal').close()">取消</button><button type="submit" class="primary">发布</button></div>
           </div>
         </form>`);
+      const pickBtn = document.getElementById('discPickFileBtn');
+      const fileInp = document.getElementById('discFileInput');
+      if (pickBtn && fileInp) {
+        pickBtn.onclick = () => fileInp.click();
+        fileInp.onchange = () => {
+          if (fileInp.files?.length) {
+            pendingFiles.push(...fileInp.files);
+            fileInp.value = '';
+            renderFileList();
+          }
+        };
+      }
       renderFileList();
       document.getElementById('discForm').onsubmit = async (e) => {
         e.preventDefault();
@@ -2221,8 +2234,7 @@
         if (btn) { btn.disabled = true; btn.textContent = '发布中…'; }
         try {
           const fd = new FormData(e.target);
-          const pickedFiles = [...(e.target.elements?.attFiles?.files || [])];
-          for (const f of pickedFiles) files.push(await uploadTeamFile(f));
+          for (const f of pendingFiles) files.push(await uploadTeamFile(f));
           const nowIso = new Date().toISOString();
           const nextRow = {
             ...d,
