@@ -976,15 +976,16 @@
     const regionStats = [...regionsMap.entries()].sort((a, b) => b[1].total - a[1].total);
     const maxRegion = regionStats.length ? regionStats[0][1].total : 1;
 
+    const coopPct = odms.length ? Math.round((coopCount / odms.length) * 100) : 0;
+
     return `
       <section class="home-hero">
         <div>
-          <span class="eyebrow">Cudy Workspace</span>
+          <span class="eyebrow">Cudy ODM Workspace</span>
           <h1>团队业务工作台</h1>
-          <p>集中管理全球 ODM 客户推进与 Cudy 全系产品规格库，输入密码即可全员协同编辑。</p>
+          <p>全球 ODM 客户推进与 Cudy 全系产品规格检索 · 全员实时协同</p>
         </div>
         <div class="actions">
-          <button type="button" onclick="CudyApp.refresh()">刷新数据</button>
           <button type="button" class="primary" onclick="CudyApp.editOdm('')">＋ 新增 ODM 客户</button>
         </div>
       </section>
@@ -995,49 +996,68 @@
           <div class="kpi-num">${odms.length}</div>
           <div class="kpi-sub">覆盖 ${regionStats.length} 个全球大区</div>
         </button>
-        <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','已合作')">
-          <span class="kpi-label"><span class="seg-dot d-已合作"></span>ODM 已合作</span>
+        <button type="button" class="kpi-card is-won" onclick="CudyApp.openOdmPreset('all','已合作')">
+          <span class="kpi-label"><span class="seg-dot d-已合作"></span>已合作</span>
           <div class="kpi-num">${coopCount}</div>
-          <div class="kpi-sub">点击直接筛出已合作客户</div>
+          <div class="kpi-sub">占客户池 ${coopPct}%</div>
         </button>
-        <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','跟进中')">
-          <span class="kpi-label"><span class="seg-dot d-跟进中"></span>ODM 跟进中</span>
+        <button type="button" class="kpi-card is-follow" onclick="CudyApp.openOdmPreset('all','跟进中')">
+          <span class="kpi-label"><span class="seg-dot d-跟进中"></span>跟进中</span>
           <div class="kpi-num">${followCount}</div>
-          <div class="kpi-sub">点击查看跟进中 ODM 项目</div>
+          <div class="kpi-sub">活跃推进中项目</div>
         </button>
-        <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','待开发')">
-          <span class="kpi-label"><span class="seg-dot d-待开发"></span>ODM 待开发</span>
+        <button type="button" class="kpi-card is-todo" onclick="CudyApp.openOdmPreset('all','待开发')">
+          <span class="kpi-label"><span class="seg-dot d-待开发"></span>待开发</span>
           <div class="kpi-num">${todoCount}</div>
-          <div class="kpi-sub">点击查看待开发客户池</div>
+          <div class="kpi-sub">潜力客户储备池</div>
         </button>
       </section>
 
-      <h2 class="home-section-title">工作模块</h2>
-      <section class="module-grid">
-        <button type="button" class="module-card" onclick="CudyApp.openOdmPreset('all','all')">
-          <div>
-            <div class="module-head"><span class="module-icon">▦</span><span class="stage-badge st-won">${odms.length} 家</span></div>
-            <div style="margin-top:12px"><b>ODM 客户表</b><span class="desc">全球 9 大区客户池、合作状态、型号、26 年出货金额与后续机会，点格子即可直接编辑。</span></div>
-          </div>
-          <span class="module-foot">进入 ODM 客户表 →</span>
-        </button>
-        <button type="button" class="module-card" onclick="CudyApp.switchTab('catalog')">
-          <div>
-            <div class="module-head"><span class="module-icon">⊞</span><span class="stage-badge st-follow">${state.catData?.total || 452} 款</span></div>
-            <div style="margin-top:12px"><b>Cudy 产品规格库</b><span class="desc">官网全系硬件规格检索，按品类特性、Wi-Fi、4G/5G、网口、RAM/Flash、芯片与认证秒筛，支持直下规格书 PDF 与写内部备注。</span></div>
-          </div>
-          <span class="module-foot">进入产品规格库 →</span>
-        </button>
-      </section>
+      <section class="home-bento">
+        <div class="home-bento-modules">
+          <button type="button" class="module-card" onclick="CudyApp.openOdmPreset('all','all')">
+            <div>
+              <div class="module-head">
+                <span class="module-icon is-blue">▦</span>
+                <span class="stage-badge st-won">${odms.length} 家</span>
+              </div>
+              <div class="module-body">
+                <b>ODM 客户表</b>
+                <span class="desc">全球 ${regionStats.length} 大区客户池、合作状态、合作型号、26 年出货金额与后续机会，点格子直接行内协同编辑。</span>
+              </div>
+            </div>
+            <span class="module-foot">进入 ODM 客户表 →</span>
+          </button>
+          <button type="button" class="module-card" onclick="CudyApp.switchTab('catalog')">
+            <div>
+              <div class="module-head">
+                <span class="module-icon is-teal">⊞</span>
+                <span class="stage-badge st-follow">${state.catData?.total || 452} 款</span>
+              </div>
+              <div class="module-body">
+                <b>Cudy 产品规格库</b>
+                <span class="desc">官网全系硬件规格实时检索，支持品类专项筛选、并排对比、一键直下官方规格书 PDF 与团队私有备注。</span>
+              </div>
+            </div>
+            <span class="module-foot">进入产品规格库 →</span>
+          </button>
+        </div>
 
-      <section class="card home-panel" style="margin-top:18px">
-        <div class="home-panel-head"><h3>ODM 全球大区分布</h3><button type="button" onclick="CudyApp.openOdmPreset('all','all')">进入总表 →</button></div>
-        <div class="region-bars">
-          ${regionStats.map(([rg, info]) => `<button type="button" class="region-bar-row" onclick="CudyApp.openOdmPreset(${esc(JSON.stringify(rg))},'all')">
-            <span class="region-bar-name">${esc(rg)}</span>
-            <span class="region-bar-track"><span class="region-bar-fill" style="width:${Math.max(6, Math.round((info.total / maxRegion) * 100))}%"></span></span>
-            <span class="region-bar-val">${info.total} 家${info.coop ? ` · ${info.coop}合作` : ''}</span>
-          </button>`).join('') || '<p class="muted">暂无 ODM 数据</p>'}
+        <div class="card home-panel home-bento-regions">
+          <div class="home-panel-head">
+            <div>
+              <h3>ODM 全球大区分布</h3>
+              <small class="muted">点击任意大区直接筛选对应客户</small>
+            </div>
+            <button type="button" class="ghost-btn" onclick="CudyApp.openOdmPreset('all','all')">查看总表 →</button>
+          </div>
+          <div class="region-bars">
+            ${regionStats.map(([rg, info]) => `<button type="button" class="region-bar-row" onclick="CudyApp.openOdmPreset(${esc(JSON.stringify(rg))},'all')">
+              <span class="region-bar-name">${esc(rg)}</span>
+              <span class="region-bar-track"><span class="region-bar-fill" style="width:${Math.max(8, Math.round((info.total / maxRegion) * 100))}%"></span></span>
+              <span class="region-bar-val"><b>${info.total}</b> 家${info.coop ? `<em> · ${info.coop} 合作</em>` : ''}</span>
+            </button>`).join('') || '<p class="muted">暂无 ODM 数据</p>'}
+          </div>
         </div>
       </section>`;
   }
@@ -1045,7 +1065,7 @@
   function render() {
     if (!state.token) { renderLogin(); return; }
     if (!['home', 'odm', 'catalog'].includes(state.tab)) state.tab = 'home';
-    const timeLabel = state.updatedAt ? `更新于 ${new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}` : '已连接';
+    const timeLabel = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '已连接';
     appEl.innerHTML = `
       <header class="topbar">
         <div class="topbar-inner">
@@ -1058,10 +1078,9 @@
             </nav>
           </div>
           <div class="topbar-right">
-            <span class="sync-pill" title="全员输入密码即可实时协同编辑并自动同步"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : `协同可编辑 · ${timeLabel}`}</span>
-            <button type="button" class="ghost-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="拉取同事最新修改">↻ 同步</button>
+            <button type="button" class="sync-pill sync-pill-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="点击拉取同事最新修改"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : `已同步 ${timeLabel} ↻`}</button>
             <button type="button" class="ghost-btn" onclick="CudyApp.setEditorName()" title="设置当前操作人称呼">${state.editor ? `👤 ${esc(state.editor)}` : '👤 称呼'}</button>
-            <button type="button" onclick="CudyApp.logout()">退出</button>
+            <button type="button" class="ghost-btn" onclick="CudyApp.logout()">退出</button>
           </div>
         </div>
       </header>
