@@ -37,6 +37,19 @@
     custSort: 'first_desc',
     odmRegion: 'all',
     odmStatus: 'all',
+    catData: null,
+    catLoading: false,
+    catError: '',
+    catCategory: 'all',
+    catWifi: 'all',
+    catCell: 'all',
+    catPort: 'all',
+    catRam: 'all',
+    catFlash: 'all',
+    catCert: 'all',
+    catFeats: new Set(),
+    catCompare: [],
+    catLimit: 60,
     customers: [],
     odmCustomers: [],
     sha: '',
@@ -610,6 +623,188 @@
       ${groups || `<div class="card empty">${state.loaded ? '没有匹配的 ODM 客户。' : '正在加载 ODM 数据…'}</div>`}`;
   }
 
+  async function ensureCatalogLoaded() {
+    if (state.catData || state.catLoading) return;
+    state.catLoading = true;
+    state.catError = '';
+    try {
+      const r = await fetch('./cudy-catalog.json?v=32', { cache: 'no-cache' });
+      if (!r.ok) throw new Error(`产品规格库加载失败（HTTP ${r.status}）`);
+      const d = await r.json();
+      if (!Array.isArray(d?.products)) throw new Error('产品规格库格式无效');
+      for (const p of d.products) {
+        p._search = [
+          p.model, p.id, p.title, p.type, p.cat, p.cpu, p.ram, p.flash,
+          p.wifiGen, p.wifiSpeeds, p.cellular, p.cellBands, p.ports, p.antennas, p.poeBudget, p.certs,
+          ...(p.tags || []), ...(p.features || []),
+          ...(p.specs || []).filter(s => !/compatib|recommend/i.test(s.s || '')).flatMap(s => s.rows.filter(([k]) => !/compatible\s*product|recommended\s*(?:router|model|product)/i.test(k || '')).map(([k, v]) => `${k} ${v}`)),
+        ].join(' ').toLowerCase();
+      }
+      state.catData = d;
+    } catch (e) {
+      state.catError = e?.message || '产品规格库暂未加载';
+    } finally {
+      state.catLoading = false;
+      if (state.tab === 'catalog' || state.tab === 'home') render();
+    }
+  }
+
+  function catThumbHtml(src, cls = 'cat-thumb') {
+    if (!src) return `<span class="${cls} cat-thumb-empty" aria-hidden="true"></span>`;
+    return `<span class="${cls} cat-thumb-box"><img src="${esc(src)}" loading="lazy" alt="" onerror="this.parentNode?.classList.add('cat-thumb-empty');this.remove()"></span>`;
+  }
+
+  function formatCatCopy(p, lang = 'en') {
+    const lines = lang === 'en'
+      ? [
+        `Model: ${p.model} (${p.title})`,
+        p.cpu ? `- CPU: ${p.cpu}` : '',
+        (p.ram || p.flash) ? `- Memory / Storage: ${[p.ram ? p.ram + ' RAM' : '', p.flash ? p.flash + ' Flash' : ''].filter(Boolean).join(' / ')}` : '',
+        (p.wifiGen || p.wifiSpeeds) ? `- Wireless: ${[p.wifiGen, p.wifiSpeeds].filter(Boolean).join(' · ')}` : '',
+        p.cellular ? `- Cellular: ${p.cellular}${p.cellBands ? ' (' + p.cellBands.slice(0, 180) + ')' : ''}` : '',
+        p.ports ? `- Interfaces: ${p.ports}` : '',
+        p.antennas ? `- Antennas: ${p.antennas}` : '',
+        p.poeBudget ? `- PoE Budget: ${p.poeBudget}` : '',
+        p.certs ? `- Certifications: ${p.certs}` : '',
+        p.features?.length ? `- Highlights: ${p.features.join(', ')}` : '',
+        `Product Page: ${p.url}`,
+      ]
+      : [
+        `型号：${p.model}（${p.title}）`,
+        p.cpu ? `- 处理器：${p.cpu}` : '',
+        (p.ram || p.flash) ? `- 内存 / 闪存：${[p.ram ? p.ram + ' RAM' : '', p.flash ? p.flash + ' Flash' : ''].filter(Boolean).join(' / ')}` : '',
+        (p.wifiGen || p.wifiSpeeds) ? `- 无线规格：${[p.wifiGen, p.wifiSpeeds].filter(Boolean).join(' · ')}` : '',
+        p.cellular ? `- 蜂窝制式：${p.cellular}${p.cellBands ? '（' + p.cellBands.slice(0, 180) + '）' : ''}` : '',
+        p.ports ? `- 网口/接口：${p.ports}` : '',
+        p.antennas ? `- 天线：${p.antennas}` : '',
+        p.poeBudget ? `- PoE 功率：${p.poeBudget}` : '',
+        p.certs ? `- 认证：${p.certs}` : '',
+        p.carton ? `- 装箱规格：${p.carton}` : '',
+        p.features?.length ? `- 特性：${p.features.join(' / ')}` : '',
+        `官网链接：${p.url}`,
+      ];
+    return lines.filter(Boolean).join('\n');
+  }
+
+  function renderCatalogTab() {
+    if (!state.catData && !state.catLoading && !state.catError) void ensureCatalogLoaded();
+    if (state.catLoading) return '<section class="card empty">正在加载 Cudy 官网全系产品规格库…</section>';
+    if (state.catError) return `<section class="card empty"><p>${esc(state.catError)}</p><button type="button" class="primary" onclick="CudyApp.reloadCatalog()">重试加载</button></section>`;
+    const all = state.catData?.products || [];
+    const cats = [...Object.entries(state.catData?.categories || {})].sort((a, b) => b[1] - a[1]);
+    const terms = state.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const filtered = all.filter(p => {
+      if (state.catCategory !== 'all' && p.cat !== state.catCategory) return false;
+      if (state.catWifi !== 'all') {
+        if (state.catWifi === 'none' && p.wifiGen) return false;
+        if (state.catWifi !== 'none' && p.wifiGen !== state.catWifi) return false;
+      }
+      if (state.catCell !== 'all') {
+        const cl = (p.cellular || '').toLowerCase();
+        if (state.catCell === 'any' && !cl) return false;
+        if (state.catCell === '5g' && !cl.includes('5g')) return false;
+        if (state.catCell === 'cat12' && !/cat\.?\s*(12|16|18|19)/i.test(cl)) return false;
+        if (state.catCell === 'cat6' && !/cat\.?\s*6\b/i.test(cl)) return false;
+        if (state.catCell === 'cat4' && !/cat\.?\s*4\b/i.test(cl)) return false;
+      }
+      if (state.catPort !== 'all' && !(p.portSpeeds || []).includes(state.catPort)) return false;
+      if (state.catRam !== 'all') {
+        if (state.catRam === '512' && p.ramMb < 512) return false;
+        if (state.catRam === '256' && p.ramMb < 256) return false;
+        if (state.catRam === '128' && p.ramMb < 128) return false;
+        if (state.catRam === '64' && (!p.ramMb || p.ramMb > 64)) return false;
+      }
+      if (state.catFlash !== 'all') {
+        if (state.catFlash === '128' && p.flashMb < 128) return false;
+        if (state.catFlash === '32' && p.flashMb < 32) return false;
+        if (state.catFlash === '16' && p.flashMb < 16) return false;
+        if (state.catFlash === 'NAND' && p.flashType !== 'NAND') return false;
+        if (state.catFlash === 'NOR' && p.flashType !== 'NOR') return false;
+      }
+      if (state.catCert !== 'all') {
+        const cs = (p.certs || '').toLowerCase();
+        if (state.catCert === 'FCC+CE' && !(/\bfcc\b/.test(cs) && /\bce\b/.test(cs))) return false;
+        else if (state.catCert !== 'FCC+CE' && !cs.includes(state.catCert.toLowerCase()) && !(p.features || []).includes(state.catCert)) return false;
+      }
+      for (const f of state.catFeats) if (!(p.features || []).includes(f)) return false;
+      if (terms.length && !terms.every(t => p._search.includes(t))) return false;
+      return true;
+    });
+    if (terms.length) {
+      const score = p => {
+        let s = 0;
+        const m = (p.model || '').toLowerCase(), id = (p.id || '').toLowerCase(), tl = (p.title || '').toLowerCase();
+        for (const t of terms) {
+          if (m === t || id === t || m.startsWith(t + ' ') || id.startsWith(t + '-')) s += 120;
+          else if (m.includes(t) || id.includes(t)) s += 80;
+          else if (tl.includes(t)) s += 40;
+          else s += 10;
+        }
+        return s;
+      };
+      filtered.sort((a, b) => score(b) - score(a));
+    }
+    const featOpts = ['TR-069', 'PoE', '室外防水', 'Mesh', 'VPN', 'OpenWrt', '工业级'];
+    const hasFilter = state.catCategory !== 'all' || state.catWifi !== 'all' || state.catCell !== 'all' || state.catPort !== 'all' || state.catRam !== 'all' || state.catFlash !== 'all' || state.catCert !== 'all' || state.catFeats.size > 0 || !!state.query.trim();
+    const sel = (label, key, val, optsHtml) => `<label class="cat-field"><span>${label}</span><select class="cat-sel ${val !== 'all' ? 'is-selected' : ''}" aria-label="${label}" onchange="CudyApp.catFilter('${key}',this.value)">${optsHtml}</select></label>`;
+    const shown = filtered.slice(0, state.catLimit);
+    return `
+      <div class="page-head">
+        <div>
+          <h1>Cudy 产品规格库</h1>
+          <p class="muted">全系官网产品硬件规格实时检索与对比 · 同步于 ${esc((state.catData?.syncedAt || '').slice(0, 10))}</p>
+        </div>
+        <div class="actions">
+          ${state.catCompare.length >= 2 ? `<button type="button" class="primary" onclick="CudyApp.catOpenCompare()">并排对比 (${state.catCompare.length})</button>` : ''}
+          <a class="ghost-btn" href="https://www.cudy.com" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Cudy 官网 ↗</a>
+        </div>
+      </div>
+      <div class="filter-bar" style="margin-bottom:12px">
+        <div class="search-box" style="flex:1 1 320px"><input type="search" id="searchInput" placeholder="搜型号、芯片、RAM/Flash、频段（如 B20 / n78）、TR-069、2.5G… 支持空格多词组合" value="${esc(state.query)}"></div>
+      </div>
+      <section class="card cat-filters">
+        <div class="cat-grid">
+          ${sel('产品分类', 'cat', state.catCategory, `<option value="all">全部 (${all.length})</option>${cats.map(([k, n]) => `<option value="${esc(k)}" ${state.catCategory === k ? 'selected' : ''}>${esc(k)} (${n})</option>`).join('')}`)}
+          ${sel('Wi-Fi 代际', 'wifi', state.catWifi, `<option value="all" ${state.catWifi === 'all' ? 'selected' : ''}>不限</option><option value="Wi-Fi 7" ${state.catWifi === 'Wi-Fi 7' ? 'selected' : ''}>Wi-Fi 7</option><option value="Wi-Fi 6" ${state.catWifi === 'Wi-Fi 6' ? 'selected' : ''}>Wi-Fi 6</option><option value="Wi-Fi 5" ${state.catWifi === 'Wi-Fi 5' ? 'selected' : ''}>Wi-Fi 5</option><option value="Wi-Fi 4" ${state.catWifi === 'Wi-Fi 4' ? 'selected' : ''}>Wi-Fi 4</option><option value="none" ${state.catWifi === 'none' ? 'selected' : ''}>无 Wi-Fi</option>`)}
+          ${sel('蜂窝制式', 'cell', state.catCell, `<option value="all" ${state.catCell === 'all' ? 'selected' : ''}>不限</option><option value="any" ${state.catCell === 'any' ? 'selected' : ''}>全部 4G / 5G</option><option value="5g" ${state.catCell === '5g' ? 'selected' : ''}>5G</option><option value="cat12" ${state.catCell === 'cat12' ? 'selected' : ''}>4G Cat.12+</option><option value="cat6" ${state.catCell === 'cat6' ? 'selected' : ''}>4G Cat.6</option><option value="cat4" ${state.catCell === 'cat4' ? 'selected' : ''}>4G Cat.4</option>`)}
+          ${sel('网口速率', 'port', state.catPort, `<option value="all" ${state.catPort === 'all' ? 'selected' : ''}>不限</option><option value="10G" ${state.catPort === '10G' ? 'selected' : ''}>含 10G</option><option value="2.5G" ${state.catPort === '2.5G' ? 'selected' : ''}>含 2.5G</option><option value="1G" ${state.catPort === '1G' ? 'selected' : ''}>含千兆 1G</option><option value="100M" ${state.catPort === '100M' ? 'selected' : ''}>百兆 100M</option><option value="SFP" ${state.catPort === 'SFP' ? 'selected' : ''}>含 SFP 光口</option>`)}
+          ${sel('内存 RAM', 'ram', state.catRam, `<option value="all" ${state.catRam === 'all' ? 'selected' : ''}>不限</option><option value="512" ${state.catRam === '512' ? 'selected' : ''}>≥ 512 MB</option><option value="256" ${state.catRam === '256' ? 'selected' : ''}>≥ 256 MB</option><option value="128" ${state.catRam === '128' ? 'selected' : ''}>≥ 128 MB</option><option value="64" ${state.catRam === '64' ? 'selected' : ''}>≤ 64 MB</option>`)}
+          ${sel('闪存 Flash', 'flash', state.catFlash, `<option value="all" ${state.catFlash === 'all' ? 'selected' : ''}>不限</option><option value="128" ${state.catFlash === '128' ? 'selected' : ''}>≥ 128 MB</option><option value="32" ${state.catFlash === '32' ? 'selected' : ''}>≥ 32 MB</option><option value="16" ${state.catFlash === '16' ? 'selected' : ''}>≥ 16 MB</option><option value="NAND" ${state.catFlash === 'NAND' ? 'selected' : ''}>NAND Flash</option><option value="NOR" ${state.catFlash === 'NOR' ? 'selected' : ''}>NOR Flash</option>`)}
+          ${sel('合规认证', 'cert', state.catCert, `<option value="all" ${state.catCert === 'all' ? 'selected' : ''}>不限</option><option value="FCC+CE" ${state.catCert === 'FCC+CE' ? 'selected' : ''}>FCC + CE 双认证</option><option value="CE" ${state.catCert === 'CE' ? 'selected' : ''}>CE 认证</option><option value="FCC" ${state.catCert === 'FCC' ? 'selected' : ''}>FCC 认证</option><option value="RoHS" ${state.catCert === 'RoHS' ? 'selected' : ''}>RoHS</option><option value="REACH" ${state.catCert === 'REACH' ? 'selected' : ''}>REACH</option><option value="CCC" ${state.catCert === 'CCC' ? 'selected' : ''}>CCC</option><option value="VCCI" ${state.catCert === 'VCCI' ? 'selected' : ''}>VCCI</option>`)}
+        </div>
+        <div class="cat-feats">
+          <span class="cat-feats-label">特性筛选</span>
+          ${featOpts.map(f => { const on = state.catFeats.has(f); return `<button type="button" class="cat-pill ${on ? 'is-active' : ''}" onclick="CudyApp.catFilter('feat','${f}')">${on ? '✓ ' : ''}${f}</button>`; }).join('')}
+          ${hasFilter ? '<button type="button" class="cat-reset" onclick="CudyApp.catFilter(\'reset\',\'\')">✕ 重置全部</button>' : ''}
+        </div>
+        <div class="cat-meta-bar">
+          <span class="muted">匹配 <b>${filtered.length}</b> / ${all.length} 款 · 点击任意行查看官网完整参数表，勾选可并排对比</span>
+          ${state.catCompare.length ? `<div class="actions"><button type="button" class="primary" onclick="CudyApp.catOpenCompare()">并排对比 (${state.catCompare.length})</button><button type="button" class="ghost-btn" onclick="CudyApp.catClearCompare()">清空</button></div>` : ''}
+        </div>
+      </section>
+      ${!filtered.length ? '<section class="card empty">没有符合当前硬件规格条件的产品，可以放宽筛选条件或点「重置全部」。</section>' : `
+        <div class="card table-wrap"><table class="crm-table cat-table">
+          <colgroup><col style="width:4%"><col style="width:22%"><col style="width:14%"><col style="width:13%"><col style="width:16%"><col style="width:15%"><col style="width:16%"></colgroup>
+          <thead><tr><th>对比</th><th>型号 / 分类</th><th>CPU</th><th>RAM / Flash</th><th>无线 / 蜂窝</th><th>网口与特性</th><th>操作</th></tr></thead>
+          <tbody>${shown.map(p => {
+            const checked = state.catCompare.includes(p.id);
+            const mem = [p.ram ? `RAM: ${p.ram.replace(/\s*\([^)]*\)/, '')}` : '', p.flash ? `Flash: ${p.flash.replace(/\s*\([^)]*\)/, '')}` : ''].filter(Boolean).join('\n') || '—';
+            const radio = [p.cellular, p.wifiGen, p.wifiSpeeds].filter(Boolean).join('\n') || '—';
+            return `<tr class="cat-row" onclick="CudyApp.catOpenProduct(${esc(JSON.stringify(p.id))})">
+              <td onclick="event.stopPropagation()" style="text-align:center"><input type="checkbox" aria-label="对比 ${esc(p.model)}" ${checked ? 'checked' : ''} onchange="CudyApp.catToggleCompare(${esc(JSON.stringify(p.id))})"></td>
+              <td><div class="cat-prod">${catThumbHtml(p.img, 'cat-thumb')}<div style="min-width:0"><b>${esc(p.model)}</b><small>${esc(p.cat)}</small><div class="cat-sub" title="${esc(p.title)}">${esc(p.title)}</div></div></div></td>
+              <td><div class="clamp-3">${esc(p.cpu || '—')}</div></td>
+              <td><div class="cat-mem">${esc(mem)}</div></td>
+              <td><div class="cat-mem">${esc(radio)}</div></td>
+              <td><div class="cat-mem">${esc(p.ports || '—')}</div>${p.features?.length ? `<div class="cat-tags">${p.features.slice(0, 5).map(f => `<span class="model-chip">${esc(f)}</span>`).join('')}</div>` : ''}</td>
+              <td onclick="event.stopPropagation()"><div class="actions" style="flex-wrap:wrap;gap:5px"><button type="button" class="ghost-btn" onclick="CudyApp.catOpenProduct(${esc(JSON.stringify(p.id))})">规格</button><button type="button" class="ghost-btn" onclick="CudyApp.catCopy(${esc(JSON.stringify(p.id))},'en')">复制EN</button><a class="ghost-btn" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">官网↗</a></div></td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>
+        ${filtered.length > state.catLimit ? `<div style="text-align:center;margin-top:14px"><button type="button" class="ghost-btn" onclick="CudyApp.catMore()">加载更多（已显示 ${shown.length} / ${filtered.length} 款）</button></div>` : ''}
+      `}`;
+  }
+
   function renderHomeTab() {
     const custs = state.customers;
     const odms = state.odmCustomers;
@@ -705,13 +900,13 @@
           </div>
           <span class="module-foot">进入 ODM 客户表 →</span>
         </button>
-        <div class="module-card is-placeholder">
+        <button type="button" class="module-card" onclick="CudyApp.switchTab('catalog')">
           <div>
-            <div class="module-head"><span class="module-icon">＋</span><span class="eyebrow">扩展预留</span></div>
-            <div style="margin-top:12px"><b>更多业务模块</b><span class="desc">后续可按需接入：会议纪要、产品型号与报价表、渠道资料库、跟进日历等模块。</span></div>
+            <div class="module-head"><span class="module-icon">⊞</span><span class="stage-badge st-follow">${state.catData?.total || 452} 款</span></div>
+            <div style="margin-top:12px"><b>Cudy 产品规格库</b><span class="desc">官网全系硬件规格检索，按 Wi-Fi、4G/5G、网口、RAM/Flash、认证与特性秒筛，支持并排对比与一键复制参数。</span></div>
           </div>
-          <span class="muted" style="font-size:12px">随时扩展接入</span>
-        </div>
+          <span class="module-foot">进入产品规格库 →</span>
+        </button>
       </section>
 
       <section class="home-split">
@@ -749,6 +944,7 @@
               <button type="button" class="${state.tab === 'home' ? 'is-active' : ''}" onclick="CudyApp.switchTab('home')">主页</button>
               <button type="button" class="${state.tab === 'customers' ? 'is-active' : ''}" onclick="CudyApp.switchTab('customers')">Cudy 询盘客户 (${state.customers.length})</button>
               <button type="button" class="${state.tab === 'odm' ? 'is-active' : ''}" onclick="CudyApp.switchTab('odm')">ODM 客户表 (${state.odmCustomers.length})</button>
+              <button type="button" class="${state.tab === 'catalog' ? 'is-active' : ''}" onclick="CudyApp.switchTab('catalog')">产品规格库 (${state.catData?.total || 452})</button>
             </nav>
           </div>
           <div class="topbar-right">
@@ -758,7 +954,7 @@
         </div>
       </header>
       <main class="container">
-        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'customers' ? renderCustomersTab() : renderOdmTab()}
+        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'customers' ? renderCustomersTab() : state.tab === 'catalog' ? renderCatalogTab() : renderOdmTab()}
       </main>`;
     const input = document.getElementById('searchInput');
     if (input) {
@@ -802,7 +998,71 @@
       }
     },
 
-    switchTab(tab) { state.tab = tab; state.customerId = ''; state.query = ''; render(); },
+    switchTab(tab) { state.tab = tab; state.customerId = ''; state.query = ''; if (tab === 'catalog') void ensureCatalogLoaded(); render(); },
+    reloadCatalog() { state.catData = null; state.catError = ''; void ensureCatalogLoaded(); render(); },
+    catFilter(key, val) {
+      state.catLimit = 60;
+      if (key === 'cat') state.catCategory = val;
+      else if (key === 'wifi') state.catWifi = val;
+      else if (key === 'cell') state.catCell = val;
+      else if (key === 'port') state.catPort = val;
+      else if (key === 'ram') state.catRam = val;
+      else if (key === 'flash') state.catFlash = val;
+      else if (key === 'cert') state.catCert = val;
+      else if (key === 'feat') { if (state.catFeats.has(val)) state.catFeats.delete(val); else state.catFeats.add(val); }
+      else if (key === 'reset') {
+        state.catCategory = 'all'; state.catWifi = 'all'; state.catCell = 'all'; state.catPort = 'all';
+        state.catRam = 'all'; state.catFlash = 'all'; state.catCert = 'all'; state.catFeats = new Set(); state.query = '';
+      }
+      render();
+    },
+    catMore() { state.catLimit += 80; render(); },
+    catToggleCompare(id) {
+      const idx = state.catCompare.indexOf(id);
+      if (idx >= 0) state.catCompare.splice(idx, 1);
+      else {
+        if (state.catCompare.length >= 4) { toast('最多同时对比 4 款产品'); return; }
+        state.catCompare.push(id);
+      }
+      render();
+    },
+    catClearCompare() { state.catCompare = []; render(); },
+    async catCopy(id, lang = 'zh') {
+      const p = (state.catData?.products || []).find(x => x.id === id);
+      if (!p) return;
+      try {
+        await navigator.clipboard.writeText(formatCatCopy(p, lang));
+        toast(lang === 'en' ? '已复制英文规格摘要，可直接贴进回复邮件' : '已复制中文规格摘要');
+      } catch { toast('复制失败，请手动复制'); }
+    },
+    catOpenProduct(id) {
+      const p = (state.catData?.products || []).find(x => x.id === id);
+      if (!p) return;
+      const quick = [
+        ['产品大类', p.cat], ['处理器 CPU', p.cpu || '官网未单列'], ['内存 RAM', p.ram || '官网未单列'],
+        ['闪存 Flash', p.flash || '官网未单列'], ['无线规格', [p.wifiGen, p.wifiSpeeds].filter(Boolean).join(' · ') || '—'],
+        ['蜂窝制式', p.cellular || '—'], ['蜂窝频段', p.cellBands || '—'], ['网口与接口', p.ports || '—'],
+        ['天线', p.antennas || '—'], ['PoE 预算', p.poeBudget || '—'], ['认证', p.certs || '—'], ['装箱数', p.carton || '—'],
+      ].filter(([, v]) => v && v !== '—');
+      const secHtml = (p.specs || []).length
+        ? p.specs.map(sec => `<div class="cat-sec"><h4>${esc(sec.s)}</h4><table class="cat-kv"><tbody>${sec.rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table></div>`).join('')
+        : '<p class="muted">该产品官网页面暂无详细参数表，可点击右上角打开官网原页查看。</p>';
+      openModal(`<div class="modal-head"><div style="display:flex;align-items:center;gap:12px;min-width:0">${catThumbHtml(p.img, 'cat-thumb-lg')}<div style="min-width:0"><h3>${esc(p.model)}</h3><small class="muted">${esc(p.title)}</small></div></div><div class="actions"><button type="button" class="ghost-btn" onclick="CudyApp.catCopy(${esc(JSON.stringify(p.id))},'en')">复制英文</button><button type="button" class="ghost-btn" onclick="CudyApp.catCopy(${esc(JSON.stringify(p.id))},'zh')">复制中文</button><a class="primary" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:7px 12px;border-radius:8px;font-size:12.5px">官网原页 ↗</a><button type="button" onclick="document.getElementById('modal').close()">✕</button></div></div>
+        <div class="cat-modal-body">${p.features?.length ? `<div class="cat-tags" style="margin-bottom:12px">${p.features.map(f => `<span class="model-chip">${esc(f)}</span>`).join('')}</div>` : ''}<table class="cat-kv" style="margin-bottom:16px"><tbody>${quick.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table><h4 style="margin:0 0 10px">官网完整硬件与软件规格表</h4>${secHtml}</div>`);
+    },
+    catOpenCompare() {
+      const items = state.catCompare.map(id => (state.catData?.products || []).find(x => x.id === id)).filter(Boolean);
+      if (items.length < 2) { toast('请先勾选至少 2 款产品再对比'); return; }
+      const rows = [
+        ['产品大类', p => p.cat || '—'], ['处理器 CPU', p => p.cpu || '—'], ['内存 RAM', p => p.ram || '—'],
+        ['闪存 Flash', p => p.flash || '—'], ['Wi-Fi 代际', p => p.wifiGen || '—'], ['无线速率', p => p.wifiSpeeds || '—'],
+        ['蜂窝制式', p => p.cellular || '—'], ['蜂窝频段', p => p.cellBands || '—'], ['网口/接口', p => p.ports || '—'],
+        ['天线', p => p.antennas || '—'], ['PoE 预算', p => p.poeBudget || '—'], ['认证', p => p.certs || '—'],
+        ['装箱规格', p => p.carton || '—'], ['特性标签', p => (p.features || []).join(' · ') || '—'],
+      ];
+      openModal(`<div class="modal-head"><div><h3>Cudy 型号规格并排对比（${items.length} 款）</h3><small class="muted">自动标黄差异项</small></div><div class="actions"><button type="button" class="ghost-btn" onclick="document.getElementById('modal').close();CudyApp.catClearCompare()">清空已选</button><button type="button" onclick="document.getElementById('modal').close()">✕</button></div></div>
+        <div class="cat-modal-body"><table class="cat-cmp"><thead><tr><th>规格项</th>${items.map(p => `<th><div class="cat-cmp-h">${catThumbHtml(p.img, 'cat-thumb')}<b>${esc(p.model)}</b><small>${esc(p.title)}</small></div></th>`).join('')}</tr></thead><tbody>${rows.map(([label, fn]) => { const vals = items.map(fn); const diff = new Set(vals).size > 1; return `<tr class="${diff ? 'is-diff' : ''}"><th>${label}</th>${vals.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>`);
+    },
     switchMailTab(btn, mode) {
       const box = btn?.closest('.mail-box');
       if (!box) return;
