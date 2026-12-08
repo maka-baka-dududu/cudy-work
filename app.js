@@ -9,6 +9,7 @@
   const EDITOR_KEY = 'cudy_gh_work_editor_v1';
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
+  const ODM_OWNERS = ['Louie', 'Michael', 'Daniel'];
 
   function storedEditor() {
     try { return (localStorage.getItem(EDITOR_KEY) || '').trim().slice(0, 30); } catch { return ''; }
@@ -51,6 +52,7 @@
     custSort: 'first_desc',
     odmRegion: 'all',
     odmStatus: 'all',
+    odmOwner: 'all',
     catData: null,
     catLoading: false,
     catError: '',
@@ -598,30 +600,37 @@
     const filtered = all.filter(r =>
       (state.odmRegion === 'all' || r.region === state.odmRegion) &&
       (state.odmStatus === 'all' || r.status === state.odmStatus) &&
+      (state.odmOwner === 'all' || (state.odmOwner === '_none' ? !(r.owner || '') : r.owner === state.odmOwner)) &&
       (!term || Object.values(r).filter(Boolean).join('\n').toLowerCase().includes(term))
     );
     const segButtons = `<button type="button" class="seg-btn ${state.odmStatus === 'all' ? 'is-active' : ''}" onclick="CudyApp.odmFilter('status','all')">全部 ${all.length}</button>` +
       ODM_STATUSES.map(st => `<button type="button" class="seg-btn ${state.odmStatus === st ? 'is-active' : ''}" onclick="CudyApp.odmFilter('status','${st}')"><span class="seg-dot d-${st}"></span>${st} ${all.filter(r => r.status === st).length}</button>`).join('');
     const regionOpts = `<option value="all" ${state.odmRegion === 'all' ? 'selected' : ''}>全部大区 (${all.length})</option>` +
       regions.map(rg => `<option value="${esc(rg)}" ${state.odmRegion === rg ? 'selected' : ''}>${esc(rg)} (${all.filter(r => r.region === rg).length})</option>`).join('');
+    const unassignedCnt = all.filter(r => !(r.owner || '')).length;
+    const ownerOpts = `<option value="all" ${state.odmOwner === 'all' ? 'selected' : ''}>全部负责人 (${all.length})</option>` +
+      ODM_OWNERS.map(o => `<option value="${esc(o)}" ${state.odmOwner === o ? 'selected' : ''}>${esc(o)} (${all.filter(r => r.owner === o).length})</option>`).join('') +
+      `<option value="_none" ${state.odmOwner === '_none' ? 'selected' : ''}>未分配 (${unassignedCnt})</option>`;
     const byRegion = new Map();
     for (const r of filtered) {
       const rg = r.region || '其他';
       if (!byRegion.has(rg)) byRegion.set(rg, []);
       byRegion.get(rg).push(r);
     }
-    const cols = '<colgroup><col style="width:5.5%"><col style="width:4.5%"><col style="width:8%"><col style="width:6%"><col style="width:6.5%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:8%"><col style="width:4.5%"><col style="width:6%"><col style="width:4%"><col style="width:4.5%"><col style="width:5%"><col style="width:15%"><col style="width:5.5%"></colgroup>';
+    const cols = '<colgroup><col style="width:5%"><col style="width:4%"><col style="width:8%"><col style="width:5.5%"><col style="width:5.5%"><col style="width:6%"><col style="width:8%"><col style="width:8%"><col style="width:7.5%"><col style="width:4.5%"><col style="width:5.5%"><col style="width:4%"><col style="width:4.5%"><col style="width:5%"><col style="width:13.5%"><col style="width:5.5%"></colgroup>';
     const cell = (r, field, val, multiline = false, cls = '', bold = false, full = false) =>
       `<td class="editable-cell ${cls}" title="点击直接编辑" onclick="event.stopPropagation();CudyApp.inlineEdit('odm','${r.id}','${field}',this,${multiline})">${full ? `<div class="note-full">${esc(val || '—')}</div>` : multiline ? `<div class="clamp-3">${esc(val || '—')}</div>` : (bold ? `<b>${esc(val || '—')}</b>` : esc(val || '—'))}</td>`;
+    const ownerBadge = o => o ? `<span class="owner-pill own-${esc(o.toLowerCase())}">${esc(o)}</span>` : '<span class="muted">—</span>';
     const groups = [...byRegion.entries()].map(([rg, rows]) => `
       <section>
         <div class="odm-region-head"><h2 class="odm-region-title">${esc(rg)} <small>${rows.length} 家</small></h2><button type="button" class="ghost-btn" onclick="CudyApp.editOdm('',${esc(JSON.stringify(rg))})">＋ 新增到${esc(rg)}</button></div>
         <div class="card table-wrap"><table class="crm-table odm-table">${cols}
-          <thead><tr><th>国家/地区</th><th>类型</th><th>客户</th><th>合作状态</th><th>项目进展</th><th>产品/方向</th><th>合作型号</th><th>后续机会</th><th>订单总量</th><th>26年出货</th><th>潜力</th><th>联系人</th><th>联系方式</th><th>备注</th><th></th></tr></thead>
+          <thead><tr><th>国家/地区</th><th>类型</th><th>客户</th><th>负责人</th><th>合作状态</th><th>项目进展</th><th>产品/方向</th><th>合作型号</th><th>后续机会</th><th>订单总量</th><th>26年出货</th><th>潜力</th><th>联系人</th><th>联系方式</th><th>备注</th><th></th></tr></thead>
           <tbody>${rows.map(r => `<tr>
             ${cell(r, 'country', r.country, false, '', true)}
             ${cell(r, 'type', r.type, false)}
             ${cell(r, 'name', r.name, false, '', true)}
+            <td class="editable-cell col-nowrap" title="点击分配负责人" onclick="event.stopPropagation();CudyApp.inlineSelect('odm','${r.id}','owner',this)">${ownerBadge(r.owner)}</td>
             <td class="editable-cell" title="点击切换状态" onclick="event.stopPropagation();CudyApp.inlineSelect('odm','${r.id}','status',this)"><span class="odm-badge st-${r.status}">${esc(r.status)}</span></td>
             ${cell(r, 'progress', r.progress, true)}
             ${cell(r, 'product', r.product, true)}
@@ -639,8 +648,9 @@
       </section>`).join('');
     return `
       <div class="filter-bar">
-        <div class="search-box"><input type="search" id="searchInput" placeholder="搜索 ODM 客户、国家、型号、备注…" value="${esc(state.query)}"></div>
+        <div class="search-box"><input type="search" id="searchInput" placeholder="搜索 ODM 客户、负责人、国家、型号、备注…" value="${esc(state.query)}"></div>
         <select class="filter-select" aria-label="按大区筛选" onchange="CudyApp.odmFilter('region',this.value)">${regionOpts}</select>
+        <select class="filter-select" aria-label="按负责人筛选" onchange="CudyApp.odmFilter('owner',this.value)">${ownerOpts}</select>
         <div class="seg-group" role="group" aria-label="按合作状态筛选">${segButtons}</div>
         <div class="filter-spacer"></div>
         <div class="actions">
@@ -1362,6 +1372,7 @@
     },
     odmFilter(kind, value) {
       if (kind === 'region') state.odmRegion = value || 'all';
+      if (kind === 'owner') state.odmOwner = value || 'all';
       if (kind === 'status') state.odmStatus = (value === 'all' || state.odmStatus === value) ? 'all' : value;
       render();
     },
@@ -1402,11 +1413,12 @@
       const list = kind === 'odm' ? state.odmCustomers : state.customers;
       const row = list.find(x => x.id === id);
       if (!row) return;
-      const opts = kind === 'odm' ? ODM_STATUSES : STAGES;
-      const orig = String(row[field] ?? opts[0]);
+      const isOwner = field === 'owner';
+      const opts = isOwner ? ['', ...ODM_OWNERS] : (kind === 'odm' ? ODM_STATUSES : STAGES);
+      const orig = isOwner ? String(row.owner || '') : String(row[field] ?? opts[0]);
       const sel = document.createElement('select');
       sel.className = 'inline-select';
-      sel.innerHTML = opts.map(o => `<option value="${esc(o)}" ${o === orig ? 'selected' : ''}>${esc(o)}</option>`).join('');
+      sel.innerHTML = opts.map(o => `<option value="${esc(o)}" ${o === orig ? 'selected' : ''}>${esc(o || '未分配')}</option>`).join('');
       td.innerHTML = '';
       td.appendChild(sel);
       sel.focus();
@@ -1416,9 +1428,12 @@
         done = true;
         const nextVal = sel.value;
         if (!save || nextVal === orig) { render(); return; }
-        const nextList = list.map(x => x.id === id ? { ...x, [field]: nextVal } : x);
-        const patch = kind === 'odm' ? { odmCustomers: nextList } : { customers: nextList };
-        await persist(patch, `Inline status ${row.name} -> ${nextVal}`);
+        await persist(
+          ({ customers, odmCustomers }) => kind === 'odm'
+            ? { odmCustomers: odmCustomers.map(x => x.id === id ? { ...x, [field]: nextVal } : x) }
+            : { customers: customers.map(x => x.id === id ? { ...x, [field]: nextVal } : x) },
+          `Inline ${field} ${row.name} -> ${nextVal || '未分配'}`
+        );
       };
       sel.addEventListener('change', () => commit(true));
       sel.addEventListener('blur', () => commit(false));
@@ -1637,7 +1652,8 @@
     },
     editOdm(id, presetRegion = '') {
       const old = state.odmCustomers.find(x => x.id === id);
-      const r = old || { id: uid('odm'), region: presetRegion || (state.odmRegion !== 'all' ? state.odmRegion : '东亚'), country: '', type: '', name: '', status: '待开发', progress: '', product: '', models: '', opportunity: '', volume: '', shipment26: '', potential: '', contact: '', contactInfo: '', note: '' };
+      const defaultOwner = (state.odmOwner !== 'all' && state.odmOwner !== '_none') ? state.odmOwner : (ODM_OWNERS.find(o => o.toLowerCase() === (state.editor || '').toLowerCase()) || '');
+      const r = old || { id: uid('odm'), region: presetRegion || (state.odmRegion !== 'all' ? state.odmRegion : '东亚'), country: '', type: '', name: '', owner: defaultOwner, status: '待开发', progress: '', product: '', models: '', opportunity: '', volume: '', shipment26: '', potential: '', contact: '', contactInfo: '', note: '' };
       openModal(`
         <div class="modal-head"><h2>${old ? '编辑 ODM 客户' : '新增 ODM 客户'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
         <form id="odmForm" class="form-stack">
@@ -1645,6 +1661,7 @@
             <label>大区 *<input name="region" required maxlength="40" value="${esc(r.region)}"></label>
             <label>国家/地区 *<input name="country" required maxlength="60" value="${esc(r.country)}"></label>
             <label>客户名称 *<input name="name" required maxlength="120" value="${esc(r.name)}"></label>
+            <label>负责人<select name="owner"><option value="" ${!r.owner ? 'selected' : ''}>未分配</option>${ODM_OWNERS.map(o => `<option value="${o}" ${o === r.owner ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
             <label>客户类型<input name="type" maxlength="60" value="${esc(r.type)}"></label>
             <label>合作状态<select name="status">${ODM_STATUSES.map(s => `<option ${s === r.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
             <label>项目进展<input name="progress" maxlength="160" value="${esc(r.progress)}"></label>
@@ -1668,7 +1685,7 @@
         const btn = e.target.querySelector('button[type="submit"]');
         if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
         const fd = new FormData(e.target);
-        const fields = ['region', 'country', 'type', 'name', 'status', 'progress', 'product', 'models', 'opportunity', 'volume', 'shipment26', 'potential', 'contact', 'contactInfo', 'note'];
+        const fields = ['region', 'country', 'type', 'name', 'owner', 'status', 'progress', 'product', 'models', 'opportunity', 'volume', 'shipment26', 'potential', 'contact', 'contactInfo', 'note'];
         const nextRow = { id: r.id };
         for (const f of fields) nextRow[f] = String(fd.get(f) || '').trim();
         const ok = await persist(

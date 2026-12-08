@@ -358,7 +358,11 @@ input:focus, select:focus, textarea:focus {
 .inquiry-table .date-line { font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .inquiry-table .col-act { padding: 11px 14px 11px 4px; text-align: center; vertical-align: middle; }
 .row-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.45; font-size: 12.5px; }
-.odm-table { table-layout: fixed; width: 100%; min-width: 1060px; font-size: 12.5px; }
+.odm-table { table-layout: fixed; width: 100%; min-width: 1120px; font-size: 12.5px; }
+.owner-pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.owner-pill.own-louie { background: #eef2ff; color: #4338ca; }
+.owner-pill.own-michael { background: #ecfdf5; color: #047857; }
+.owner-pill.own-daniel { background: #fffbeb; color: #b45309; }
 .odm-table th, .odm-table td { padding: 9px 8px; overflow-wrap: anywhere; }
 .odm-table td b { font-size: 12.5px; }
 .odm-table .clamp-3 { max-width: none; font-size: 12px; line-height: 1.5; }
