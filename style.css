@@ -612,6 +612,13 @@ dialog::backdrop { background: rgba(15, 23, 42, .35); backdrop-filter: blur(3px)
 .team-card-body { margin-top: 12px; font-size: 13.5px; line-height: 1.75; color: var(--ink); }
 .team-card-body p { margin: 0 0 8px; }
 .team-card-body p:last-child { margin-bottom: 0; }
+.team-table-wrap { margin: 10px 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.team-table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.5; }
+.team-table th, .team-table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.team-table thead th { background: var(--bg); font-weight: 700; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.team-table tbody tr:last-child td { border-bottom: 0; }
+.team-table tbody tr:hover td { background: #f8fafc; }
+.team-table td:first-child { font-weight: 600; color: var(--ink); }
 .team-card-foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .rule-badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .rule-badge.rc-biz { background: #fef3c7; color: #b45309; }

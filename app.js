@@ -10,7 +10,8 @@
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
   const ODM_OWNERS = ['Louie', 'Michael', 'Daniel'];
-  const RULE_CATS = ['商务规范', '业务与物流', '常用账号与地址', '国家与分工', '其他资料'];
+  const RULE_CATS = ['商务规范', '业务与物流', '常用账号与地址', '团队与区域分工', '其他资料'];
+  const normRuleCat = c => ({ '国家与分工': '团队与区域分工', '业务流程': '业务与物流', '其他要求': '其他资料' }[c] || c || '其他资料');
   const DISC_CATS = ['问题讨论', '流程建议', '客户协作', '产品反馈'];
   const DISC_STATUSES = ['讨论中', '已定论', '已采纳'];
   const parseOwners = v => String(v || '').split(/[,，/、]+/).map(s => s.trim()).filter(Boolean);
@@ -131,6 +132,42 @@
     return paras.map((p, i) => {
       const html = p.split('\n').map(linkify).join('<br>');
       return `<p class="mail-p ${sigStart >= 0 && i >= sigStart ? 'mail-sig' : ''}">${html}</p>`;
+    }).join('');
+  }
+  function renderTeamContent(text) {
+    const raw = String(text || '').replace(/\r\n?/g, '\n').trim();
+    if (!raw) return '<p class="muted">（无正文内容）</p>';
+    const lines = raw.split('\n');
+    const isPipeRow = ln => /^\s*\|.+\|\s*$/.test(ln) || ((ln.match(/\|/g) || []).length >= 2 && !/^https?:\/\//i.test(ln.trim()));
+    const isSepRow = ln => /^\s*\|?[\s:-]+(?:\|[\s:-]+)+\|?\s*$/.test(ln);
+    const parsePipeCells = ln => ln.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(s => s.trim());
+    const blocks = [];
+    let i = 0;
+    while (i < lines.length) {
+      if (isPipeRow(lines[i]) && i + 1 < lines.length && isPipeRow(lines[i + 1])) {
+        const rows = [];
+        while (i < lines.length && isPipeRow(lines[i])) { rows.push(lines[i]); i++; }
+        const header = parsePipeCells(rows[0]);
+        const bodyRows = rows.slice(1).filter(r => !isSepRow(r)).map(parsePipeCells);
+        blocks.push({ type: 'table', header, rows: bodyRows });
+      } else if (lines[i].includes('\t') && i + 1 < lines.length && lines[i + 1].includes('\t')) {
+        const rows = [];
+        while (i < lines.length && lines[i].includes('\t')) { rows.push(lines[i].split('\t').map(s => s.trim())); i++; }
+        blocks.push({ type: 'table', header: rows[0], rows: rows.slice(1) });
+      } else {
+        const buf = [];
+        while (i < lines.length && !(isPipeRow(lines[i]) && i + 1 < lines.length && isPipeRow(lines[i + 1])) && !(lines[i].includes('\t') && i + 1 < lines.length && lines[i + 1].includes('\t'))) {
+          buf.push(lines[i]); i++;
+        }
+        const t = buf.join('\n').trim();
+        if (t) blocks.push({ type: 'text', text: t });
+      }
+    }
+    return blocks.map(b => {
+      if (b.type === 'text') return renderParagraphs(b.text, false);
+      const cols = Math.max(b.header.length, ...b.rows.map(r => r.length));
+      const pad = row => Array.from({ length: cols }, (_, idx) => row[idx] || '');
+      return `<div class="team-table-wrap"><table class="team-table"><thead><tr>${pad(b.header).map(c => `<th>${linkify(c)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r => `<tr>${pad(r).map(c => `<td>${linkify(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     }).join('');
   }
   function parseMailParts(raw) {
@@ -1070,18 +1107,18 @@
     const term = state.query.trim().toLowerCase();
     const filtered = all
       .filter(r =>
-        (state.ruleCat === 'all' || r.category === state.ruleCat) &&
-        (!term || [r.title, r.category, r.content, r.author, ...(r.files || []).map(f => f.name)].filter(Boolean).join('\n').toLowerCase().includes(term))
+        (state.ruleCat === 'all' || normRuleCat(r.category) === state.ruleCat) &&
+        (!term || [r.title, normRuleCat(r.category), r.content, r.author, ...(r.files || []).map(f => f.name)].filter(Boolean).join('\n').toLowerCase().includes(term))
       )
       .slice()
       .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
     const catBtns = `<button type="button" class="seg-btn ${state.ruleCat === 'all' ? 'is-active' : ''}" onclick="CudyApp.ruleFilter('all')">全部 ${all.length}</button>` +
-      RULE_CATS.map(c => `<button type="button" class="seg-btn ${state.ruleCat === c ? 'is-active' : ''}" onclick="CudyApp.ruleFilter(${esc(JSON.stringify(c))})">${esc(c)} ${all.filter(x => x.category === c).length}</button>`).join('');
-    const catTone = c => ({ '商务规范': 'rc-biz', '业务与物流': 'rc-ops', '业务流程': 'rc-ops', '常用账号与地址': 'rc-acc', '国家与分工': 'rc-area', '其他资料': 'rc-other', '其他要求': 'rc-other' }[c] || 'rc-other');
+      RULE_CATS.map(c => `<button type="button" class="seg-btn ${state.ruleCat === c ? 'is-active' : ''}" onclick="CudyApp.ruleFilter(${esc(JSON.stringify(c))})">${esc(c)} ${all.filter(x => normRuleCat(x.category) === c).length}</button>`).join('');
+    const catTone = c => ({ '商务规范': 'rc-biz', '业务与物流': 'rc-ops', '常用账号与地址': 'rc-acc', '团队与区域分工': 'rc-area', '其他资料': 'rc-other' }[normRuleCat(c)] || 'rc-other');
     const cards = filtered.map(r => `<article class="card team-card ${r.pinned ? 'is-pinned' : ''}">
       <div class="team-card-head">
         <div class="team-card-meta">
-          <span class="rule-badge ${catTone(r.category)}">${esc(r.category || '其他资料')}</span>
+          <span class="rule-badge ${catTone(r.category)}">${esc(normRuleCat(r.category))}</span>
           ${r.pinned ? '<span class="pin-badge">📌 置顶</span>' : ''}
           <h3>${esc(r.title)}</h3>
         </div>
@@ -1090,7 +1127,7 @@
           <button type="button" class="ghost-btn" onclick="CudyApp.editRule(${esc(JSON.stringify(r.id))})">编辑</button>
         </div>
       </div>
-      <div class="team-card-body">${renderParagraphs(r.content || '', false)}</div>
+      <div class="team-card-body">${renderTeamContent(r.content || '')}</div>
       ${renderTeamFileChips(r.files)}
       <div class="team-card-foot">
         <span>更新人：${esc(r.updatedBy || r.author || '团队成员')} · ${esc(r.updatedAt || r.createdAt || '')}</span>
@@ -1148,7 +1185,7 @@
           </div>
         </div>
         <div class="team-card-sub">发起人：<b>${esc(d.author || '团队成员')}</b> · ${esc(d.createdAt || '')}</div>
-        <div class="team-card-body">${renderParagraphs(d.content || '', false)}</div>
+        <div class="team-card-body">${renderTeamContent(d.content || '')}</div>
         ${renderTeamFileChips(d.files)}
         <div class="disc-comments">
           <div class="disc-comments-head">内部回复（${comments.length}）</div>
@@ -1753,9 +1790,9 @@
         <form id="ruleForm" class="form-stack">
           <div class="formgrid">
             <label>标题 *<input name="title" required maxlength="120" value="${esc(r.title)}" placeholder="例如：各类地址与报关账号 / 装柜 CBM 参考 / 出口香港报价系数"></label>
-            <label>所属分类<select name="category">${RULE_CATS.map(c => `<option ${c === r.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+            <label>所属分类<select name="category">${RULE_CATS.map(c => `<option ${c === normRuleCat(r.category) ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
           </div>
-          <label>详细内容 *<textarea name="content" rows="8" required maxlength="8000" placeholder="写明内容（网址会自动变成可点击链接，保存后支持一键复制），例如：\n- 出口香港报价系数 / 备料周期要求\n- 40HQ / 40GP / 20GP 装柜打板与散货 CBM\n- 监管仓 / 报关平台网址与共用账号\n- 各国负责人分工…">${esc(r.content)}</textarea></label>
+          <label>详细内容 *<textarea name="content" rows="8" required maxlength="8000" placeholder="写明内容（网址自动可点击，支持直接从 Excel 粘贴或用 | 客户 | 业务 | 商务 | 自动渲染成表格），例如：\n- 出口香港报价系数 / 备料周期要求\n- 40HQ / 40GP / 20GP 装柜打板与散货 CBM\n- 监管仓 / 报关平台网址与共用账号\n- 团队业务/商务分工表…">${esc(r.content)}</textarea></label>
           <div class="upload-field">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
               <span style="font-size:12px;font-weight:600;color:var(--muted)">📎 文档附件（选填，支持 PDF / Excel / Word / TXT / 图片）</span>
