@@ -1254,7 +1254,11 @@
         <div class="search-box"><input type="search" id="searchInput" placeholder="搜飞书模板、本地费用、备料周期、香港系数、账号、分工、附件…" value="${esc(state.query)}"></div>
         <div class="seg-group" role="group">${catBtns}</div>
       </div>
-      ${cards ? `<div class="team-list">${cards}</div>` : `<section class="card empty">
+      ${cards ? `<div class="team-list">${cards}</div>` : (term || state.ruleCat !== 'all') ? `<section class="card empty">
+        <p style="margin:0 0 8px"><b>没有找到匹配的资料或规范</b></p>
+        <p class="muted" style="margin:0 0 14px;font-size:13px">${term ? `当前关键词「${esc(state.query)}」在「${state.ruleCat === 'all' ? '全部分类' : esc(state.ruleCat)}」下暂无结果。` : '当前分类下还没有资料。'}</p>
+        <button type="button" class="ghost-btn" onclick="CudyApp.ruleReset()">清空筛选与搜索</button>
+      </section>` : `<section class="card empty">
         <p style="margin:0 0 8px"><b>还没有录入部门资料或规范</b></p>
         <p class="muted" style="margin:0 0 14px;font-size:13px">可以把部门常用的资料与要求统一存这里，比如：出口香港报价系数、装柜打板 CBM、报关/监管仓平台网址与账号、备料要求、国家分工表及相关文档。</p>
         <button type="button" class="primary" onclick="CudyApp.editRule('')">＋ 新增第一条资料</button>
@@ -1483,7 +1487,39 @@
       </main>`;
     const input = document.getElementById('searchInput');
     if (input) {
-      input.oninput = (e) => { state.query = e.target.value; render(); const el = document.getElementById('searchInput'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
+      let composing = false;
+      let timer = null;
+      const applySearch = (val, pos) => {
+        clearTimeout(timer);
+        if (state.query === val) return;
+        state.query = val;
+        render();
+        const el = document.getElementById('searchInput');
+        if (el) {
+          el.focus();
+          const p = typeof pos === 'number' ? Math.min(pos, el.value.length) : el.value.length;
+          try { el.setSelectionRange(p, p); } catch {}
+        }
+      };
+      input.addEventListener('compositionstart', () => { composing = true; clearTimeout(timer); });
+      input.addEventListener('compositionend', (e) => {
+        composing = false;
+        applySearch(e.target.value, e.target.selectionStart);
+      });
+      input.addEventListener('input', (e) => {
+        if (composing || e.isComposing) return;
+        const val = e.target.value;
+        const pos = e.target.selectionStart;
+        clearTimeout(timer);
+        if (!val) { applySearch('', 0); return; }
+        timer = setTimeout(() => applySearch(val, pos), 140);
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !composing && !e.isComposing) {
+          e.preventDefault();
+          applySearch(e.target.value, e.target.selectionStart);
+        }
+      });
     }
   }
 
@@ -1827,6 +1863,7 @@
       setTimeout(() => document.addEventListener('mousedown', onOutside, true), 0);
     },
     ruleFilter(cat) { state.ruleCat = cat || 'all'; render(); },
+    ruleReset() { state.ruleCat = 'all'; state.query = ''; render(); },
     discFilter(kind, val) {
       if (kind === 'status') state.discStatus = val || 'all';
       if (kind === 'cat') state.discCat = val || 'all';
