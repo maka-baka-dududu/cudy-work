@@ -1259,7 +1259,6 @@
           <p class="muted">按分类速查常用表格链接、备料与定制流程、商务口径、账号地址及团队分工（点标题可折叠/展开）。</p>
         </div>
         <div class="actions">
-          ${filtered.length > 1 ? `<button type="button" class="ghost-btn" onclick="document.querySelectorAll('.team-acc').forEach(el=>el.open=false)">全部收起</button><button type="button" class="ghost-btn" onclick="document.querySelectorAll('.team-acc').forEach(el=>el.open=true)">全部展开</button>` : ''}
           <button type="button" class="primary" onclick="CudyApp.editRule('')">＋ 新增资料 / 规范</button>
         </div>
       </div>
