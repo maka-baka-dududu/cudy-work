@@ -363,6 +363,16 @@ input:focus, select:focus, textarea:focus {
 .owner-pill.own-louie { background: #eef2ff; color: #4338ca; }
 .owner-pill.own-michael { background: #ecfdf5; color: #047857; }
 .owner-pill.own-daniel { background: #fffbeb; color: #b45309; }
+.owner-pills { display: flex; flex-wrap: wrap; gap: 3px; }
+.owner-pop { display: grid; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); box-shadow: 0 4px 12px rgba(15, 23, 42, .12); min-width: 96px; }
+.owner-pop-list { display: grid; gap: 4px; }
+.owner-pop-list label { display: flex; align-items: center; gap: 5px; font-size: 12px; margin: 0; cursor: pointer; white-space: nowrap; }
+.owner-pop-list input { width: 14px; height: 14px; margin: 0; }
+.owner-pop-foot button { width: 100%; padding: 3px 8px; font-size: 11.5px; }
+.owner-field > span { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+.owner-checks { display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.owner-checks label { display: inline-flex; align-items: center; gap: 5px; margin: 0; font-size: 13px; font-weight: 500; color: var(--ink); cursor: pointer; }
+.owner-checks input { width: 15px; height: 15px; margin: 0; }
 .odm-table th, .odm-table td { padding: 9px 8px; overflow-wrap: anywhere; }
 .odm-table td b { font-size: 12.5px; }
 .odm-table .clamp-3 { max-width: none; font-size: 12px; line-height: 1.5; }
@@ -585,6 +595,58 @@ dialog::backdrop { background: rgba(15, 23, 42, .35); backdrop-filter: blur(3px)
   grid-template-rows: 1fr 1fr;
   gap: 14px;
 }
+.home-bento-modules.is-2x2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: 1fr 1fr;
+}
+.brand-crumb { font-size: 13px; color: var(--muted); font-weight: 500; padding-left: 6px; border-left: 1px solid var(--line); }
+.module-icon.is-amber { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+.module-icon.is-purple { background: #f5f3ff; border-color: #ddd6fe; color: #6d28d9; }
+.team-list { display: grid; gap: 14px; }
+.team-card { padding: 20px 22px; border-radius: 16px; }
+.team-card.is-pinned { border-color: #fcd34d; background: linear-gradient(180deg, #fffdf5 0%, var(--card) 56px); }
+.team-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.team-card-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.team-card-meta h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); }
+.team-card-sub { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.team-card-body { margin-top: 12px; font-size: 13.5px; line-height: 1.75; color: var(--ink); }
+.team-card-body p { margin: 0 0 8px; }
+.team-card-body p:last-child { margin-bottom: 0; }
+.team-card-foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.rule-badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.rule-badge.rc-biz { background: #fef3c7; color: #b45309; }
+.rule-badge.rc-ops { background: #e0f2fe; color: #0369a1; }
+.rule-badge.rc-area { background: #dcfce7; color: #15803d; }
+.rule-badge.rc-other { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+.pin-badge { font-size: 11.5px; font-weight: 600; color: #b45309; }
+.disc-st-sel { width: auto; height: 26px; padding: 0 8px; border-radius: 999px; border: 1px solid transparent; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.disc-st-sel.ds-open { background: #e0f2fe; color: #0369a1; }
+.disc-st-sel.ds-done { background: #dcfce7; color: #15803d; }
+.disc-st-sel.ds-adopt { background: #ede9fe; color: #6d28d9; }
+.team-files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.team-file-chip { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); overflow: hidden; }
+.team-file-open { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 0; background: transparent; color: var(--ink); font-size: 12.5px; cursor: pointer; }
+.team-file-open:hover { background: var(--accent-soft); color: var(--accent); }
+.team-file-open small { color: var(--muted); font-size: 11px; }
+.team-file-dl { padding: 5px 9px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; }
+.team-file-dl:hover { background: var(--accent-soft); color: var(--accent); }
+.upload-field { padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px; background: var(--bg); }
+.check-inline { display: inline-flex !important; align-items: center; gap: 8px; cursor: pointer; font-size: 13px !important; color: var(--ink) !important; font-weight: 500 !important; }
+.check-inline input { width: 16px; height: 16px; margin: 0 !important; }
+.team-preview-frame { width: 100%; height: 70vh; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; }
+.team-text-preview { margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.disc-comments { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.disc-comments-head { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+.disc-comment-list { display: grid; gap: 8px; margin-bottom: 10px; }
+.disc-comment-item { padding: 9px 12px; border-radius: 10px; background: var(--bg); }
+.disc-comment-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 3px; }
+.disc-comment-meta small { color: var(--muted); }
+.disc-del-btn { margin-left: auto; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; }
+.disc-del-btn:hover { color: #dc2626; }
+.disc-comment-text { font-size: 13px; line-height: 1.6; color: var(--ink); }
+.disc-reply-form { display: flex; gap: 8px; }
+.disc-reply-form input { flex: 1; min-width: 0; margin: 0; }
+@media (max-width: 640px) { .home-bento-modules.is-2x2 { grid-template-columns: minmax(0, 1fr); } }
 .module-card {
   background: var(--card);
   border: 1px solid var(--line);

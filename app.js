@@ -10,6 +10,16 @@
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
   const ODM_OWNERS = ['Louie', 'Michael', 'Daniel'];
+  const RULE_CATS = ['商务规范', '业务流程', '国家与分工', '其他要求'];
+  const DISC_CATS = ['问题讨论', '流程建议', '客户协作', '产品反馈'];
+  const DISC_STATUSES = ['讨论中', '已定论', '已采纳'];
+  const parseOwners = v => String(v || '').split(/[,，/、]+/).map(s => s.trim()).filter(Boolean);
+  function fmtSize(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+    return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  }
 
   function storedEditor() {
     try { return (localStorage.getItem(EDITOR_KEY) || '').trim().slice(0, 30); } catch { return ''; }
@@ -53,6 +63,9 @@
     odmRegion: 'all',
     odmStatus: 'all',
     odmOwner: 'all',
+    ruleCat: 'all',
+    discCat: 'all',
+    discStatus: 'all',
     catData: null,
     catLoading: false,
     catError: '',
@@ -72,6 +85,8 @@
     customers: [],
     odmCustomers: [],
     catalogNotes: {},
+    teamRules: [],
+    teamDiscussions: [],
     sha: '',
     updatedAt: '',
     busy: false,
@@ -346,6 +361,8 @@
       state.customers = Array.isArray(parsed.customers) ? parsed.customers : [];
       state.odmCustomers = Array.isArray(parsed.odmCustomers) ? parsed.odmCustomers : [];
       state.catalogNotes = (parsed.catalogNotes && typeof parsed.catalogNotes === 'object' && !Array.isArray(parsed.catalogNotes)) ? parsed.catalogNotes : {};
+      state.teamRules = Array.isArray(parsed.teamRules) ? parsed.teamRules : [];
+      state.teamDiscussions = Array.isArray(parsed.teamDiscussions) ? parsed.teamDiscussions : [];
       state.updatedAt = parsed.updatedAt || '';
       state.loaded = true;
     } catch (e) {
@@ -361,11 +378,13 @@
     render();
     try {
       const patch = typeof patchOrUpdater === 'function'
-        ? patchOrUpdater({ customers: state.customers, odmCustomers: state.odmCustomers, catalogNotes: state.catalogNotes })
+        ? patchOrUpdater({ customers: state.customers, odmCustomers: state.odmCustomers, catalogNotes: state.catalogNotes, teamRules: state.teamRules, teamDiscussions: state.teamDiscussions })
         : patchOrUpdater;
       const nextDoc = {
         odmCustomers: patch.odmCustomers ?? state.odmCustomers,
         catalogNotes: patch.catalogNotes ?? state.catalogNotes,
+        teamRules: patch.teamRules ?? state.teamRules,
+        teamDiscussions: patch.teamDiscussions ?? state.teamDiscussions,
         updatedAt: new Date().toISOString(),
       };
       const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${DATA_PATH}`;
@@ -386,9 +405,10 @@
       }
       if (!ok) throw new Error(data.message || `保存失败 (HTTP ${status})`);
       state.sha = data.content?.sha || state.sha;
-      state.customers = nextDoc.customers;
       state.odmCustomers = nextDoc.odmCustomers;
       state.catalogNotes = nextDoc.catalogNotes;
+      state.teamRules = nextDoc.teamRules;
+      state.teamDiscussions = nextDoc.teamDiscussions;
       state.updatedAt = nextDoc.updatedAt;
       toast('已保存至私有云端');
       return true;
@@ -399,6 +419,78 @@
       state.busy = false;
       render();
     }
+  }
+
+  function arrayBufToB64(buf) {
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+
+  async function uploadTeamFile(file) {
+    if (!file) throw new Error('未选择文件');
+    if (file.size > 15 * 1024 * 1024) throw new Error(`「${file.name}」超过 15 MB 上限`);
+    const id = uid('tf');
+    const ext = (file.name.match(/\.([a-zA-Z0-9]{1,10})$/)?.[1] || '').toLowerCase();
+    const safeStem = file.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36) || 'doc';
+    const path = `files/${id}-${safeStem}${ext ? '.' + ext : ''}`;
+    const b64 = arrayBufToB64(await file.arrayBuffer());
+    const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${path}`;
+    const msg = `${state.editor ? `[${state.editor}] ` : ''}Upload file: ${file.name}`;
+    const { ok, data } = await ghApi(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: msg, content: b64, branch: 'main' }),
+    });
+    if (!ok) throw new Error(data.message || `上传「${file.name}」失败`);
+    return {
+      id,
+      path,
+      name: file.name.slice(0, 160),
+      size: file.size,
+      mime: file.type || '',
+      uploadedBy: state.editor || '团队成员',
+      uploadedAt: workDate.format(new Date()),
+    };
+  }
+
+  async function fetchTeamFileBlob(path, mime = '', name = '') {
+    const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+    const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${encodedPath}?ref=main`;
+    const { ok, data } = await ghApi(url, { cache: 'no-store' });
+    if (!ok) throw new Error(data.message || '读取文件失败');
+    let b64 = data.content || '';
+    if (!b64 && data.git_url) {
+      const blobRes = await ghApi(data.git_url, { cache: 'no-store' });
+      if (!blobRes.ok) throw new Error(blobRes.data?.message || '读取大文件失败');
+      b64 = blobRes.data?.content || '';
+    }
+    const bytes = b64ToBytes(b64);
+    const guessMime = mime || (
+      /\.pdf$/i.test(name) ? 'application/pdf' :
+      /\.png$/i.test(name) ? 'image/png' :
+      /\.jpe?g$/i.test(name) ? 'image/jpeg' :
+      /\.webp$/i.test(name) ? 'image/webp' :
+      /\.(txt|md|csv|json)$/i.test(name) ? 'text/plain;charset=utf-8' :
+      'application/octet-stream'
+    );
+    return new Blob([bytes], { type: guessMime });
+  }
+
+  let teamPreviewUrl = null;
+  function clearTeamPreviewUrl() {
+    if (teamPreviewUrl) { URL.revokeObjectURL(teamPreviewUrl); teamPreviewUrl = null; }
+  }
+
+  function renderTeamFileChips(files) {
+    if (!Array.isArray(files) || !files.length) return '';
+    return `<div class="team-files">${files.map(f => `<span class="team-file-chip">
+      <button type="button" class="team-file-open" onclick="CudyApp.previewTeamFile(${esc(JSON.stringify(f.path))},${esc(JSON.stringify(f.name))},${esc(JSON.stringify(f.mime || ''))})" title="在线预览 ${esc(f.name)}">📎 <b>${esc(f.name)}</b>${f.size ? `<small>${fmtSize(f.size)}</small>` : ''}</button>
+      <button type="button" class="team-file-dl" onclick="CudyApp.downloadTeamFile(${esc(JSON.stringify(f.path))},${esc(JSON.stringify(f.name))},${esc(JSON.stringify(f.mime || ''))})" title="下载文件">↓</button>
+    </span>`).join('')}</div>`;
   }
 
   const workDate = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Asia/Shanghai' });
@@ -600,16 +692,16 @@
     const filtered = all.filter(r =>
       (state.odmRegion === 'all' || r.region === state.odmRegion) &&
       (state.odmStatus === 'all' || r.status === state.odmStatus) &&
-      (state.odmOwner === 'all' || (state.odmOwner === '_none' ? !(r.owner || '') : r.owner === state.odmOwner)) &&
+      (state.odmOwner === 'all' || (state.odmOwner === '_none' ? !parseOwners(r.owner).length : parseOwners(r.owner).includes(state.odmOwner))) &&
       (!term || Object.values(r).filter(Boolean).join('\n').toLowerCase().includes(term))
     );
     const segButtons = `<button type="button" class="seg-btn ${state.odmStatus === 'all' ? 'is-active' : ''}" onclick="CudyApp.odmFilter('status','all')">全部 ${all.length}</button>` +
       ODM_STATUSES.map(st => `<button type="button" class="seg-btn ${state.odmStatus === st ? 'is-active' : ''}" onclick="CudyApp.odmFilter('status','${st}')"><span class="seg-dot d-${st}"></span>${st} ${all.filter(r => r.status === st).length}</button>`).join('');
     const regionOpts = `<option value="all" ${state.odmRegion === 'all' ? 'selected' : ''}>全部大区 (${all.length})</option>` +
       regions.map(rg => `<option value="${esc(rg)}" ${state.odmRegion === rg ? 'selected' : ''}>${esc(rg)} (${all.filter(r => r.region === rg).length})</option>`).join('');
-    const unassignedCnt = all.filter(r => !(r.owner || '')).length;
+    const unassignedCnt = all.filter(r => !parseOwners(r.owner).length).length;
     const ownerOpts = `<option value="all" ${state.odmOwner === 'all' ? 'selected' : ''}>全部负责人 (${all.length})</option>` +
-      ODM_OWNERS.map(o => `<option value="${esc(o)}" ${state.odmOwner === o ? 'selected' : ''}>${esc(o)} (${all.filter(r => r.owner === o).length})</option>`).join('') +
+      ODM_OWNERS.map(o => `<option value="${esc(o)}" ${state.odmOwner === o ? 'selected' : ''}>${esc(o)} (${all.filter(r => parseOwners(r.owner).includes(o)).length})</option>`).join('') +
       `<option value="_none" ${state.odmOwner === '_none' ? 'selected' : ''}>未分配 (${unassignedCnt})</option>`;
     const byRegion = new Map();
     for (const r of filtered) {
@@ -617,10 +709,13 @@
       if (!byRegion.has(rg)) byRegion.set(rg, []);
       byRegion.get(rg).push(r);
     }
-    const cols = '<colgroup><col style="width:5%"><col style="width:4%"><col style="width:8%"><col style="width:5.5%"><col style="width:5.5%"><col style="width:6%"><col style="width:8%"><col style="width:8%"><col style="width:7.5%"><col style="width:4.5%"><col style="width:5.5%"><col style="width:4%"><col style="width:4.5%"><col style="width:5%"><col style="width:13.5%"><col style="width:5.5%"></colgroup>';
+    const cols = '<colgroup><col style="width:5%"><col style="width:4%"><col style="width:8%"><col style="width:6.5%"><col style="width:5.5%"><col style="width:6%"><col style="width:8%"><col style="width:8%"><col style="width:7%"><col style="width:4.5%"><col style="width:5.5%"><col style="width:4%"><col style="width:4.5%"><col style="width:5%"><col style="width:13%"><col style="width:5.5%"></colgroup>';
     const cell = (r, field, val, multiline = false, cls = '', bold = false, full = false) =>
       `<td class="editable-cell ${cls}" title="点击直接编辑" onclick="event.stopPropagation();CudyApp.inlineEdit('odm','${r.id}','${field}',this,${multiline})">${full ? `<div class="note-full">${esc(val || '—')}</div>` : multiline ? `<div class="clamp-3">${esc(val || '—')}</div>` : (bold ? `<b>${esc(val || '—')}</b>` : esc(val || '—'))}</td>`;
-    const ownerBadge = o => o ? `<span class="owner-pill own-${esc(o.toLowerCase())}">${esc(o)}</span>` : '<span class="muted">—</span>';
+    const ownerBadge = v => {
+      const arr = parseOwners(v);
+      return arr.length ? `<div class="owner-pills">${arr.map(o => `<span class="owner-pill own-${esc(o.toLowerCase())}">${esc(o)}</span>`).join('')}</div>` : '<span class="muted">—</span>';
+    };
     const groups = [...byRegion.entries()].map(([rg, rows]) => `
       <section>
         <div class="odm-region-head"><h2 class="odm-region-title">${esc(rg)} <small>${rows.length} 家</small></h2><button type="button" class="ghost-btn" onclick="CudyApp.editOdm('',${esc(JSON.stringify(rg))})">＋ 新增到${esc(rg)}</button></div>
@@ -630,7 +725,7 @@
             ${cell(r, 'country', r.country, false, '', true)}
             ${cell(r, 'type', r.type, false)}
             ${cell(r, 'name', r.name, false, '', true)}
-            <td class="editable-cell col-nowrap" title="点击分配负责人" onclick="event.stopPropagation();CudyApp.inlineSelect('odm','${r.id}','owner',this)">${ownerBadge(r.owner)}</td>
+            <td class="editable-cell" title="点击多选负责人" onclick="event.stopPropagation();CudyApp.inlineOwners('${r.id}',this)">${ownerBadge(r.owner)}</td>
             <td class="editable-cell" title="点击切换状态" onclick="event.stopPropagation();CudyApp.inlineSelect('odm','${r.id}','status',this)"><span class="odm-badge st-${r.status}">${esc(r.status)}</span></td>
             ${cell(r, 'progress', r.progress, true)}
             ${cell(r, 'product', r.product, true)}
@@ -970,8 +1065,130 @@
       `}`;
   }
 
+  function renderRulesTab() {
+    const all = state.teamRules || [];
+    const term = state.query.trim().toLowerCase();
+    const filtered = all
+      .filter(r =>
+        (state.ruleCat === 'all' || r.category === state.ruleCat) &&
+        (!term || [r.title, r.category, r.content, r.author, ...(r.files || []).map(f => f.name)].filter(Boolean).join('\n').toLowerCase().includes(term))
+      )
+      .slice()
+      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+    const catBtns = `<button type="button" class="seg-btn ${state.ruleCat === 'all' ? 'is-active' : ''}" onclick="CudyApp.ruleFilter('all')">全部 ${all.length}</button>` +
+      RULE_CATS.map(c => `<button type="button" class="seg-btn ${state.ruleCat === c ? 'is-active' : ''}" onclick="CudyApp.ruleFilter(${esc(JSON.stringify(c))})">${esc(c)} ${all.filter(x => x.category === c).length}</button>`).join('');
+    const catTone = c => ({ '商务规范': 'rc-biz', '业务流程': 'rc-ops', '国家与分工': 'rc-area', '其他要求': 'rc-other' }[c] || 'rc-other');
+    const cards = filtered.map(r => `<article class="card team-card ${r.pinned ? 'is-pinned' : ''}">
+      <div class="team-card-head">
+        <div class="team-card-meta">
+          <span class="rule-badge ${catTone(r.category)}">${esc(r.category || '其他要求')}</span>
+          ${r.pinned ? '<span class="pin-badge">📌 置顶</span>' : ''}
+          <h3>${esc(r.title)}</h3>
+        </div>
+        <div class="actions">
+          <button type="button" class="ghost-btn" onclick="CudyApp.editRule(${esc(JSON.stringify(r.id))})">编辑</button>
+        </div>
+      </div>
+      <div class="team-card-body">${renderParagraphs(r.content || '', false)}</div>
+      ${renderTeamFileChips(r.files)}
+      <div class="team-card-foot">
+        <span>更新人：${esc(r.updatedBy || r.author || '团队成员')} · ${esc(r.updatedAt || r.createdAt || '')}</span>
+      </div>
+    </article>`).join('');
+    return `
+      <div class="page-head">
+        <div>
+          <h1>部门守则与注意事项</h1>
+          <p class="muted">沉淀 ODM 部门的商务口径（如出口香港系数、报价/NRE 规则）、业务流程（备料周期/交期）与国家分工，支持上传文档供全员随时查询。</p>
+        </div>
+        <div class="actions">
+          <button type="button" class="primary" onclick="CudyApp.editRule('')">＋ 新增守则 / 文档</button>
+        </div>
+      </div>
+      <div class="filter-bar">
+        <div class="search-box"><input type="search" id="searchInput" placeholder="搜商务规范、香港系数、备料周期、国家分工、附件文件名…" value="${esc(state.query)}"></div>
+        <div class="seg-group" role="group">${catBtns}</div>
+      </div>
+      ${cards ? `<div class="team-list">${cards}</div>` : `<section class="card empty">
+        <p style="margin:0 0 8px"><b>还没有录入部门守则或注意事项</b></p>
+        <p class="muted" style="margin:0 0 14px;font-size:13px">可以把部门常用要求记在这里并附上文档，比如：出口香港报价系数（×0.9）、备料与交期要求、各国负责人分工、包装/认证规范等。</p>
+        <button type="button" class="primary" onclick="CudyApp.editRule('')">＋ 新增第一条守则</button>
+      </section>`}`;
+  }
+
+  function renderDiscussionsTab() {
+    const all = state.teamDiscussions || [];
+    const term = state.query.trim().toLowerCase();
+    const filtered = all
+      .filter(d =>
+        (state.discStatus === 'all' || d.status === state.discStatus) &&
+        (state.discCat === 'all' || d.category === state.discCat) &&
+        (!term || [d.title, d.category, d.content, d.author, ...(d.comments || []).map(c => `${c.author} ${c.text}`), ...(d.files || []).map(f => f.name)].filter(Boolean).join('\n').toLowerCase().includes(term))
+      )
+      .slice()
+      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    const stBtns = `<button type="button" class="seg-btn ${state.discStatus === 'all' ? 'is-active' : ''}" onclick="CudyApp.discFilter('status','all')">全部 ${all.length}</button>` +
+      DISC_STATUSES.map(st => `<button type="button" class="seg-btn ${state.discStatus === st ? 'is-active' : ''}" onclick="CudyApp.discFilter('status',${esc(JSON.stringify(st))})">${esc(st)} ${all.filter(x => x.status === st).length}</button>`).join('');
+    const catOpts = `<option value="all" ${state.discCat === 'all' ? 'selected' : ''}>全部分类 (${all.length})</option>` +
+      DISC_CATS.map(c => `<option value="${esc(c)}" ${state.discCat === c ? 'selected' : ''}>${esc(c)} (${all.filter(x => x.category === c).length})</option>`).join('');
+    const stTone = s => ({ '讨论中': 'ds-open', '已定论': 'ds-done', '已采纳': 'ds-adopt' }[s] || 'ds-open');
+    const cards = filtered.map(d => {
+      const comments = Array.isArray(d.comments) ? d.comments : [];
+      return `<article class="card team-card">
+        <div class="team-card-head">
+          <div class="team-card-meta">
+            <select class="disc-st-sel ${stTone(d.status)}" aria-label="讨论状态" onchange="CudyApp.discSetStatus(${esc(JSON.stringify(d.id))},this.value)">${DISC_STATUSES.map(s => `<option value="${s}" ${s === (d.status || '讨论中') ? 'selected' : ''}>${s}</option>`).join('')}</select>
+            <span class="rule-badge rc-other">${esc(d.category || '问题讨论')}</span>
+            <h3>${esc(d.title)}</h3>
+          </div>
+          <div class="actions">
+            <button type="button" class="ghost-btn" onclick="CudyApp.promoteDiscussionToRule(${esc(JSON.stringify(d.id))})" title="将这条讨论结论直接沉淀为部门守则">→ 沉淀为守则</button>
+            <button type="button" class="ghost-btn" onclick="CudyApp.editDiscussion(${esc(JSON.stringify(d.id))})">编辑</button>
+          </div>
+        </div>
+        <div class="team-card-sub">发起人：<b>${esc(d.author || '团队成员')}</b> · ${esc(d.createdAt || '')}</div>
+        <div class="team-card-body">${renderParagraphs(d.content || '', false)}</div>
+        ${renderTeamFileChips(d.files)}
+        <div class="disc-comments">
+          <div class="disc-comments-head">内部回复（${comments.length}）</div>
+          ${comments.length ? `<div class="disc-comment-list">${comments.map(c => `<div class="disc-comment-item">
+            <div class="disc-comment-meta"><b>${esc(c.author || '团队成员')}</b><small>${esc(c.createdAt || '')}</small><button type="button" class="disc-del-btn" onclick="CudyApp.deleteComment(${esc(JSON.stringify(d.id))},${esc(JSON.stringify(c.id))})" title="删除回复">×</button></div>
+            <div class="disc-comment-text">${esc(c.text).replace(/\n/g, '<br>')}</div>
+          </div>`).join('')}</div>` : ''}
+          <form class="disc-reply-form" onsubmit="event.preventDefault();CudyApp.addComment(${esc(JSON.stringify(d.id))},this)">
+            <input name="reply" maxlength="2000" required placeholder="写下你的意见、补充或结论（回车发送）…">
+            <button type="submit" class="ghost-btn">回复</button>
+          </form>
+        </div>
+      </article>`;
+    }).join('');
+    return `
+      <div class="page-head">
+        <div>
+          <h1>ODM 内部讨论区</h1>
+          <p class="muted">部门内部提意见、抛问题、提流程建议；达成一致后点「→ 沉淀为守则」即可归档进注意事项库。</p>
+        </div>
+        <div class="actions">
+          <button type="button" class="primary" onclick="CudyApp.editDiscussion('')">＋ 发起讨论 / 提建议</button>
+        </div>
+      </div>
+      <div class="filter-bar">
+        <div class="search-box"><input type="search" id="searchInput" placeholder="搜索讨论主题、内容、回复、附件…" value="${esc(state.query)}"></div>
+        <select class="filter-select" aria-label="按分类筛选" onchange="CudyApp.discFilter('cat',this.value)">${catOpts}</select>
+        <div class="seg-group" role="group">${stBtns}</div>
+      </div>
+      ${cards ? `<div class="team-list">${cards}</div>` : `<section class="card empty">
+        <p style="margin:0 0 8px"><b>暂无内部讨论帖</b></p>
+        <p class="muted" style="margin:0 0 14px;font-size:13px">有任何需要部门对齐的问题、报价/流程建议或客户协同事项，都可以发在这里讨论。</p>
+        <button type="button" class="primary" onclick="CudyApp.editDiscussion('')">＋ 发起第一条讨论</button>
+      </section>`}`;
+  }
+
   function renderHomeTab() {
     const odms = state.odmCustomers;
+    const rules = state.teamRules || [];
+    const discs = state.teamDiscussions || [];
+    const openDiscs = discs.filter(d => (d.status || '讨论中') === '讨论中').length;
     const coopCount = odms.filter(r => r.status === '已合作').length;
     const followCount = odms.filter(r => r.status === '跟进中').length;
     const todoCount = odms.filter(r => r.status === '待开发').length;
@@ -993,7 +1210,7 @@
         <div>
           <span class="eyebrow">Cudy ODM Workspace</span>
           <h1>团队业务工作台</h1>
-          <p>全球 ODM 客户推进与 Cudy 全系产品规格检索 · 全员实时协同</p>
+          <p>全球 ODM 客户推进、产品规格库、部门守则与内部讨论 · 全员实时协同</p>
         </div>
         <div class="actions">
           <button type="button" class="primary" onclick="CudyApp.editOdm('')">＋ 新增 ODM 客户</button>
@@ -1024,7 +1241,7 @@
       </section>
 
       <section class="home-bento">
-        <div class="home-bento-modules">
+        <div class="home-bento-modules is-2x2">
           <button type="button" class="module-card" onclick="CudyApp.openOdmPreset('all','all')">
             <div>
               <div class="module-head">
@@ -1033,10 +1250,10 @@
               </div>
               <div class="module-body">
                 <b>ODM 客户表</b>
-                <span class="desc">全球 ${regionStats.length} 大区客户池、合作状态、合作型号、26 年出货金额与后续机会，点格子直接行内协同编辑。</span>
+                <span class="desc">全球大区客户池、多负责人分配、状态与出货推进，点格子直接协同编辑。</span>
               </div>
             </div>
-            <span class="module-foot">进入 ODM 客户表 →</span>
+            <span class="module-foot">进入客户表 →</span>
           </button>
           <button type="button" class="module-card" onclick="CudyApp.switchTab('catalog')">
             <div>
@@ -1045,11 +1262,37 @@
                 <span class="stage-badge st-follow">${state.catData?.total || 452} 款</span>
               </div>
               <div class="module-body">
-                <b>Cudy 产品规格库</b>
-                <span class="desc">官网全系硬件规格实时检索，支持品类专项筛选、并排对比、一键直下官方规格书 PDF 与团队私有备注。</span>
+                <b>产品规格库</b>
+                <span class="desc">全系硬件规格秒筛、品类专项筛选、一键直下官方规格书 PDF 与内部备注。</span>
               </div>
             </div>
-            <span class="module-foot">进入产品规格库 →</span>
+            <span class="module-foot">进入规格库 →</span>
+          </button>
+          <button type="button" class="module-card" onclick="CudyApp.switchTab('rules')">
+            <div>
+              <div class="module-head">
+                <span class="module-icon is-amber">§</span>
+                <span class="stage-badge st-quote">${rules.length} 条</span>
+              </div>
+              <div class="module-body">
+                <b>部门守则与注意事项</b>
+                <span class="desc">商务规范、备料周期、国家分工与部门制度文档上传查询，全员统一口径。</span>
+              </div>
+            </div>
+            <span class="module-foot">查看守则与文档 →</span>
+          </button>
+          <button type="button" class="module-card" onclick="CudyApp.switchTab('discussions')">
+            <div>
+              <div class="module-head">
+                <span class="module-icon is-purple">◈</span>
+                <span class="stage-badge st-replied">${openDiscs ? `${openDiscs} 讨论中` : `${discs.length} 条`}</span>
+              </div>
+              <div class="module-body">
+                <b>ODM 内部讨论区</b>
+                <span class="desc">团队提意见、讨论问题与流程建议，达成共识后可一键沉淀为部门守则。</span>
+              </div>
+            </div>
+            <span class="module-foot">进入讨论区 →</span>
           </button>
         </div>
 
@@ -1074,14 +1317,15 @@
 
   function render() {
     if (!state.token) { renderLogin(); return; }
-    if (!['home', 'odm', 'catalog'].includes(state.tab)) state.tab = 'home';
+    if (!['home', 'odm', 'catalog', 'rules', 'discussions'].includes(state.tab)) state.tab = 'home';
+    const tabTitle = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门守则与注意事项', discussions: 'ODM 内部讨论区' }[state.tab] || '';
     const timeLabel = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '已连接';
     appEl.innerHTML = `
       <header class="topbar">
         <div class="topbar-inner">
           <div class="brand">
             <span class="brand-title" style="cursor:pointer" onclick="CudyApp.switchTab('home')">Cudy 工作台</span>
-            ${state.tab !== 'home' ? `<button type="button" class="ghost-btn" onclick="CudyApp.switchTab('home')">← 返回主页</button>` : ''}
+            ${state.tab !== 'home' ? `<button type="button" class="ghost-btn" onclick="CudyApp.switchTab('home')">← 返回主页</button><span class="brand-crumb">${esc(tabTitle)}</span>` : ''}
           </div>
           <div class="topbar-right">
             <button type="button" class="sync-pill sync-pill-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="点击拉取同事最新修改"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : `已同步 ${timeLabel} ↻`}</button>
@@ -1091,7 +1335,7 @@
         </div>
       </header>
       <main class="container">
-        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : renderOdmTab()}
+        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
       </main>`;
     const input = document.getElementById('searchInput');
     if (input) {
@@ -1408,6 +1652,266 @@
         else if (e.key === 'Enter' && (!multiline || e.metaKey || e.ctrlKey)) { e.preventDefault(); el.blur(); }
       });
     },
+    inlineOwners(id, td) {
+      if (!td || td.querySelector('.owner-pop')) return;
+      const row = state.odmCustomers.find(x => x.id === id);
+      if (!row) return;
+      const origArr = parseOwners(row.owner);
+      const cur = new Set(origArr);
+      const origStr = origArr.join(', ');
+      const pop = document.createElement('div');
+      pop.className = 'owner-pop';
+      pop.onclick = e => e.stopPropagation();
+      pop.innerHTML = `<div class="owner-pop-list">${ODM_OWNERS.map(o => `<label><input type="checkbox" value="${o}" ${cur.has(o) ? 'checked' : ''}><span>${o}</span></label>`).join('')}</div><div class="owner-pop-foot"><button type="button" class="primary" data-save>确定</button></div>`;
+      td.innerHTML = '';
+      td.appendChild(pop);
+      let done = false;
+      const finish = async (save) => {
+        if (done) return;
+        done = true;
+        document.removeEventListener('mousedown', onOutside, true);
+        const picked = [...pop.querySelectorAll('input:checked')].map(i => i.value);
+        const nextVal = picked.join(', ');
+        if (!save || nextVal === origStr) { render(); return; }
+        await persist(
+          ({ odmCustomers }) => ({ odmCustomers: odmCustomers.map(x => x.id === id ? { ...x, owner: nextVal } : x) }),
+          `Inline owners ${row.name} -> ${nextVal || '未分配'}`
+        );
+      };
+      const onOutside = e => { if (!pop.contains(e.target)) void finish(true); };
+      pop.querySelector('[data-save]').onclick = () => void finish(true);
+      setTimeout(() => document.addEventListener('mousedown', onOutside, true), 0);
+    },
+    ruleFilter(cat) { state.ruleCat = cat || 'all'; render(); },
+    discFilter(kind, val) {
+      if (kind === 'status') state.discStatus = val || 'all';
+      if (kind === 'cat') state.discCat = val || 'all';
+      render();
+    },
+    async downloadTeamFile(path, name, mime = '') {
+      try {
+        toast(`正在下载 ${name}…`);
+        const blob = await fetchTeamFileBlob(path, mime, name);
+        const obj = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = obj; a.download = name || 'download'; document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(obj), 5000);
+        toast(`已开始下载 ${name}`);
+      } catch (e) { toast(e.message || '下载失败'); }
+    },
+    async previewTeamFile(path, name, mime = '') {
+      clearTeamPreviewUrl();
+      openModal(`<div class="modal-head"><div><h3>${esc(name)}</h3><small class="muted">正在从私有云端安全加载预览…</small></div><button type="button" onclick="document.getElementById('modal').close()">✕</button></div><div class="empty" style="padding:36px">正在加载文件内容…</div>`);
+      try {
+        const blob = await fetchTeamFileBlob(path, mime, name);
+        const type = blob.type || mime || '';
+        const dlBtn = `<button type="button" class="primary" onclick="CudyApp.downloadTeamFile(${esc(JSON.stringify(path))},${esc(JSON.stringify(name))},${esc(JSON.stringify(type))})">↓ 下载原文件</button>`;
+        let bodyHtml = '';
+        if (type === 'application/pdf' || /\.pdf$/i.test(name)) {
+          teamPreviewUrl = URL.createObjectURL(blob);
+          bodyHtml = `<iframe class="team-preview-frame" src="${teamPreviewUrl}" title="${esc(name)}"></iframe>`;
+        } else if (type.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg)$/i.test(name)) {
+          teamPreviewUrl = URL.createObjectURL(blob);
+          bodyHtml = `<div class="cat-img-stage"><img src="${teamPreviewUrl}" alt="${esc(name)}"></div>`;
+        } else if (type.startsWith('text/') || /\.(txt|md|csv|json|log)$/i.test(name)) {
+          const text = await blob.text();
+          bodyHtml = `<pre class="team-text-preview">${esc(text.slice(0, 80000))}</pre>`;
+        } else {
+          bodyHtml = `<div class="empty" style="padding:36px"><p style="margin:0 0 12px">该文档格式（${esc(name.split('.').pop()?.toUpperCase() || '文件')}）请直接下载到本地用 Office / WPS 打开查看。</p>${dlBtn}</div>`;
+        }
+        openModal(`<div class="modal-head"><div style="min-width:0"><h3 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(name)}</h3><small class="muted">${fmtSize(blob.size)} · 私有文档</small></div><div class="actions">${dlBtn}<button type="button" onclick="document.getElementById('modal').close()">✕</button></div></div><div class="cat-modal-body">${bodyHtml}</div>`);
+        modalEl.addEventListener('close', clearTeamPreviewUrl, { once: true });
+      } catch (e) {
+        openModal(`<div class="modal-head"><h3>预览失败</h3><button type="button" onclick="document.getElementById('modal').close()">✕</button></div><p class="muted">${esc(e.message || '无法加载文件')}</p>`);
+      }
+    },
+    editRule(id = '', preset = null) {
+      const old = id ? (state.teamRules || []).find(x => x.id === id) : null;
+      const r = old || {
+        id: uid('rule'),
+        title: preset?.title || '',
+        category: preset?.category || '商务规范',
+        content: preset?.content || '',
+        pinned: false,
+        files: Array.isArray(preset?.files) ? preset.files.slice() : [],
+        author: state.editor || '团队成员',
+        createdAt: workDate.format(new Date()),
+      };
+      let files = Array.isArray(r.files) ? r.files.slice() : [];
+      const renderFileList = () => {
+        const box = document.getElementById('ruleFilesBox');
+        if (!box) return;
+        box.innerHTML = files.length
+          ? files.map((f, idx) => `<span class="team-file-chip"><span class="team-file-open">📎 <b>${esc(f.name)}</b><small>${fmtSize(f.size)}</small></span><button type="button" class="team-file-dl" data-rm="${idx}" title="移除附件">×</button></span>`).join('')
+          : '<span class="muted" style="font-size:12px">可上传部门规范文档、报价规则 Excel、PDF、分工表、图片等（单文件 ≤ 15 MB）</span>';
+        box.querySelectorAll('[data-rm]').forEach(btn => {
+          btn.onclick = () => { files.splice(Number(btn.dataset.rm), 1); renderFileList(); };
+        });
+      };
+      openModal(`
+        <div class="modal-head"><h2>${old ? '编辑部门守则 / 注意事项' : '新增部门守则 / 注意事项'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
+        <form id="ruleForm" class="form-stack">
+          <div class="formgrid">
+            <label>标题 *<input name="title" required maxlength="120" value="${esc(r.title)}" placeholder="例如：出口香港报价折算规则 / 备料周期要求 / 国家分工表"></label>
+            <label>所属栏目<select name="category">${RULE_CATS.map(c => `<option ${c === r.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+          </div>
+          <label>具体要求 / 守则内容 *<textarea name="content" rows="7" required maxlength="8000" placeholder="写明具体要求与注意事项，例如：\n1. 出口香港报价系数：× 0.9\n2. 常规备料周期要求：提前 XX 天确认预测\n3. 区域分工：Louie / Michael / Daniel 各自负责国家…">${esc(r.content)}</textarea></label>
+          <div class="upload-field">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <span style="font-size:12px;font-weight:600;color:var(--muted)">📎 规范文档附件（选填，支持 PDF / Excel / Word / 图片）</span>
+              <input type="file" name="attFiles" multiple style="width:auto;font-size:12px">
+            </div>
+            <div id="ruleFilesBox" class="team-files" style="margin-top:8px"></div>
+          </div>
+          <label class="check-inline"><input type="checkbox" name="pinned" ${r.pinned ? 'checked' : ''}><span>📌 置顶这条重要守则</span></label>
+          <div class="modal-foot">
+            <div>${old ? `<button type="button" class="danger" id="delRuleBtn">删除</button>` : ''}</div>
+            <div class="actions"><button type="button" onclick="document.getElementById('modal').close()">取消</button><button type="submit" class="primary">保存守则</button></div>
+          </div>
+        </form>`);
+      renderFileList();
+      document.getElementById('ruleForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
+        if (btn) { btn.disabled = true; btn.textContent = '上传并保存中…'; }
+        try {
+          const fd = new FormData(e.target);
+          const pickedFiles = [...(e.target.elements?.attFiles?.files || [])];
+          for (const f of pickedFiles) files.push(await uploadTeamFile(f));
+          const nowDate = workDate.format(new Date());
+          const nextRow = {
+            ...r,
+            title: String(fd.get('title') || '').trim(),
+            category: String(fd.get('category') || '商务规范'),
+            content: String(fd.get('content') || '').trim(),
+            pinned: Boolean(fd.get('pinned')),
+            files,
+            updatedBy: state.editor || r.author || '团队成员',
+            updatedAt: nowDate,
+          };
+          const ok = await persist(
+            ({ teamRules }) => ({ teamRules: old ? (teamRules || []).map(x => x.id === old.id ? nextRow : x) : [nextRow, ...(teamRules || [])] }),
+            `${old ? 'Update' : 'Add'} team rule: ${nextRow.title}`
+          );
+          if (ok) { state.tab = 'rules'; modalEl.close(); render(); }
+        } catch (err) { toast(err.message || '保存失败'); }
+        finally { if (btn) { btn.disabled = false; btn.textContent = '保存守则'; } }
+      };
+      const delBtn = document.getElementById('delRuleBtn');
+      if (delBtn) delBtn.onclick = async () => {
+        if (!confirm(`确定删除守则「${r.title}」？`)) return;
+        if (await persist(({ teamRules }) => ({ teamRules: (teamRules || []).filter(x => x.id !== r.id) }), `Delete team rule: ${r.title}`)) modalEl.close();
+      };
+    },
+    editDiscussion(id = '') {
+      const old = id ? (state.teamDiscussions || []).find(x => x.id === id) : null;
+      const d = old || {
+        id: uid('disc'),
+        title: '',
+        category: '问题讨论',
+        status: '讨论中',
+        content: '',
+        files: [],
+        comments: [],
+        author: state.editor || '团队成员',
+        createdAt: workDate.format(new Date()),
+      };
+      let files = Array.isArray(d.files) ? d.files.slice() : [];
+      const renderFileList = () => {
+        const box = document.getElementById('discFilesBox');
+        if (!box) return;
+        box.innerHTML = files.length
+          ? files.map((f, idx) => `<span class="team-file-chip"><span class="team-file-open">📎 <b>${esc(f.name)}</b><small>${fmtSize(f.size)}</small></span><button type="button" class="team-file-dl" data-rm="${idx}" title="移除附件">×</button></span>`).join('')
+          : '<span class="muted" style="font-size:12px">可上传相关资料、截图或表格（单文件 ≤ 15 MB）</span>';
+        box.querySelectorAll('[data-rm]').forEach(btn => {
+          btn.onclick = () => { files.splice(Number(btn.dataset.rm), 1); renderFileList(); };
+        });
+      };
+      openModal(`
+        <div class="modal-head"><h2>${old ? '编辑内部讨论' : '发起 ODM 内部讨论 / 建议'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
+        <form id="discForm" class="form-stack">
+          <div class="formgrid">
+            <label>议题标题 *<input name="title" required maxlength="120" value="${esc(d.title)}" placeholder="例如：出口香港报价系数统一确认 / 备料周期是否提前"></label>
+            <label>分类<select name="category">${DISC_CATS.map(c => `<option ${c === d.category ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+          </div>
+          <label>具体问题 / 意见 / 建议 *<textarea name="content" rows="6" required maxlength="8000" placeholder="把需要大家讨论的问题、背景或建议写清楚…">${esc(d.content)}</textarea></label>
+          <div class="upload-field">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <span style="font-size:12px;font-weight:600;color:var(--muted)">📎 附件（选填）</span>
+              <input type="file" name="attFiles" multiple style="width:auto;font-size:12px">
+            </div>
+            <div id="discFilesBox" class="team-files" style="margin-top:8px"></div>
+          </div>
+          <div class="modal-foot">
+            <div>${old ? `<button type="button" class="danger" id="delDiscBtn">删除</button>` : ''}</div>
+            <div class="actions"><button type="button" onclick="document.getElementById('modal').close()">取消</button><button type="submit" class="primary">发布</button></div>
+          </div>
+        </form>`);
+      renderFileList();
+      document.getElementById('discForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
+        if (btn) { btn.disabled = true; btn.textContent = '发布中…'; }
+        try {
+          const fd = new FormData(e.target);
+          const pickedFiles = [...(e.target.elements?.attFiles?.files || [])];
+          for (const f of pickedFiles) files.push(await uploadTeamFile(f));
+          const nowIso = new Date().toISOString();
+          const nextRow = {
+            ...d,
+            title: String(fd.get('title') || '').trim(),
+            category: String(fd.get('category') || '问题讨论'),
+            content: String(fd.get('content') || '').trim(),
+            files,
+            updatedAt: nowIso,
+          };
+          const ok = await persist(
+            ({ teamDiscussions }) => ({ teamDiscussions: old ? (teamDiscussions || []).map(x => x.id === old.id ? nextRow : x) : [nextRow, ...(teamDiscussions || [])] }),
+            `${old ? 'Update' : 'Add'} discussion: ${nextRow.title}`
+          );
+          if (ok) modalEl.close();
+        } catch (err) { toast(err.message || '发布失败'); }
+        finally { if (btn) { btn.disabled = false; btn.textContent = '发布'; } }
+      };
+      const delBtn = document.getElementById('delDiscBtn');
+      if (delBtn) delBtn.onclick = async () => {
+        if (!confirm(`确定删除讨论「${d.title}」？`)) return;
+        if (await persist(({ teamDiscussions }) => ({ teamDiscussions: (teamDiscussions || []).filter(x => x.id !== d.id) }), `Delete discussion: ${d.title}`)) modalEl.close();
+      };
+    },
+    async discSetStatus(id, status) {
+      if (!DISC_STATUSES.includes(status)) return;
+      await persist(
+        ({ teamDiscussions }) => ({ teamDiscussions: (teamDiscussions || []).map(x => x.id === id ? { ...x, status, updatedAt: new Date().toISOString() } : x) }),
+        `Update discussion status -> ${status}`
+      );
+    },
+    async addComment(discId, form) {
+      const inp = form?.elements?.reply;
+      const text = String(inp?.value || '').trim().slice(0, 2000);
+      if (!text) return;
+      const nowStr = new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+      const item = { id: uid('cm'), author: state.editor || '团队成员', text, createdAt: nowStr };
+      const ok = await persist(
+        ({ teamDiscussions }) => ({ teamDiscussions: (teamDiscussions || []).map(x => x.id === discId ? { ...x, comments: [...(x.comments || []), item], updatedAt: new Date().toISOString() } : x) }),
+        `Reply to discussion`
+      );
+      if (ok && inp) inp.value = '';
+    },
+    async deleteComment(discId, cmId) {
+      if (!confirm('确定删除这条回复？')) return;
+      await persist(
+        ({ teamDiscussions }) => ({ teamDiscussions: (teamDiscussions || []).map(x => x.id === discId ? { ...x, comments: (x.comments || []).filter(c => c.id !== cmId) } : x) }),
+        `Delete discussion comment`
+      );
+    },
+    promoteDiscussionToRule(discId) {
+      const d = (state.teamDiscussions || []).find(x => x.id === discId);
+      if (!d) return;
+      const replyNotes = (d.comments || []).map(c => `- ${c.author}: ${c.text}`).join('\n');
+      const mergedContent = [d.content, replyNotes ? `\n【讨论结论与补充】\n${replyNotes}` : ''].filter(Boolean).join('\n');
+      CudyApp.editRule('', { title: d.title, category: d.category === '流程建议' ? '业务流程' : '商务规范', content: mergedContent, files: d.files || [] });
+    },
     inlineSelect(kind, id, field, td) {
       if (!td || td.querySelector('select')) return;
       const list = kind === 'odm' ? state.odmCustomers : state.customers;
@@ -1661,7 +2165,7 @@
             <label>大区 *<input name="region" required maxlength="40" value="${esc(r.region)}"></label>
             <label>国家/地区 *<input name="country" required maxlength="60" value="${esc(r.country)}"></label>
             <label>客户名称 *<input name="name" required maxlength="120" value="${esc(r.name)}"></label>
-            <label>负责人<select name="owner"><option value="" ${!r.owner ? 'selected' : ''}>未分配</option>${ODM_OWNERS.map(o => `<option value="${o}" ${o === r.owner ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
+            <div class="owner-field"><span>负责人（可多选）</span><div class="owner-checks">${ODM_OWNERS.map(o => `<label><input type="checkbox" name="ownerCheck" value="${o}" ${parseOwners(r.owner).includes(o) ? 'checked' : ''}><span>${o}</span></label>`).join('')}</div></div>
             <label>客户类型<input name="type" maxlength="60" value="${esc(r.type)}"></label>
             <label>合作状态<select name="status">${ODM_STATUSES.map(s => `<option ${s === r.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
             <label>项目进展<input name="progress" maxlength="160" value="${esc(r.progress)}"></label>
@@ -1685,8 +2189,8 @@
         const btn = e.target.querySelector('button[type="submit"]');
         if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
         const fd = new FormData(e.target);
-        const fields = ['region', 'country', 'type', 'name', 'owner', 'status', 'progress', 'product', 'models', 'opportunity', 'volume', 'shipment26', 'potential', 'contact', 'contactInfo', 'note'];
-        const nextRow = { id: r.id };
+        const fields = ['region', 'country', 'type', 'name', 'status', 'progress', 'product', 'models', 'opportunity', 'volume', 'shipment26', 'potential', 'contact', 'contactInfo', 'note'];
+        const nextRow = { id: r.id, owner: fd.getAll('ownerCheck').map(s => String(s).trim()).filter(Boolean).join(', ') };
         for (const f of fields) nextRow[f] = String(fd.get(f) || '').trim();
         const ok = await persist(
           ({ odmCustomers }) => ({ odmCustomers: old ? odmCustomers.map(x => x.id === old.id ? nextRow : x) : [...odmCustomers, nextRow] }),
