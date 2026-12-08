@@ -1924,14 +1924,19 @@
       let tblRows = parsedTbl ? parsedTbl.rows.map(row => row.slice()) : [['', '', '']];
       if (preset?.addRow) tblRows.push(tblHeader.map(() => ''));
 
+      let pendingFiles = [];
       const renderFileList = () => {
         const box = document.getElementById('ruleFilesBox');
         if (!box) return;
-        box.innerHTML = files.length
-          ? files.map((f, idx) => `<span class="team-file-chip"><span class="team-file-open">📎 <b>${esc(f.name)}</b><small>${fmtSize(f.size)}</small></span><button type="button" class="team-file-dl" data-rm="${idx}" title="移除附件">×</button></span>`).join('')
-          : '<span class="muted" style="font-size:12px">可上传部门规范文档、报价规则 Excel、PDF、分工表、图片等（单文件 ≤ 15 MB）</span>';
+        const savedHtml = files.map((f, idx) => `<span class="team-file-chip"><span class="team-file-open">📎 <b>${esc(f.name)}</b><small>${fmtSize(f.size)}</small></span><button type="button" class="team-file-dl" data-rm="${idx}" title="移除附件">×</button></span>`).join('');
+        const pendingHtml = pendingFiles.map((f, idx) => `<span class="team-file-chip"><span class="team-file-open">📎 <b>${esc(f.name)}</b><small>${fmtSize(f.size)} · 待上传</small></span><button type="button" class="team-file-dl" data-rm-pending="${idx}" title="取消上传">×</button></span>`).join('');
+        box.innerHTML = savedHtml + pendingHtml;
+        box.style.display = (files.length || pendingFiles.length) ? 'flex' : 'none';
         box.querySelectorAll('[data-rm]').forEach(btn => {
           btn.onclick = () => { files.splice(Number(btn.dataset.rm), 1); renderFileList(); };
+        });
+        box.querySelectorAll('[data-rm-pending]').forEach(btn => {
+          btn.onclick = () => { pendingFiles.splice(Number(btn.dataset.rmPending), 1); renderFileList(); };
         });
       };
 
@@ -1943,7 +1948,7 @@
           modeBar.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('is-active', b.dataset.mode === editorMode));
         }
         if (editorMode === 'text') {
-          host.innerHTML = `<textarea name="content" id="ruleTextArea" rows="9" maxlength="8000" placeholder="写明内容（网址自动可点击，保存后支持一键复制），例如：\n- 出口香港报价系数 / 备料周期要求\n- 40HQ / 40GP / 20GP 装柜打板与散货 CBM\n- 监管仓 / 报关平台网址与共用账号…">${esc(r.content || '')}</textarea>`;
+          host.innerHTML = `<textarea name="content" id="ruleTextArea" rows="8" maxlength="8000" placeholder="输入正文内容（网址自动可点击）…">${esc(r.content || '')}</textarea>`;
           return;
         }
         const dlFor = colName => {
@@ -1956,19 +1961,12 @@
           <div class="tbl-editor-wrap">
             <datalist id="dlSalesOwners"><option value="Michael"><option value="Daniel"><option value="Louie"><option value="Daniel/Louie"><option value="Michael/Louie"><option value="Michael/Daniel"></datalist>
             <datalist id="dlBizOwners"><option value="Icy"><option value="Cassie"><option value="Helena"><option value="Cyma"><option value="Vicky"><option value="Helena/Cyma"><option value="Cassie/Vicky"></datalist>
-            <div class="tbl-editor-bar">
-              <span class="muted" style="font-size:12px">像 Excel 一样直接点格子填就行，也支持从 Excel 直接粘贴多行；改完点右下角「保存」</span>
-              <div class="actions">
-                <button type="button" class="ghost-btn" id="tblAddColBtn">＋ 加一列</button>
-                <button type="button" class="ghost-btn" id="tblAddRowTopBtn">＋ 加一行</button>
-              </div>
-            </div>
             <div class="tbl-editor-scroll">
               <table class="tbl-editor">
                 <thead>
                   <tr>
                     ${tblHeader.map((h, ci) => `<th><div class="tbl-th-cell"><input type="text" data-th="${ci}" value="${esc(h)}" placeholder="列名">${tblHeader.length > 1 ? `<button type="button" class="tbl-icon-btn" data-del-col="${ci}" title="删除此列">×</button>` : ''}</div></th>`).join('')}
-                    <th style="width:42px"></th>
+                    <th style="width:36px"></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1980,8 +1978,8 @@
               </table>
             </div>
             <div class="tbl-editor-foot">
-              <button type="button" class="ghost-btn" id="tblAddRowBtn">＋ 新增一行</button>
-              <input type="text" id="tblNoteInput" value="${esc(tblNote)}" placeholder="表格补充说明（选填，例如更新说明或注意事项）">
+              <button type="button" class="ghost-btn" id="tblAddRowBtn">＋ 加一行</button>
+              <button type="button" class="ghost-btn" id="tblAddColBtn">＋ 加一列</button>
             </div>
           </div>`;
         host.querySelectorAll('[data-th]').forEach(inp => {
@@ -2038,19 +2036,14 @@
             renderContentEditor();
           };
         });
-        const addRow = () => { tblRows.push(tblHeader.map(() => '')); renderContentEditor(tblRows.length - 1); };
-        const addBtn1 = document.getElementById('tblAddRowBtn');
-        const addBtn2 = document.getElementById('tblAddRowTopBtn');
+        const addBtn = document.getElementById('tblAddRowBtn');
         const addColBtn = document.getElementById('tblAddColBtn');
-        if (addBtn1) addBtn1.onclick = addRow;
-        if (addBtn2) addBtn2.onclick = addRow;
+        if (addBtn) addBtn.onclick = () => { tblRows.push(tblHeader.map(() => '')); renderContentEditor(tblRows.length - 1); };
         if (addColBtn) addColBtn.onclick = () => {
           tblHeader.push(`新列${tblHeader.length + 1}`);
           tblRows.forEach(row => row.push(''));
           renderContentEditor();
         };
-        const noteInp = document.getElementById('tblNoteInput');
-        if (noteInp) noteInp.oninput = () => { tblNote = noteInp.value; };
         if (focusRowIdx >= 0) {
           const target = host.querySelector(`[data-r="${focusRowIdx}"][data-c="0"]`);
           if (target) { target.scrollIntoView({ block: 'nearest' }); target.focus(); }
@@ -2058,35 +2051,49 @@
       };
 
       openModal(`
-        <div class="modal-head"><h2>${old ? '编辑部门资料 / 规范' : '新增部门资料 / 规范'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
+        <div class="modal-head"><h2>${old ? '编辑资料' : '新增资料'}</h2><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
         <form id="ruleForm" class="form-stack">
           <div class="formgrid">
-            <label>标题 *<input name="title" required maxlength="120" value="${esc(r.title)}" placeholder="例如：ODM 客户团队分工表 / 各类地址与报关账号 / 出口香港报价系数"></label>
-            <label>所属分类<select name="category">${RULE_CATS.map(c => `<option ${c === normRuleCat(r.category) ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+            <label>标题 *<input name="title" required maxlength="120" value="${esc(r.title)}" placeholder="输入资料标题"></label>
+            <label>分类<select name="category">${RULE_CATS.map(c => `<option ${c === normRuleCat(r.category) ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
           </div>
           <div>
             <div class="rule-editor-head">
-              <span class="rule-editor-label">详细内容 *</span>
+              <span class="rule-editor-label">内容 *</span>
               <div class="seg-group" id="ruleModeBar" role="group">
-                <button type="button" class="seg-btn ${editorMode === 'text' ? 'is-active' : ''}" data-mode="text">📝 文本模式</button>
-                <button type="button" class="seg-btn ${editorMode === 'table' ? 'is-active' : ''}" data-mode="table">📊 表格模式</button>
+                <button type="button" class="seg-btn ${editorMode === 'text' ? 'is-active' : ''}" data-mode="text">文本</button>
+                <button type="button" class="seg-btn ${editorMode === 'table' ? 'is-active' : ''}" data-mode="table">表格</button>
               </div>
             </div>
             <div id="ruleEditorBody"></div>
           </div>
-          <div class="upload-field">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-              <span style="font-size:12px;font-weight:600;color:var(--muted)">📎 文档附件（选填，支持 PDF / Excel / Word / TXT / 图片）</span>
-              <input type="file" name="attFiles" multiple style="width:auto;font-size:12px">
+          <div>
+            <div class="rule-meta-bar">
+              <div class="actions">
+                <input type="file" id="ruleFileInput" multiple style="display:none">
+                <button type="button" class="ghost-btn" id="rulePickFileBtn">📎 上传附件</button>
+              </div>
+              <label class="check-inline"><input type="checkbox" name="pinned" ${r.pinned ? 'checked' : ''}><span>📌 置顶</span></label>
             </div>
             <div id="ruleFilesBox" class="team-files" style="margin-top:8px"></div>
           </div>
-          <label class="check-inline"><input type="checkbox" name="pinned" ${r.pinned ? 'checked' : ''}><span>📌 置顶这条常用资料</span></label>
           <div class="modal-foot">
             <div>${old ? `<button type="button" class="danger" id="delRuleBtn">删除</button>` : ''}</div>
             <div class="actions"><button type="button" onclick="document.getElementById('modal').close()">取消</button><button type="submit" class="primary">保存</button></div>
           </div>
         </form>`);
+      const pickBtn = document.getElementById('rulePickFileBtn');
+      const fileInp = document.getElementById('ruleFileInput');
+      if (pickBtn && fileInp) {
+        pickBtn.onclick = () => fileInp.click();
+        fileInp.onchange = () => {
+          if (fileInp.files?.length) {
+            pendingFiles.push(...fileInp.files);
+            fileInp.value = '';
+            renderFileList();
+          }
+        };
+      }
       renderFileList();
       renderContentEditor(preset?.addRow ? tblRows.length - 1 : -1);
       document.getElementById('ruleModeBar')?.querySelectorAll('[data-mode]').forEach(btn => {
@@ -2123,8 +2130,7 @@
         if (btn) { btn.disabled = true; btn.textContent = '上传并保存中…'; }
         try {
           const fd = new FormData(e.target);
-          const pickedFiles = [...(e.target.elements?.attFiles?.files || [])];
-          for (const f of pickedFiles) files.push(await uploadTeamFile(f));
+          for (const f of pendingFiles) files.push(await uploadTeamFile(f));
           const nowDate = workDate.format(new Date());
           const nextRow = {
             ...r,
