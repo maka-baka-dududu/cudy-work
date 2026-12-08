@@ -47,11 +47,13 @@
     catRam: 'all',
     catFlash: 'all',
     catCert: 'all',
+    catOnlyNoted: false,
     catFeats: new Set(),
     catCompare: [],
     catLimit: 60,
     customers: [],
     odmCustomers: [],
+    catalogNotes: {},
     sha: '',
     updatedAt: '',
     busy: false,
@@ -322,6 +324,7 @@
       state.sha = data.sha || '';
       state.customers = Array.isArray(parsed.customers) ? parsed.customers : [];
       state.odmCustomers = Array.isArray(parsed.odmCustomers) ? parsed.odmCustomers : [];
+      state.catalogNotes = (parsed.catalogNotes && typeof parsed.catalogNotes === 'object' && !Array.isArray(parsed.catalogNotes)) ? parsed.catalogNotes : {};
       state.updatedAt = parsed.updatedAt || '';
       state.loaded = true;
     } catch (e) {
@@ -337,11 +340,12 @@
     render();
     try {
       const patch = typeof patchOrUpdater === 'function'
-        ? patchOrUpdater({ customers: state.customers, odmCustomers: state.odmCustomers })
+        ? patchOrUpdater({ customers: state.customers, odmCustomers: state.odmCustomers, catalogNotes: state.catalogNotes })
         : patchOrUpdater;
       const nextDoc = {
         customers: patch.customers ?? state.customers,
         odmCustomers: patch.odmCustomers ?? state.odmCustomers,
+        catalogNotes: patch.catalogNotes ?? state.catalogNotes,
         updatedAt: new Date().toISOString(),
       };
       const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${DATA_PATH}`;
@@ -363,6 +367,7 @@
       state.sha = data.content?.sha || state.sha;
       state.customers = nextDoc.customers;
       state.odmCustomers = nextDoc.odmCustomers;
+      state.catalogNotes = nextDoc.catalogNotes;
       state.updatedAt = nextDoc.updatedAt;
       toast('已保存至私有云端');
       return true;
@@ -653,6 +658,10 @@
     return src ? String(src).replace(/_360x(?=\.[a-z0-9]+(\?|$))/i, '') : '';
   }
 
+  function catNote(id) {
+    return String((state.catalogNotes || {})[id] || '');
+  }
+
   function catDatasheetUrl(p) {
     return `https://www.cudy.com/pages/download-center/${encodeURIComponent(p.id)}`;
   }
@@ -737,17 +746,22 @@
         if (state.catCert === 'FCC+CE' && !(/\bfcc\b/.test(cs) && /\bce\b/.test(cs))) return false;
         else if (state.catCert !== 'FCC+CE' && !cs.includes(state.catCert.toLowerCase()) && !(p.features || []).includes(state.catCert)) return false;
       }
+      if (state.catOnlyNoted && !catNote(p.id)) return false;
       for (const f of state.catFeats) if (!(p.features || []).includes(f)) return false;
-      if (terms.length && !terms.every(t => p._search.includes(t))) return false;
+      if (terms.length) {
+        const hay = p._search + (catNote(p.id) ? ' ' + catNote(p.id).toLowerCase() : '');
+        if (!terms.every(t => hay.includes(t))) return false;
+      }
       return true;
     });
     if (terms.length) {
       const score = p => {
         let s = 0;
-        const m = (p.model || '').toLowerCase(), id = (p.id || '').toLowerCase(), tl = (p.title || '').toLowerCase();
+        const m = (p.model || '').toLowerCase(), id = (p.id || '').toLowerCase(), tl = (p.title || '').toLowerCase(), nt = catNote(p.id).toLowerCase();
         for (const t of terms) {
           if (m === t || id === t || m.startsWith(t + ' ') || id.startsWith(t + '-')) s += 120;
           else if (m.includes(t) || id.includes(t)) s += 80;
+          else if (nt && nt.includes(t)) s += 60;
           else if (tl.includes(t)) s += 40;
           else s += 10;
         }
@@ -756,7 +770,8 @@
       filtered.sort((a, b) => score(b) - score(a));
     }
     const featOpts = ['TR-069', 'PoE', '室外防水', 'Mesh', 'VPN', 'OpenWrt', '工业级'];
-    const hasFilter = state.catCategory !== 'all' || state.catWifi !== 'all' || state.catCell !== 'all' || state.catPort !== 'all' || state.catRam !== 'all' || state.catFlash !== 'all' || state.catCert !== 'all' || state.catFeats.size > 0 || !!state.query.trim();
+    const notedCount = Object.values(state.catalogNotes || {}).filter(Boolean).length;
+    const hasFilter = state.catCategory !== 'all' || state.catWifi !== 'all' || state.catCell !== 'all' || state.catPort !== 'all' || state.catRam !== 'all' || state.catFlash !== 'all' || state.catCert !== 'all' || state.catOnlyNoted || state.catFeats.size > 0 || !!state.query.trim();
     const sel = (label, key, val, optsHtml) => `<label class="cat-field"><span>${label}</span><select class="cat-sel ${val !== 'all' ? 'is-selected' : ''}" aria-label="${label}" onchange="CudyApp.catFilter('${key}',this.value)">${optsHtml}</select></label>`;
     const shown = filtered.slice(0, state.catLimit);
     return `
@@ -786,6 +801,7 @@
         <div class="cat-feats">
           <span class="cat-feats-label">特性筛选</span>
           ${featOpts.map(f => { const on = state.catFeats.has(f); return `<button type="button" class="cat-pill ${on ? 'is-active' : ''}" onclick="CudyApp.catFilter('feat','${f}')">${on ? '✓ ' : ''}${f}</button>`; }).join('')}
+          <button type="button" class="cat-pill ${state.catOnlyNoted ? 'is-active' : ''}" onclick="CudyApp.catFilter('noted','')">${state.catOnlyNoted ? '✓ ' : ''}📝 有备注${notedCount ? ` (${notedCount})` : ''}</button>
           ${hasFilter ? '<button type="button" class="cat-reset" onclick="CudyApp.catFilter(\'reset\',\'\')">✕ 重置全部</button>' : ''}
         </div>
         <div class="cat-meta-bar">
@@ -799,16 +815,17 @@
           <thead><tr><th>对比</th><th>型号 / 分类</th><th>CPU</th><th>RAM / Flash</th><th>无线 / 蜂窝</th><th>网口与特性</th><th>操作</th></tr></thead>
           <tbody>${shown.map(p => {
             const checked = state.catCompare.includes(p.id);
+            const note = catNote(p.id);
             const mem = [p.ram ? `RAM: ${p.ram.replace(/\s*\([^)]*\)/, '')}` : '', p.flash ? `Flash: ${p.flash.replace(/\s*\([^)]*\)/, '')}` : ''].filter(Boolean).join('\n') || '—';
             const radio = [p.cellular, p.wifiGen, p.wifiSpeeds].filter(Boolean).join('\n') || '—';
             return `<tr class="cat-row" onclick="CudyApp.catOpenProduct(${esc(JSON.stringify(p.id))})">
               <td onclick="event.stopPropagation()" style="text-align:center"><input type="checkbox" aria-label="对比 ${esc(p.model)}" ${checked ? 'checked' : ''} onchange="CudyApp.catToggleCompare(${esc(JSON.stringify(p.id))})"></td>
-              <td><div class="cat-prod">${catThumbHtml(p.img, 'cat-thumb', p.id, false)}<div style="min-width:0"><b>${esc(p.model)}</b><small>${esc(p.cat)}</small><div class="cat-sub" title="${esc(p.title)}">${esc(p.title)}</div></div></div></td>
+              <td><div class="cat-prod">${catThumbHtml(p.img, 'cat-thumb', p.id, false)}<div style="min-width:0"><b>${esc(p.model)}</b><small>${esc(p.cat)}</small><div class="cat-sub" title="${esc(p.title)}">${esc(p.title)}</div>${note ? `<button type="button" class="cat-note-chip" onclick="event.stopPropagation();CudyApp.catOpenNote(${esc(JSON.stringify(p.id))})" title="${esc(note)}">📝 ${esc(note)}</button>` : ''}</div></div></td>
               <td><div class="clamp-3">${esc(p.cpu || '—')}</div></td>
               <td><div class="cat-mem">${esc(mem)}</div></td>
               <td><div class="cat-mem">${esc(radio)}</div></td>
               <td><div class="cat-mem">${esc(p.ports || '—')}</div>${p.features?.length ? `<div class="cat-tags">${p.features.slice(0, 5).map(f => `<span class="model-chip">${esc(f)}</span>`).join('')}</div>` : ''}</td>
-              <td onclick="event.stopPropagation()"><div class="actions" style="flex-wrap:wrap;gap:5px"><button type="button" class="ghost-btn" onclick="CudyApp.catOpenProduct(${esc(JSON.stringify(p.id))})">规格</button><a class="ghost-btn" href="${esc(catDatasheetUrl(p))}" target="_blank" rel="noopener noreferrer" style="text-decoration:none" title="跳转官网下载 ${esc(p.model)} 规格书">规格书↓</a><button type="button" class="ghost-btn" onclick="CudyApp.catCopy(${esc(JSON.stringify(p.id))},'en')">复制EN</button><a class="ghost-btn" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">官网↗</a></div></td>
+              <td onclick="event.stopPropagation()"><div class="actions" style="flex-wrap:wrap;gap:5px"><button type="button" class="ghost-btn" onclick="CudyApp.catOpenProduct(${esc(JSON.stringify(p.id))})">规格</button><button type="button" class="ghost-btn ${note ? 'has-note' : ''}" onclick="CudyApp.catOpenNote(${esc(JSON.stringify(p.id))})" title="${note ? '查看或修改内部备注' : '给该型号添加内部备注'}">${note ? '✎ 备注' : '备注'}</button><a class="ghost-btn" href="${esc(catDatasheetUrl(p))}" target="_blank" rel="noopener noreferrer" style="text-decoration:none" title="跳转官网下载 ${esc(p.model)} 规格书">规格书↓</a><button type="button" class="ghost-btn" onclick="CudyApp.catCopy(${esc(JSON.stringify(p.id))},'en')">复制EN</button><a class="ghost-btn" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">官网↗</a></div></td>
             </tr>`;
           }).join('')}</tbody>
         </table></div>
@@ -1020,10 +1037,11 @@
       else if (key === 'ram') state.catRam = val;
       else if (key === 'flash') state.catFlash = val;
       else if (key === 'cert') state.catCert = val;
+      else if (key === 'noted') state.catOnlyNoted = !state.catOnlyNoted;
       else if (key === 'feat') { if (state.catFeats.has(val)) state.catFeats.delete(val); else state.catFeats.add(val); }
       else if (key === 'reset') {
         state.catCategory = 'all'; state.catWifi = 'all'; state.catCell = 'all'; state.catPort = 'all';
-        state.catRam = 'all'; state.catFlash = 'all'; state.catCert = 'all'; state.catFeats = new Set(); state.query = '';
+        state.catRam = 'all'; state.catFlash = 'all'; state.catCert = 'all'; state.catOnlyNoted = false; state.catFeats = new Set(); state.query = '';
       }
       render();
     },
@@ -1089,10 +1107,44 @@
       openModal(`<div class="modal-head"><div style="min-width:0"><h3>${esc(p.model)} · 产品高清图</h3><small class="muted">${esc(p.title)}（点击图片可放大 / 还原）</small></div><div class="actions">${fromSpec ? `<button type="button" class="ghost-btn" onclick="CudyApp.catOpenProduct(${esc(JSON.stringify(p.id))})">← 返回规格</button>` : ''}<button type="button" class="ghost-btn" onclick="CudyApp.catImgZoom('out')" title="缩小">－</button><button type="button" class="ghost-btn" id="catZoomLbl" onclick="CudyApp.catImgZoom('reset')" title="重置缩放">适合窗口</button><button type="button" class="ghost-btn" onclick="CudyApp.catImgZoom('in')" title="放大">＋</button><button type="button" class="primary" onclick="CudyApp.catDownloadImg(${esc(JSON.stringify(p.id))})">↓ 下载原图</button><button type="button" onclick="document.getElementById('modal').close()">✕</button></div></div>
         <div class="cat-img-stage"><img id="catZoomImg" data-zoom="1" src="${esc(full)}" alt="${esc(p.model)}" onclick="CudyApp.catImgZoom('toggle')" title="点击放大 / 还原"></div>`);
     },
+    async catSaveNote(id, text, closeAfter = false) {
+      if (!/^[\w-]{1,120}$/.test(id)) return;
+      const v = String(text ?? '').trim().slice(0, 2000);
+      const ok = await persist(({ catalogNotes }) => {
+        const next = { ...(catalogNotes || {}) };
+        if (v) next[id] = v;
+        else delete next[id];
+        return { catalogNotes: next };
+      }, v ? `Update catalog note ${id}` : `Clear catalog note ${id}`);
+      if (ok && closeAfter) modalEl.close();
+      const st = document.getElementById('catNoteStatus');
+      if (ok && st) { st.textContent = v ? '已保存至云端 ✓' : '已清空'; setTimeout(() => { if (st) st.textContent = ''; }, 2200); }
+      const clr = document.getElementById('catNoteClear');
+      if (ok && clr) clr.hidden = !v;
+    },
+    catOpenNote(id) {
+      const p = (state.catData?.products || []).find(x => x.id === id);
+      if (!p) return;
+      const cur = catNote(p.id);
+      openModal(`<div class="modal-head"><div><h3>${esc(p.model)} · 内部备注</h3><small class="muted">${esc(p.title)}（仅团队私有云端可见，支持在规格库直接搜索备注）</small></div><button type="button" onclick="document.getElementById('modal').close()">✕</button></div>
+        <form id="catNoteForm" class="form-stack" style="margin-top:12px">
+          <label>型号备注 / 定制背景<textarea name="note" rows="5" maxlength="2000" placeholder="例如：专为 XX 客户开发、支持定制外壳/固件、已过 XX 认证、底价区间、替代型号等…">${esc(cur)}</textarea></label>
+          <div class="modal-foot">
+            <div>${cur ? `<button type="button" class="danger" onclick="CudyApp.catSaveNote(${esc(JSON.stringify(p.id))},'',true)">清空备注</button>` : ''}</div>
+            <div class="actions"><button type="button" onclick="document.getElementById('modal').close()">取消</button><button type="submit" class="primary">保存备注</button></div>
+          </div>
+        </form>`);
+      const form = document.getElementById('catNoteForm');
+      const ta = form?.querySelector('textarea');
+      ta?.focus();
+      ta?.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); } });
+      if (form) form.onsubmit = async (e) => { e.preventDefault(); await CudyApp.catSaveNote(p.id, ta?.value || '', true); };
+    },
     catOpenProduct(id) {
       const p = (state.catData?.products || []).find(x => x.id === id);
       if (!p) return;
       const dsUrl = catDatasheetUrl(p);
+      const curNote = catNote(p.id);
       const quick = [
         ['产品大类', p.cat], ['处理器 CPU', p.cpu || '官网未单列'], ['内存 RAM', p.ram || '官网未单列'],
         ['闪存 Flash', p.flash || '官网未单列'], ['无线规格', [p.wifiGen, p.wifiSpeeds].filter(Boolean).join(' · ') || '—'],
@@ -1103,7 +1155,7 @@
         ? p.specs.map(sec => `<div class="cat-sec"><h4>${esc(sec.s)}</h4><table class="cat-kv"><tbody>${sec.rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table></div>`).join('')
         : '<p class="muted">该产品官网页面暂无详细参数表，可点击右上角打开官网原页查看。</p>';
       openModal(`<div class="modal-head"><div style="display:flex;align-items:center;gap:12px;min-width:0">${catThumbHtml(p.img, 'cat-thumb-lg', p.id, true)}<div style="min-width:0"><h3>${esc(p.model)}</h3><small class="muted">${esc(p.title)}${p.img ? ' · 点击左侧图片可放大/下载' : ''}</small></div></div><div class="actions">${p.img ? `<button type="button" class="ghost-btn" onclick="CudyApp.catOpenImage(${esc(JSON.stringify(p.id))},true)">放大 / 下载图</button>` : ''}<button type="button" class="ghost-btn" onclick="CudyApp.catCopy(${esc(JSON.stringify(p.id))},'en')">复制英文</button><button type="button" class="ghost-btn" onclick="CudyApp.catCopy(${esc(JSON.stringify(p.id))},'zh')">复制中文</button><a class="primary" href="${esc(dsUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:7px 12px;border-radius:8px;font-size:12.5px">规格书↓</a><a class="ghost-btn" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">官网原页 ↗</a><button type="button" onclick="document.getElementById('modal').close()">✕</button></div></div>
-        <div class="cat-modal-body">${p.features?.length ? `<div class="cat-tags" style="margin-bottom:12px">${p.features.map(f => `<span class="model-chip">${esc(f)}</span>`).join('')}</div>` : ''}<table class="cat-kv" style="margin-bottom:16px"><tbody>${quick.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table><h4 style="margin:0 0 10px">官网完整硬件与软件规格表</h4>${secHtml}<div class="cat-doc-foot"><div><b>📄 ${esc(p.model)} 官方规格书下载（Datasheet）</b><small>自动跳转至 Cudy 官网下载中心对应型号页，可直接下载 PDF 规格书、快速指南与认证文件</small></div><div class="actions">${p.img ? `<button type="button" class="ghost-btn" onclick="CudyApp.catDownloadImg(${esc(JSON.stringify(p.id))})">↓ 下载高清产品图</button>` : ''}<a class="primary" href="${esc(dsUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:8px 14px;border-radius:8px;font-size:12.5px">↓ 下载对应规格书（官网）↗</a></div></div></div>`);
+        <div class="cat-modal-body">${p.features?.length ? `<div class="cat-tags" style="margin-bottom:12px">${p.features.map(f => `<span class="model-chip">${esc(f)}</span>`).join('')}</div>` : ''}<div class="cat-note-box"><div class="cat-note-head"><b>📝 内部备注 / 定制背景</b><div class="actions"><span id="catNoteStatus" class="cat-note-status" role="status"></span><button type="button" id="catNoteClear" class="ghost-btn" ${curNote ? '' : 'hidden'} onclick="const el=document.getElementById('catDetailNote');if(el)el.value='';CudyApp.catSaveNote(${esc(JSON.stringify(p.id))},'',false)">清空</button><button type="button" class="primary" onclick="CudyApp.catSaveNote(${esc(JSON.stringify(p.id))},document.getElementById('catDetailNote')?.value||'',false)">保存备注</button></div></div><textarea id="catDetailNote" rows="2" maxlength="2000" placeholder="自己记录这个型号的专属信息，比如：专为哪家客户开发、客制化差异、底价区间、替代/停产说明…（Ctrl/⌘+Enter 保存）" onkeydown="if((event.metaKey||event.ctrlKey)&&event.key==='Enter'){event.preventDefault();CudyApp.catSaveNote(${esc(JSON.stringify(p.id))},this.value,false)}">${esc(curNote)}</textarea></div><table class="cat-kv" style="margin-bottom:16px"><tbody>${quick.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table><h4 style="margin:0 0 10px">官网完整硬件与软件规格表</h4>${secHtml}<div class="cat-doc-foot"><div><b>📄 ${esc(p.model)} 官方规格书下载（Datasheet）</b><small>自动跳转至 Cudy 官网下载中心对应型号页，可直接下载 PDF 规格书、快速指南与认证文件</small></div><div class="actions">${p.img ? `<button type="button" class="ghost-btn" onclick="CudyApp.catDownloadImg(${esc(JSON.stringify(p.id))})">↓ 下载高清产品图</button>` : ''}<a class="primary" href="${esc(dsUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;padding:8px 14px;border-radius:8px;font-size:12.5px">↓ 下载对应规格书（官网）↗</a></div></div></div>`);
     },
     catOpenCompare() {
       const items = state.catCompare.map(id => (state.catData?.products || []).find(x => x.id === id)).filter(Boolean);
