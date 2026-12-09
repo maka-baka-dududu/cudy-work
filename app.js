@@ -124,18 +124,26 @@
     return { '新询盘': 'st-new', '已回复': 'st-replied', '跟进中': 'st-follow', '样品阶段': 'st-sample', '样品验证': 'st-sample', '报价跟进': 'st-quote', '商务洽谈': 'st-quote', '已成交': 'st-won', '已合作': 'st-won', '暂停': 'st-paused', '暂缓': 'st-paused' }[st] || 'st-new';
   }
   function appDeepLink(rawUrl) {
-    const u = String(rawUrl || '').trim();
-    if (/^https?:\/\/[^/]*(?:feishu\.cn|larkoffice\.com|larksuite\.com)\//i.test(u)) {
-      return { app: 'feishu', label: '飞书打开 ↗', href: `feishu://client/web_url/open?mode=window&url=${encodeURIComponent(u)}` };
-    }
-    return null;
+    const original = String(rawUrl || '').trim();
+    let destination;
+    try { destination = new URL(original); } catch { return null; }
+    if (destination.protocol !== 'https:' || destination.username || destination.password || destination.port) return null;
+    const host = destination.hostname;
+    const isFeishu = host === 'feishu.cn' || host.endsWith('.feishu.cn');
+    const isLark = host === 'larksuite.com' || host.endsWith('.larksuite.com') ||
+      host === 'larkoffice.com' || host.endsWith('.larkoffice.com');
+    if (!isFeishu && !isLark) return null;
+    const appLinkHost = isFeishu ? 'applink.feishu.cn' : 'applink.larksuite.com';
+    const href = host === appLinkHost ? destination.href :
+      `https://${appLinkHost}/client/web_url/open?mode=window&url=${encodeURIComponent(original)}`;
+    return { label: isFeishu ? '飞书打开 ↗' : 'Lark 打开 ↗', href };
   }
   function linkify(line) {
     return esc(line)
       .replace(/(https?:\/\/[^\s<>"'()]+)/g, (m) => {
         const raw = m.replace(/&amp;/g, '&');
         const dl = appDeepLink(raw);
-        if (dl) return `<a href="${esc(dl.href)}" title="直接唤起客户端打开">${m}</a> <a class="tbl-link-sub" href="${m}" target="_blank" rel="noopener noreferrer">网页</a>`;
+        if (dl) return `<a href="${esc(dl.href)}" target="_blank" rel="noopener noreferrer" title="在客户端打开">${m}</a> <a class="tbl-link-sub" href="${m}" target="_blank" rel="noopener noreferrer">网页</a>`;
         return `<a href="${m}" target="_blank" rel="noopener noreferrer">${m}</a>`;
       })
       .replace(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g, '<a href="mailto:$1">$1</a>');
@@ -233,7 +241,7 @@
       if (/^https?:\/\/\S+$/i.test(s)) {
         const dl = appDeepLink(s);
         if (dl) {
-          return `<div class="tbl-link-group"><a class="tbl-link-btn" href="${esc(dl.href)}" title="直接在飞书客户端打开（免网页重登）：${esc(s)}">${dl.label}</a><a class="tbl-link-sub" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="在浏览器网页打开">网页</a></div>`;
+          return `<div class="tbl-link-group"><a class="tbl-link-btn" href="${esc(dl.href)}" target="_blank" rel="noopener noreferrer" title="在客户端打开">${dl.label}</a><a class="tbl-link-sub" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="在浏览器网页打开">网页</a></div>`;
         }
         if (/doc\.weixin\.qq\.com/i.test(s)) {
           return `<div class="tbl-link-group"><a class="tbl-link-btn" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="${esc(s)}">打开企微表格 ↗</a><button type="button" class="ghost-btn tbl-copy-mini" data-copy="${esc(s)}" onclick="event.stopPropagation();CudyApp.copyText(this)">复制链接</button></div>`;
