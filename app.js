@@ -75,6 +75,7 @@
     odmStatus: 'all',
     odmOwner: 'all',
     ruleCat: 'all',
+    openRuleIds: new Set(),
     discCat: 'all',
     discStatus: 'all',
     catData: null,
@@ -1369,7 +1370,7 @@
       const parsed = parseRuleTable(r.content || '');
       const isTbl = Boolean(parsed);
       const hint = isTbl ? `${parsed.rows.length} 条记录` : `${String(r.content || '').split('\n').filter(Boolean).length} 行`;
-      return `<details id="team-rule-${esc(r.id)}" class="card team-card team-acc ${r.pinned ? 'is-pinned' : ''}">
+      return `<details id="team-rule-${esc(r.id)}" class="card team-card team-acc ${r.pinned ? 'is-pinned' : ''}"${state.openRuleIds.has(r.id) ? ' open' : ''} ontoggle="CudyApp.ruleToggle(${esc(JSON.stringify(r.id))}, this.open)">
       <summary class="team-card-head">
         <div class="team-card-meta">
           <span class="team-chev" aria-hidden="true">▸</span>
@@ -2190,6 +2191,11 @@
     },
     ruleFilter(cat) { state.ruleCat = cat || 'all'; render(); },
     ruleReset() { state.ruleCat = 'all'; state.query = ''; render(); },
+    ruleToggle(id, isOpen) {
+      if (!id) return;
+      if (isOpen) state.openRuleIds.add(id);
+      else state.openRuleIds.delete(id);
+    },
     discFilter(kind, val) {
       if (kind === 'status') state.discStatus = val || 'all';
       if (kind === 'cat') state.discCat = val || 'all';
