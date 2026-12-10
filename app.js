@@ -1405,16 +1405,17 @@
           <span class="eyebrow">Cudy ODM Workspace</span>
           <h1>团队业务工作台</h1>
         </div>
-        <div class="actions">
-          <button type="button" class="primary" onclick="CudyApp.editOdm('')">＋ 新增 ODM 客户</button>
+        <div class="actions home-hero-actions">
+          <button type="button" class="team-home-search" onclick="CudyApp.openSearch()" aria-label="搜索工作台" title="搜索工作台（Ctrl / ⌘ K）">
+            <span class="team-search-icon" aria-hidden="true"></span>
+            <span class="team-home-search-label">搜索工作台</span>
+            <kbd>Ctrl / ⌘ K</kbd>
+          </button>
+          <button type="button" class="primary home-add-odm" onclick="CudyApp.editOdm('')" aria-label="新增 ODM 客户">
+            <span class="home-add-label">＋ 新增 ODM 客户</span><span class="home-add-icon" aria-hidden="true">＋</span>
+          </button>
         </div>
       </section>
-
-      <button type="button" class="team-home-search" onclick="CudyApp.openSearch()">
-        <span class="team-search-icon" aria-hidden="true"></span>
-        <span>搜索客户、产品型号、芯片、部门资料或讨论</span>
-        <kbd>Ctrl / ⌘ K</kbd>
-      </button>
 
       <section class="kpi-grid">
         <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','all')">
@@ -1535,7 +1536,7 @@
             ${state.tab !== 'home' ? `<button type="button" class="ghost-btn" onclick="CudyApp.switchTab('home')">← 返回主页</button><span class="brand-crumb">${esc(tabTitle)}</span>` : ''}
           </div>
           <div class="topbar-right">
-            <button type="button" class="ghost-btn" onclick="CudyApp.openSearch()" title="工作台搜索（Ctrl / ⌘ K）">搜索</button>
+            ${state.tab !== 'home' ? '<button type="button" class="ghost-btn" onclick="CudyApp.openSearch()" title="工作台搜索（Ctrl / ⌘ K）">搜索</button>' : ''}
             <button type="button" class="sync-pill sync-pill-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="点击拉取同事最新修改"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : `已同步 ${timeLabel} ↻`}</button>
             <button type="button" class="ghost-btn" onclick="CudyApp.setEditorName()" title="设置当前操作人称呼">${state.editor ? `👤 ${esc(state.editor)}` : '👤 称呼'}</button>
             <button type="button" class="ghost-btn" onclick="CudyApp.logout()">退出</button>

@@ -896,20 +896,19 @@ dialog.modal:has(.tbl-editor-wrap) { width: min(820px, calc(100vw - 28px)); max-
 .cat-cmp-h small { font-weight: 400; color: var(--muted); font-size: 11px; }
 .cat-cmp tr.is-diff td { background: #fffbeb; }
 
+.home-hero { flex-wrap: nowrap; }
+.home-hero > :first-child { min-width: 0; }
+.home-hero-actions { flex: none; flex-wrap: nowrap; }
+.home-add-icon { display: none; }
 .team-home-search {
-  display: flex;
-  width: 100%;
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  margin: 0 0 20px;
-  padding: 13px 16px;
-  text-align: left;
-  background: var(--card, #fff);
+  gap: 10px;
   color: var(--muted);
-  border-radius: 12px;
+  white-space: nowrap;
 }
 .team-home-search:hover { color: var(--accent, #2563eb); }
-.team-home-search kbd { margin-inline-start: auto; white-space: nowrap; font-size: 12px; }
+.team-home-search kbd { font-size: 11px; }
 .team-search-icon { display: inline-block; position: relative; width: 14px; height: 14px; border: 1.5px solid currentColor; border-radius: 50%; flex: none; }
 .team-search-icon::after { content: ''; position: absolute; width: 6px; height: 1.5px; top: 10px; left: 9px; background: currentColor; transform: rotate(45deg); transform-origin: left; }
 .team-search-head h2 { margin: 0; font-size: 20px; }
@@ -922,6 +921,16 @@ dialog.modal:has(.tbl-editor-wrap) { width: min(820px, calc(100vw - 28px)); max-
 .team-search-more { margin-top: 10px; }
 .team-search-target { outline: 2px solid var(--accent, #2563eb); outline-offset: -2px; background-color: #eff6ff; scroll-margin-top: 70px; }
 @media (max-width: 560px) {
-  .team-home-search kbd { display: none; }
+  .home-hero { gap: 8px; }
+  .home-hero h1 { font-size: clamp(18px, 5vw, 24px); }
+  .home-hero .eyebrow { font-size: 9px; }
+  .home-hero-actions { gap: 6px; }
+  .team-home-search { min-width: 36px; padding-inline: 10px; justify-content: center; }
+  .team-home-search kbd, .team-home-search-label { display: none; }
   .team-search-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 350px) {
+  .home-add-label { display: none; }
+  .home-add-icon { display: inline; }
 }
