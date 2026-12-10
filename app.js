@@ -4,6 +4,7 @@
   const OWNER = 'maka-baka-dududu';
   const DATA_REPO = 'cudy-work-data';
   const DATA_PATH = 'data.json';
+  const VPN_GUIDES_PATH = 'vpn-guides.json';
   const ATTACHMENT_ORIGIN = 'https://louie-study-access.louie-zhuo-lv.workers.dev';
   const TOKEN_KEY = 'cudy_gh_work_token_v1';
   const EDITOR_KEY = 'cudy_gh_work_editor_v1';
@@ -96,6 +97,7 @@
     odmCustomers: [],
     catalogNotes: {},
     teamRules: [],
+    vpnGuides: [],
     teamDiscussions: [],
     sha: '',
     updatedAt: '',
@@ -498,6 +500,46 @@
     return { status: res.status, ok: res.ok, data };
   }
 
+  function visibleTeamRules() {
+    return [...state.vpnGuides, ...state.teamRules.map(rule =>
+      rule.id === 'rule-cudy-ai-tools' && rule.category === '常用链接' ? { ...rule, category: 'AI' } : rule
+    )];
+  }
+
+  const vpnGuidesURL = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${VPN_GUIDES_PATH}`;
+
+  async function readVpnGuides() {
+    const result = await ghApi(vpnGuidesURL + '?ref=main&t=' + Date.now(), { cache: 'no-store' });
+    if (result.status === 404) return { teamRules: [], sha: '' };
+    if (!result.ok) throw new Error('暂时无法读取 VPN 资料');
+    const document = JSON.parse(b64ToUtf8(result.data.content || ''));
+    if (!Array.isArray(document.teamRules)) throw new Error('VPN 资料格式不正确');
+    return { teamRules: document.teamRules, sha: result.data.sha };
+  }
+
+  async function saveVpnGuide(id, changes) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { teamRules, sha } = await readVpnGuides();
+      if (!teamRules.some(row => row.id === id)) throw new Error('这条资料已被移除，请刷新');
+      const next = changes ? teamRules.map(row => row.id === id ? { ...row, ...changes } : row)
+        : teamRules.filter(row => row.id !== id);
+      const result = await ghApi(vpnGuidesURL, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          branch: 'main', sha, message: changes ? 'Update VPN resource' : 'Remove VPN resource',
+          content: utf8ToB64(JSON.stringify({ teamRules: next }, null, 2) + '\n'),
+        }),
+      });
+      if ([409, 422].includes(result.status)) continue;
+      if (!result.ok) throw new Error(result.data.message || 'VPN 资料保存失败');
+      state.vpnGuides = next;
+      render();
+      return true;
+    }
+    throw new Error('其他成员刚更新了 VPN 资料，请刷新后重试');
+  }
+
   async function loadData(silent = false) {
     if (!state.token) return;
     state.busy = true;
@@ -518,6 +560,8 @@
       state.odmCustomers = Array.isArray(parsed.odmCustomers) ? parsed.odmCustomers : [];
       state.catalogNotes = (parsed.catalogNotes && typeof parsed.catalogNotes === 'object' && !Array.isArray(parsed.catalogNotes)) ? parsed.catalogNotes : {};
       state.teamRules = Array.isArray(parsed.teamRules) ? parsed.teamRules : [];
+      const vpnGuides = await readVpnGuides().catch(() => null);
+      if (vpnGuides) state.vpnGuides = vpnGuides.teamRules;
       state.teamDiscussions = Array.isArray(parsed.teamDiscussions) ? parsed.teamDiscussions : [];
       state.updatedAt = parsed.updatedAt || '';
       state.loaded = true;
@@ -1252,7 +1296,7 @@
   }
 
   function renderRulesTab() {
-    const all = state.teamRules || [];
+    const all = visibleTeamRules();
     const term = state.query.trim().toLowerCase();
     const filtered = all
       .filter(r =>
@@ -1380,7 +1424,7 @@
 
   function renderHomeTab() {
     const odms = state.odmCustomers;
-    const rules = state.teamRules || [];
+    const rules = visibleTeamRules();
     const discs = state.teamDiscussions || [];
     const openDiscs = discs.filter(d => !isDiscResolved(d.status)).length;
     const coopCount = odms.filter(r => r.status === '已合作').length;
@@ -1615,7 +1659,7 @@
       add('catalog', product.id, product.model, product.cat,
         [product._search, catNote(product.id), chips], chips || product.title);
     }
-    for (const rule of state.teamRules) {
+    for (const rule of visibleTeamRules()) {
       add('rules', rule.id, rule.title, [normRuleCat(rule.category), rule.author].filter(Boolean).join(' · '),
         [rule.content, ...fileNames(rule.files)], fileNames(rule.files).join(' · ') || rule.content);
     }
@@ -2133,7 +2177,8 @@
       }
     },
     editRule(id = '', preset = null) {
-      const old = id ? (state.teamRules || []).find(x => x.id === id) : null;
+      const old = id ? visibleTeamRules().find(x => x.id === id) : null;
+      const isVpnGuide = !!old && state.vpnGuides.some(row => row.id === old.id);
       const r = old || {
         id: uid('rule'),
         title: preset?.title || '',
@@ -2370,7 +2415,7 @@
             updatedBy: state.editor || r.author || '团队成员',
             updatedAt: nowDate,
           };
-          const ok = await persist(
+          const ok = isVpnGuide ? await saveVpnGuide(old.id, nextRow) : await persist(
             ({ teamRules }) => ({ teamRules: old ? (teamRules || []).map(x => x.id === old.id ? nextRow : x) : [nextRow, ...(teamRules || [])] }),
             `${old ? 'Update' : 'Add'} team rule: ${nextRow.title}`
           );
@@ -2381,7 +2426,11 @@
       const delBtn = document.getElementById('delRuleBtn');
       if (delBtn) delBtn.onclick = async () => {
         if (!confirm(`确定删除「${r.title}」？`)) return;
-        if (await persist(({ teamRules }) => ({ teamRules: (teamRules || []).filter(x => x.id !== r.id) }), `Delete team rule: ${r.title}`)) modalEl.close();
+        try {
+          const ok = isVpnGuide ? await saveVpnGuide(r.id, null) :
+            await persist(({ teamRules }) => ({ teamRules: (teamRules || []).filter(x => x.id !== r.id) }), `Delete team rule: ${r.title}`);
+          if (ok) modalEl.close();
+        } catch (error) { toast(error.message || '删除失败'); }
       };
     },
     editDiscussion(id = '') {
