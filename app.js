@@ -630,34 +630,71 @@
     return btoa(bin);
   }
 
-  async function uploadTeamFile(file) {
-    if (!file) throw new Error('未选择文件');
-    if (file.size > 15 * 1024 * 1024) throw new Error(`「${file.name}」超过 15 MB 上限`);
-    const id = uid('tf');
-    const ext = (file.name.match(/\.([a-zA-Z0-9]{1,10})$/)?.[1] || '').toLowerCase();
-    const safeStem = file.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36) || 'doc';
-    const path = `files/${id}-${safeStem}${ext ? '.' + ext : ''}`;
-    const b64 = arrayBufToB64(await file.arrayBuffer());
+  const TEAM_FILE_MAX = 128 * 1024 * 1024;
+  const TEAM_FILE_PART = 8 * 1024 * 1024;
+  const pendingTeamUploads = new WeakMap();
+  const teamPartPath = (path, index) => `${path}.part-${index + 1}`;
+
+  async function putTeamFilePart(path, bytes, name) {
     const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${path}`;
-    const msg = `${state.editor ? `[${state.editor}] ` : ''}Upload file: ${file.name}`;
-    const { ok, data } = await ghApi(url, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: msg, content: b64, branch: 'main' }),
-    });
-    if (!ok) throw new Error(data.message || `上传「${file.name}」失败`);
-    return {
-      id,
-      path,
-      name: file.name.slice(0, 160),
-      size: file.size,
-      mime: file.type || '',
-      uploadedBy: state.editor || '团队成员',
-      uploadedAt: workDate.format(new Date()),
-    };
+    const msg = `${state.editor ? `[${state.editor}] ` : ''}Upload file: ${name}`;
+    const content = arrayBufToB64(bytes);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let result;
+      try {
+        result = await ghApi(url, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: msg, content, branch: 'main' }),
+        });
+      } catch (error) {
+        if (attempt === 2 || !(error instanceof TypeError)) throw error;
+      }
+      if (result?.ok) return;
+      if (result && ![409, 422, 502, 503, 504].includes(result.status)) {
+        throw new Error(result.data.message || `上传「${name}」失败`);
+      }
+      const stored = await ghApi(url + '?ref=main', { cache: 'no-store' }).catch(() => null);
+      if (stored?.ok) {
+        // A retry can see the successful first write after its response was lost.
+        const header = new TextEncoder().encode(`blob ${bytes.byteLength}\0`);
+        const shaBuffer = await new Blob([header, bytes]).arrayBuffer();
+        const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-1', shaBuffer))]
+          .map(byte => byte.toString(16).padStart(2, '0')).join('');
+        if (stored.data.sha === hash) return;
+        throw new Error(`「${name}」的附件内容发生冲突，请重新选择文件`);
+      }
+      if (attempt === 2) throw new Error(result?.data.message || `上传「${name}」失败，请重试`);
+    }
   }
 
-  async function fetchTeamFileBlob(path, mime = '', name = '') {
+  async function uploadTeamFile(file, progress = () => {}) {
+    if (!file) throw new Error('未选择文件');
+    if (file.size > TEAM_FILE_MAX) throw new Error(`「${file.name}」超过 128 MB 上限`);
+    let task = pendingTeamUploads.get(file);
+    if (!task) {
+      const id = uid('tf');
+      const ext = (file.name.match(/\.([a-zA-Z0-9]{1,10})$/)?.[1] || '').toLowerCase();
+      const safeStem = file.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36) || 'doc';
+      const path = `files/${id}-${safeStem}${ext ? '.' + ext : ''}`;
+      const parts = Math.max(1, Math.ceil(file.size / TEAM_FILE_PART));
+      task = {parts, next:0, meta:{id, path, ...(parts > 1 ? {parts} : {}),
+        name:file.name.slice(0, 160), size:file.size, mime:file.type || '',
+        uploadedBy:state.editor || '团队成员', uploadedAt:workDate.format(new Date())}};
+      pendingTeamUploads.set(file, task);
+    }
+    while (task.next < task.parts) {
+      const index = task.next;
+      progress(index + 1, task.parts);
+      const path = task.parts > 1 ? teamPartPath(task.meta.path, index) : task.meta.path;
+      const bytes = await file.slice(index * TEAM_FILE_PART, (index + 1) * TEAM_FILE_PART).arrayBuffer();
+      await putTeamFilePart(path, bytes, file.name);
+      task.next++;
+    }
+    return task.meta;
+  }
+
+  async function fetchTeamFileBytes(path) {
     const encodedPath = path.split('/').map(encodeURIComponent).join('/');
     const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${encodedPath}?ref=main`;
     const { ok, data } = await ghApi(url, { cache: 'no-store' });
@@ -668,7 +705,21 @@
       if (!blobRes.ok) throw new Error(blobRes.data?.message || '读取大文件失败');
       b64 = blobRes.data?.content || '';
     }
-    const bytes = b64ToBytes(b64);
+    return b64ToBytes(b64);
+  }
+
+  async function fetchTeamFileBlob(path, mime = '', name = '', parts = 1, size, onProgress = null) {
+    const chunks = [];
+    if (!Number.isInteger(parts) || parts < 1 || parts > Math.ceil(TEAM_FILE_MAX / TEAM_FILE_PART)) {
+      throw new Error('附件分片信息无效');
+    }
+    for (let i = 0; i < parts; i++) {
+      if (onProgress && parts > 1) onProgress(i + 1, parts);
+      chunks.push(await fetchTeamFileBytes(parts > 1 ? teamPartPath(path, i) : path));
+    }
+    if (parts > 1 && chunks.reduce((total, bytes) => total + bytes.byteLength, 0) !== size) {
+      throw new Error('附件未下载完整，请重试');
+    }
     const guessMime = mime || (
       /\.pdf$/i.test(name) ? 'application/pdf' :
       /\.png$/i.test(name) ? 'image/png' :
@@ -677,7 +728,7 @@
       /\.(txt|md|csv|json)$/i.test(name) ? 'text/plain;charset=utf-8' :
       'application/octet-stream'
     );
-    return new Blob([bytes], { type: guessMime });
+    return new Blob(chunks, { type: guessMime });
   }
 
   let teamPreviewUrl = null;
@@ -687,10 +738,15 @@
 
   function renderTeamFileChips(files) {
     if (!Array.isArray(files) || !files.length) return '';
-    return `<div class="team-files">${files.map(f => `<span class="team-file-chip">
-      <button type="button" class="team-file-open" onclick="CudyApp.previewTeamFile(${esc(JSON.stringify(f.path))},${esc(JSON.stringify(f.name))},${esc(JSON.stringify(f.mime || ''))})" title="在线预览 ${esc(f.name)}">📎 <b>${esc(f.name)}</b>${f.size ? `<small>${fmtSize(f.size)}</small>` : ''}</button>
-      <button type="button" class="team-file-dl" onclick="CudyApp.downloadTeamFile(${esc(JSON.stringify(f.path))},${esc(JSON.stringify(f.name))},${esc(JSON.stringify(f.mime || ''))})" title="下载文件">↓</button>
-    </span>`).join('')}</div>`;
+    return `<div class="team-files">${files.map(f => {
+      const args = [f.path, f.name, f.mime || '', f.parts || 1, f.size ?? null].map(value => esc(JSON.stringify(value))).join(',');
+      const binary = /\.(apk|zip|dmg|pkg|exe|msi|deb|rpm)$/i.test(f.name);
+      const open = binary ? 'downloadTeamFile' : 'previewTeamFile';
+      return `<span class="team-file-chip">
+        <button type="button" class="team-file-open" onclick="CudyApp.${open}(${args})" title="${binary ? '下载' : '在线预览'} ${esc(f.name)}">📎 <b>${esc(f.name)}</b>${f.size ? `<small>${fmtSize(f.size)}</small>` : ''}</button>
+        <button type="button" class="team-file-dl" onclick="CudyApp.downloadTeamFile(${args})" title="下载文件">↓</button>
+      </span>`;
+    }).join('')}</div>`;
   }
 
   const workDate = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Asia/Shanghai' });
@@ -2139,10 +2195,12 @@
       if (kind === 'cat') state.discCat = val || 'all';
       render();
     },
-    async downloadTeamFile(path, name, mime = '') {
+    async downloadTeamFile(path, name, mime = '', parts = 1, size) {
       try {
         toast(`正在下载 ${name}…`);
-        const blob = await fetchTeamFileBlob(path, mime, name);
+        const blob = await fetchTeamFileBlob(path, mime, name, parts, size, (cur, total) => {
+          toast(`正在下载 ${name}（${cur}/${total}）…`);
+        });
         const obj = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = obj; a.download = name || 'download'; document.body.append(a); a.click(); a.remove();
@@ -2150,13 +2208,13 @@
         toast(`已开始下载 ${name}`);
       } catch (e) { toast(e.message || '下载失败'); }
     },
-    async previewTeamFile(path, name, mime = '') {
+    async previewTeamFile(path, name, mime = '', parts = 1, size) {
       clearTeamPreviewUrl();
       openModal(`<div class="modal-head"><div><h3>${esc(name)}</h3><small class="muted">正在从私有云端安全加载预览…</small></div><button type="button" onclick="document.getElementById('modal').close()">✕</button></div><div class="empty" style="padding:36px">正在加载文件内容…</div>`);
       try {
-        const blob = await fetchTeamFileBlob(path, mime, name);
+        const blob = await fetchTeamFileBlob(path, mime, name, parts, size);
         const type = blob.type || mime || '';
-        const dlBtn = `<button type="button" class="primary" onclick="CudyApp.downloadTeamFile(${esc(JSON.stringify(path))},${esc(JSON.stringify(name))},${esc(JSON.stringify(type))})">↓ 下载原文件</button>`;
+        const dlBtn = `<button type="button" class="primary" onclick="CudyApp.downloadTeamFile(${esc(JSON.stringify(path))},${esc(JSON.stringify(name))},${esc(JSON.stringify(type))},${parts},${Number.isFinite(size) ? size : "null"})">↓ 下载原文件</button>`;
         let bodyHtml = '';
         if (type === 'application/pdf' || /\.pdf$/i.test(name)) {
           teamPreviewUrl = URL.createObjectURL(blob);
@@ -2403,7 +2461,10 @@
         if (btn) { btn.disabled = true; btn.textContent = '上传并保存中…'; }
         try {
           const fd = new FormData(e.target);
-          for (const f of pendingFiles) files.push(await uploadTeamFile(f));
+          const uploaded = [];
+          for (const file of pendingFiles) uploaded.push(await uploadTeamFile(file, (part, total) => {
+            if (btn) btn.textContent = `上传 ${file.name}（${part}/${total}）…`;
+          }));
           const nowDate = workDate.format(new Date());
           const nextRow = {
             ...r,
@@ -2411,7 +2472,7 @@
             category: String(fd.get('category') || '商务规范'),
             content: finalContent,
             pinned: Boolean(fd.get('pinned')),
-            files,
+            files: [...files, ...uploaded],
             updatedBy: state.editor || r.author || '团队成员',
             updatedAt: nowDate,
           };
@@ -2503,14 +2564,17 @@
         if (btn) { btn.disabled = true; btn.textContent = '发布中…'; }
         try {
           const fd = new FormData(e.target);
-          for (const f of pendingFiles) files.push(await uploadTeamFile(f));
+          const uploaded = [];
+          for (const file of pendingFiles) uploaded.push(await uploadTeamFile(file, (part, total) => {
+            if (btn) btn.textContent = `上传 ${file.name}（${part}/${total}）…`;
+          }));
           const nowIso = new Date().toISOString();
           const nextRow = {
             ...d,
             title: String(fd.get('title') || '').trim(),
             category: String(fd.get('category') || '问题讨论'),
             content: String(fd.get('content') || '').trim(),
-            files,
+            files: [...files, ...uploaded],
             updatedAt: nowIso,
           };
           const ok = await persist(
