@@ -1382,7 +1382,7 @@
         <div class="actions" onclick="event.stopPropagation()">
           ${isTbl ? `<button type="button" class="ghost-btn" onclick="event.preventDefault();CudyApp.editRule(${esc(JSON.stringify(r.id))},{addRow:true})">＋ 加一行</button>` : ''}
           <button type="button" class="ghost-btn" data-copy="${esc(r.content || '')}" onclick="event.preventDefault();CudyApp.copyText(this)">复制</button>
-          <button type="button" class="ghost-btn" onclick="event.preventDefault();CudyApp.editRule(${esc(JSON.stringify(r.id))})">${isTbl ? '表格编辑' : '编辑'}</button>
+          <button type="button" class="ghost-btn" onclick="event.preventDefault();CudyApp.editRule(${esc(JSON.stringify(r.id))})">编辑</button>
         </div>
       </summary>
       <div class="team-card-body">${renderTeamContent(r.content || '')}</div>
@@ -2298,6 +2298,7 @@
           <div class="tbl-editor-wrap">
             <datalist id="dlSalesOwners"><option value="Michael"><option value="Daniel"><option value="Louie"><option value="Daniel/Louie"><option value="Michael/Louie"><option value="Michael/Daniel"></datalist>
             <datalist id="dlBizOwners"><option value="Icy"><option value="Cassie"><option value="Helena"><option value="Cyma"><option value="Vicky"><option value="Helena/Cyma"><option value="Cassie/Vicky"></datalist>
+            <textarea id="tblNoteInput" rows="${tblNote ? Math.min(6, Math.max(3, tblNote.split('\n').length + 1)) : 2}" maxlength="4000" placeholder="说明文字（选填，显示在表格上方，网址自动可点击）…" style="margin-bottom:10px">${esc(tblNote)}</textarea>
             <div class="tbl-editor-scroll">
               <table class="tbl-editor">
                 <thead>
@@ -2319,6 +2320,8 @@
               <button type="button" class="ghost-btn" id="tblAddColBtn">＋ 加一列</button>
             </div>
           </div>`;
+        const noteInp = document.getElementById('tblNoteInput');
+        if (noteInp) noteInp.oninput = () => { tblNote = noteInp.value; };
         host.querySelectorAll('[data-th]').forEach(inp => {
           inp.oninput = () => { tblHeader[Number(inp.dataset.th)] = inp.value; };
         });
