@@ -877,7 +877,7 @@
         <div class="odm-region-head"><h2 class="odm-region-title">${esc(rg)} <small>${rows.length} 家</small></h2><button type="button" class="ghost-btn" onclick="CudyApp.editOdm('',${esc(JSON.stringify(rg))})">＋ 新增到${esc(rg)}</button></div>
         <div class="card table-wrap"><table class="crm-table odm-table">${cols}
           <thead><tr><th>国家/地区</th><th>类型</th><th>客户</th><th>负责人</th><th>合作状态</th><th>项目进展</th><th>产品/方向</th><th>合作型号</th><th>后续机会</th><th>订单总量</th><th>26年出货</th><th>潜力</th><th>联系人</th><th>联系方式</th><th>备注</th><th></th></tr></thead>
-          <tbody>${rows.map(r => `<tr>
+          <tbody>${rows.map(r => `<tr id="team-odm-${esc(r.id)}">
             ${cell(r, 'country', r.country, false, '', true)}
             ${cell(r, 'type', r.type, false)}
             ${cell(r, 'name', r.name, false, '', true)}
@@ -940,6 +940,36 @@
     }
   }
 
+  const openWrtFilogicDts='https://github.com/openwrt/openwrt/blob/main/target/linux/mediatek/dts/';
+  const openWrtFilogicBoot='https://github.com/openwrt/openwrt/blob/main/package/boot/uboot-mediatek/Makefile';
+  const openWrtMT7621='https://github.com/openwrt/openwrt/blob/main/target/linux/ramips/image/mt7621.mk';
+  const mtkChip=(part,source)=>[['主控','联发科 MediaTek (MTK) '+part,source]];
+  const verifiedCatalogChips={
+   'wr1500-1-0':[['主控','瑞昱 Realtek RTL8197','https://download.axilogi.com/Cudy/Datasheet/WR1500.pdf#page=4']],
+   'm3000-1-0':[
+    ...mtkChip('MT7981BA / Filogic 820','https://media.ksp.co.il/itnv8gd3fp58fbecxd7wk.pdf#page=2'),
+    ['Wi-Fi 芯片','联发科 MediaTek MT7976CN','https://openwrt.org/toh/views/toh_gluon_supported?s%5B%5D=release'],
+    ['2.5G 网口 PHY','瑞昱 Realtek RTL8221B','https://www.imcopex.shop/files/products/cudy-mesh-solution-m3000-3-pack-m3000-3-pack-oem-m3000-3-pack-ean-6971690793258_de.pdf#page=1']
+   ],
+   'm3000-2-0':mtkChip('MT7981 / Filogic',openWrtFilogicBoot),
+   'wr3000-1-0':mtkChip('MT7981 / Filogic 820','https://www.cudy.com/en-us/blogs/news/introducing-next-gen-ax3000-wi-fi-6-with-new-chipset-and-incredibly-low-latency'),
+   'wr3000e-1-0':mtkChip('MT7981 / Filogic',openWrtFilogicBoot),
+   'wr3000h-1-0':mtkChip('MT7981 / Filogic','https://openwrt.org/toh/views/toh_gluon_supported?s%5B%5D=release'),
+   'wr3000p-1-0':mtkChip('MT7981 / Filogic','https://openwrt.org/toh/views/toh_vpn_performance?s%5B%5D=vpn'),
+   'wr3000s-1-0':mtkChip('MT7981 / Filogic',openWrtFilogicDts+'mt7981b-cudy-wr3000s-v1.dts'),
+   'tr3000-1-0':mtkChip('MT7981 / Filogic',openWrtFilogicDts+'mt7981b-cudy-tr3000-v1.dts'),
+   'wbr3000uax-1-0':mtkChip('MT7981 / Filogic',openWrtFilogicBoot),
+   'lt300-3-0':mtkChip('MT7628','https://www.cudy.com/cdn/shop/files/LT300_V3.0_Datasheet.pdf?v=5810371924942027800#page=3'),
+   'wr1300-1-0':mtkChip('MT7621',openWrtMT7621),
+   'wr1300-2-0':mtkChip('MT7621',openWrtMT7621),
+   'wr1300-3-0':mtkChip('MT7621',openWrtMT7621),
+   'wr1300-4-0':mtkChip('MT7621',openWrtMT7621)
+  };
+  function catalogChipText(id,platformOnly=false){
+   const chips=verifiedCatalogChips[id]||[];
+   return chips.filter(([usage])=>!platformOnly||usage==='主控'||usage==='Wi-Fi 芯片').map(([usage,part])=>usage+' '+part).join(' ');
+  }
+
   function catFullImgUrl(src) {
     return src ? String(src).replace(/_360x(?=\.[a-z0-9]+(\?|$))/i, '') : '';
   }
@@ -950,7 +980,7 @@
 
   function matchCatChip(p, val, noteText) {
     if (val === 'all') return true;
-    const full = `${p.cpu || ''} ${p.title || ''} ${noteText || ''}`.toLowerCase();
+    const full = `${p.cpu || ''} ${p.title || ''} ${noteText || ''} ${catalogChipText(p.id, true)}`.toLowerCase();
     if (val === 'mtk') return /\b(mtk|mediatek|filogic|mt\d{4}[a-z]?)\b|联发科/.test(full);
     if (val === 'qualcomm') return /\b(qualcomm|qca\d{4}|ipq\d{4}|sdx\d{2}|snapdragon)\b|高通/.test(full);
     if (val === 'broadcom') return /\b(broadcom|bcm\d{4}[a-z]?)\b|博通/.test(full);
@@ -1133,7 +1163,7 @@
       const subDefs = CAT_SUB_FILTERS[state.catCategory] || [];
       for (const sf of state.catSubFeats) { const def = subDefs.find(([lbl]) => lbl === sf); if (def && !def[1](p)) return false; }
       if (terms.length) {
-        const hay = p._search + (catNote(p.id) ? ' ' + catNote(p.id).toLowerCase() : '');
+        const hay = p._search + ' ' + [catNote(p.id), catalogChipText(p.id)].join(' ').toLowerCase();
         if (!terms.every(t => hay.includes(t))) return false;
       }
       return true;
@@ -1239,7 +1269,7 @@
       const parsed = parseRuleTable(r.content || '');
       const isTbl = Boolean(parsed);
       const hint = isTbl ? `${parsed.rows.length} 条记录` : `${String(r.content || '').split('\n').filter(Boolean).length} 行`;
-      return `<details class="card team-card team-acc ${r.pinned ? 'is-pinned' : ''}">
+      return `<details id="team-rule-${esc(r.id)}" class="card team-card team-acc ${r.pinned ? 'is-pinned' : ''}">
       <summary class="team-card-head">
         <div class="team-card-meta">
           <span class="team-chev" aria-hidden="true">▸</span>
@@ -1300,7 +1330,7 @@
     const cards = filtered.map(d => {
       const comments = Array.isArray(d.comments) ? d.comments : [];
       const done = isDiscResolved(d.status);
-      return `<article class="card disc-card ${done ? 'is-resolved' : ''}">
+      return `<article id="team-discussion-${esc(d.id)}" class="card disc-card ${done ? 'is-resolved' : ''}">
         <div class="disc-head">
           <div class="disc-title-row">
             <button type="button" class="disc-resolve-pill ${done ? 'is-done' : ''}" onclick="CudyApp.discToggleResolved(${esc(JSON.stringify(d.id))})" title="${done ? '点击重新标为未解决' : '点击标记为已解决'}">${done ? '✓ 已解决' : '○ 未解决'}</button>
@@ -1379,6 +1409,12 @@
           <button type="button" class="primary" onclick="CudyApp.editOdm('')">＋ 新增 ODM 客户</button>
         </div>
       </section>
+
+      <button type="button" class="team-home-search" onclick="CudyApp.openSearch()">
+        <span class="team-search-icon" aria-hidden="true"></span>
+        <span>搜索客户、产品型号、芯片、部门资料或讨论</span>
+        <kbd>Ctrl / ⌘ K</kbd>
+      </button>
 
       <section class="kpi-grid">
         <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','all')">
@@ -1479,7 +1515,15 @@
   }
 
   function render() {
-    if (!state.token) { renderLogin(); return; }
+    if (!state.token) {
+      if (document.getElementById('teamSearchInput')) {
+        modalEl.close();
+        modalEl.removeAttribute('aria-labelledby');
+        modalEl.replaceChildren();
+      }
+      renderLogin();
+      return;
+    }
     if (!['home', 'odm', 'catalog', 'rules', 'discussions'].includes(state.tab)) state.tab = 'home';
     const tabTitle = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', discussions: 'ODM 内部讨论区' }[state.tab] || '';
     const timeLabel = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '已连接';
@@ -1491,6 +1535,7 @@
             ${state.tab !== 'home' ? `<button type="button" class="ghost-btn" onclick="CudyApp.switchTab('home')">← 返回主页</button><span class="brand-crumb">${esc(tabTitle)}</span>` : ''}
           </div>
           <div class="topbar-right">
+            <button type="button" class="ghost-btn" onclick="CudyApp.openSearch()" title="工作台搜索（Ctrl / ⌘ K）">搜索</button>
             <button type="button" class="sync-pill sync-pill-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="点击拉取同事最新修改"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : `已同步 ${timeLabel} ↻`}</button>
             <button type="button" class="ghost-btn" onclick="CudyApp.setEditorName()" title="设置当前操作人称呼">${state.editor ? `👤 ${esc(state.editor)}` : '👤 称呼'}</button>
             <button type="button" class="ghost-btn" onclick="CudyApp.logout()">退出</button>
@@ -1500,6 +1545,7 @@
       <main class="container">
         ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
       </main>`;
+    modalEl.dispatchEvent(new Event('team-data-updated'));
     const input = document.getElementById('searchInput');
     if (input) {
       let composing = false;
@@ -1543,7 +1589,170 @@
     modalEl.showModal();
   }
 
+  const teamSearchKinds = { odm: 'ODM 客户', catalog: '产品规格', rules: '部门资料', discussions: '内部讨论' };
+  const teamSearchAliases = [
+    ['mtk', 'mediatek', '联发科', 'filogic'],
+    ['realtek', '瑞昱', '瑞雨', 'ruiyu'],
+  ];
+  const normalizeTeamSearch = value => String(value ?? '').normalize('NFKC').toLowerCase()
+    .replace(/\b(ax|be)\s+(\d{3,5})\b/g, '$1$2');
+  const fileNames = items => (items || []).map(file => file.name);
+
+  function teamSearchRows() {
+    const rows = [];
+    const add = (type, id, title, label, fields, preview) => {
+      if (!title) return;
+      rows.push({ type, id, title, label, preview, heading: normalizeTeamSearch(title),
+        context: normalizeTeamSearch(label), body: normalizeTeamSearch(fields.join(' ')) });
+    };
+    for (const row of state.odmCustomers) {
+      add('odm', row.id, row.name, [row.country, row.region, row.owner, row.status].filter(Boolean).join(' · '),
+        [row.models, row.product, row.contact, row.contactInfo, row.progress, row.note, row.opportunity, row.type], row.models || row.product || row.progress);
+    }
+    for (const product of state.catData?.products || []) {
+      const chips = catalogChipText(product.id);
+      add('catalog', product.id, product.model, product.cat,
+        [product._search, catNote(product.id), chips], chips || product.title);
+    }
+    for (const rule of state.teamRules) {
+      add('rules', rule.id, rule.title, [normRuleCat(rule.category), rule.author].filter(Boolean).join(' · '),
+        [rule.content, ...fileNames(rule.files)], fileNames(rule.files).join(' · ') || rule.content);
+    }
+    for (const topic of state.teamDiscussions) {
+      const comments = (topic.comments || []).flatMap(comment => [comment.author, comment.text]);
+      add('discussions', topic.id, topic.title, [topic.category, topic.author, isDiscResolved(topic.status) ? '已解决' : '未解决'].filter(Boolean).join(' · '),
+        [topic.content, ...comments, ...fileNames(topic.files)], topic.content || comments.join(' '));
+    }
+    return rows;
+  }
+
+  function findTeamResults(rows, query, scope) {
+    const terms = normalizeTeamSearch(query).split(/[\s,，、]+/).filter(Boolean);
+    if (!terms.length) return [];
+    const variants = terms.map(term => teamSearchAliases.find(group => group.includes(term)) || [term]);
+    return rows.flatMap(row => {
+      if (scope !== 'all' && row.type !== scope) return [];
+      let score = 0;
+      for (const options of variants) {
+        const weight = options.includes(row.heading) ? 16 : options.some(t => row.heading.includes(t)) ? 8 :
+          options.some(t => row.context.includes(t)) ? 4 : options.some(t => row.body.includes(t)) ? 1 : 0;
+        if (!weight) return [];
+        score += weight;
+      }
+      return [{ row, score }];
+    }).sort((a, b) => b.score - a.score).map(match => match.row);
+  }
+
+  function openTeamResult(row) {
+    if (!state.token) return;
+    state.tab = row.type;
+    state.query = '';
+    if (row.type === 'odm') {
+      state.odmRegion = state.odmStatus = state.odmOwner = 'all';
+    } else if (row.type === 'rules') {
+      state.ruleCat = 'all';
+    } else if (row.type === 'discussions') {
+      state.discStatus = 'all';
+    }
+    render();
+    if (row.type === 'catalog') {
+      window.CudyApp.catOpenProduct(row.id);
+      return;
+    }
+    const prefix = { odm: 'odm', rules: 'rule', discussions: 'discussion' }[row.type];
+    const target = document.getElementById('team-' + prefix + '-' + row.id);
+    if (!target) return;
+    if (target.tagName === 'DETAILS') target.open = true;
+    target.classList.add('team-search-target');
+    target.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }
+
+  function openTeamSearch() {
+    if (!state.token || modalEl.open) return;
+    openModal(`<div class="modal-head team-search-head">
+      <h2 id="teamSearchTitle">搜索工作台</h2>
+      <button type="button" data-team-search-close aria-label="关闭搜索">×</button>
+    </div>
+    <div class="team-search-fields">
+      <input type="search" id="teamSearchInput" aria-label="搜索关键词" maxlength="160" placeholder="例如：印度、MTK AX3000、备料">
+      <select aria-label="搜索范围"><option value="all">全部</option>${Object.entries(teamSearchKinds).map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}</select>
+    </div>
+    <p class="team-search-status" role="status"></p><ul class="team-search-results"></ul>
+    <button type="button" class="ghost-btn team-search-more" hidden>显示更多</button>`);
+    const input = document.getElementById('teamSearchInput');
+    modalEl.setAttribute('aria-labelledby', 'teamSearchTitle');
+    const scope = modalEl.querySelector('select');
+    const list = modalEl.querySelector('.team-search-results');
+    const status = modalEl.querySelector('.team-search-status');
+    const more = modalEl.querySelector('.team-search-more');
+    let matches = [];
+    let limit = 25;
+    const draw = () => {
+      if (!modalEl.open || !input.isConnected || !state.token) return;
+      const query = input.value.trim();
+      const all = findTeamResults(teamSearchRows(), query, scope.value);
+      matches = all.slice(0, limit);
+      status.textContent = query ? [
+        all.length ? `找到 ${all.length} 项` : state.catLoading && ['all', 'catalog'].includes(scope.value) ? '' : '没有匹配的结果',
+        ['all', 'catalog'].includes(scope.value) ? state.catLoading ? '正在加载产品规格…' : state.catError : '',
+        state.busy && !state.loaded ? '正在同步团队资料…' : '',
+      ].filter(Boolean).join(' · ') : '';
+      list.innerHTML = matches.map((item, index) => `<li><button type="button" data-team-result="${index}">
+        <strong>${esc(item.title)}</strong><small>${esc([teamSearchKinds[item.type], item.label].filter(Boolean).join(' · '))}</small>
+        ${item.preview ? `<span>${esc(String(item.preview).replace(/\s+/g, ' ').slice(0, 170))}</span>` : ''}
+      </button></li>`).join('');
+      more.hidden = matches.length >= all.length;
+    };
+    const choose = index => {
+      const row = matches[index];
+      if (!row || !state.token) return;
+      modalEl.removeAttribute('aria-labelledby');
+      modalEl.close();
+      openTeamResult(row);
+    };
+    input.addEventListener('input', event => { if (!event.isComposing) { limit = 25; draw(); } });
+    input.addEventListener('compositionend', () => { limit = 25; draw(); });
+    scope.addEventListener('change', () => { limit = 25; draw(); });
+    modalEl.querySelector('[data-team-search-close]').onclick = () => modalEl.close();
+    more.onclick = () => { const first = matches.length; limit += 25; draw(); list.querySelector(`[data-team-result="${first}"]`)?.focus(); };
+    list.onclick = event => {
+      const button = event.target.closest('[data-team-result]');
+      if (button) choose(Number(button.dataset.teamResult));
+    };
+    const onKey = event => {
+      if (event.isComposing || !matches.length) return;
+      const current = event.target.closest('[data-team-result]');
+      if (event.key === 'Enter' && event.target === input) { event.preventDefault(); choose(0); }
+      if ((current || event.target === input) && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+        event.preventDefault();
+        const index = current ? Number(current.dataset.teamResult) + (event.key === 'ArrowDown' ? 1 : -1) : event.key === 'ArrowDown' ? 0 : matches.length - 1;
+        if (index < 0) input.focus();
+        else list.querySelector(`[data-team-result="${Math.min(matches.length - 1, index)}"]`)?.focus();
+      }
+    };
+    modalEl.addEventListener('keydown', onKey);
+    modalEl.addEventListener('team-data-updated', draw);
+    modalEl.addEventListener('close', () => {
+      modalEl.removeEventListener('keydown', onKey);
+      modalEl.removeEventListener('team-data-updated', draw);
+      if (input.isConnected) {
+        modalEl.removeAttribute('aria-labelledby');
+        modalEl.replaceChildren();
+      }
+    }, { once: true });
+    draw();
+    input.focus();
+    void ensureCatalogLoaded();
+  }
+
+  document.addEventListener('keydown', event => {
+    if (!state.token || modalEl.open || event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
+    event.preventDefault();
+    openTeamSearch();
+  });
+
   window.CudyApp = {
+    openSearch: openTeamSearch,
     async downloadMailAttachment(button) {
       if (button.disabled || !state.token) return;
       const { customer: customerId, mail: mailId, file: fileId } = button.dataset;
@@ -1742,7 +1951,8 @@
       const dlCenter = catDownloadCenterUrl(p);
       const curNote = catNote(p.id);
       const quick = [
-        ['产品大类', p.cat], ['处理器 CPU', p.cpu || '官网未单列'], ['内存 RAM', p.ram || '官网未单列'],
+        ['产品大类', p.cat], ['处理器 CPU', p.cpu || '官网未单列'],
+        ...(verifiedCatalogChips[p.id] || []), ['内存 RAM', p.ram || '官网未单列'],
         ['闪存 Flash', p.flash || '官网未单列'], ['无线规格', [p.wifiGen, p.wifiSpeeds].filter(Boolean).join(' · ') || '—'],
         ['蜂窝制式', p.cellular || '—'], ['蜂窝频段', p.cellBands || '—'], ['网口与接口', p.ports || '—'],
         ['天线', p.antennas || '—'], ['PoE 预算', p.poeBudget || '—'],
