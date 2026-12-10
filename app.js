@@ -10,7 +10,7 @@
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
   const ODM_OWNERS = ['Louie', 'Michael', 'Daniel'];
-  const RULE_CATS = ['常用链接', '业务与流程', '商务规范', '账号与地址', '团队分工'];
+  const RULE_CATS = ['常用链接', 'AI', '业务与流程', '商务规范', '账号与地址', '团队分工'];
   const normRuleCat = c => ({
     '常用链接与模板': '常用链接',
     '业务与物流': '业务与流程',
