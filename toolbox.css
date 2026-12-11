@@ -105,3 +105,23 @@ dialog:has(.odm-tools){padding:14px}
 .ot-floor svg{width:100%;display:block;border:1px solid #778da7;border-right:4px double #516887;background:white}
 .ot-floor small{text-align:center}
 @media(max-width:740px){.ot-cabinet,.ot-load,.ot-pair>div{padding:9px}.ot-pair{gap:6px}}
+.ot-mode{display:flex;gap:4px;padding:4px;background:#edf2fb;width:fit-content;border-radius:12px;margin-bottom:15px}
+.ot-mode button{border:0;background:none;color:#476283}
+.ot-mode [aria-pressed=true]{background:white;color:#174fad;font-weight:600;box-shadow:0 1px 4px #11294424}
+.ot-mix-row{border:1px solid #dae3f1;border-radius:12px;padding:12px;margin:10px 0;background:#f8faff}
+.ot-mix-row .ot-picker{flex:1;min-width:0}
+.ot-mix-row .ot-picker input{margin:0}
+.ot-mix-row b,.ot-mix-key b{display:inline-block;border-radius:7px;min-width:26px;text-align:center;line-height:26px;color:#112743;margin-right:6px}
+.ot-mix-inputs,.ot-mix-settings,.ot-mix-tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;margin-top:10px}
+.ot-mix-settings{grid-template-columns:repeat(6,minmax(0,1fr));margin:18px 0 10px}
+.ot-mix-tabs{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:18px}
+.ot-mix-tabs button{display:block;text-align:left;overflow-wrap:anywhere}
+.ot-mix-tabs small{margin:3px 0}
+.ot-mix-tabs [aria-pressed=true]{background:#edf5ff;color:#174fad;border-color:#3976dc}
+[data-bin] select{width:auto}
+[data-bin] .ot-actions{flex-wrap:wrap}
+.ot-mix-key{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;overflow-wrap:anywhere}
+.ot-mix-map{padding:14px;background:#f7f9fd;border-radius:12px;margin:12px 0}
+.ot-mix-map svg{width:100%;display:block;margin:6px auto;background:#e4eaf2;border:1px solid #8394ac;border-right:5px double #455772}
+[data-mixed] button:disabled{opacity:.6;cursor:default}
+@media(max-width:740px){.ot-mix-inputs,.ot-mix-settings{grid-template-columns:repeat(3,minmax(0,1fr))}.ot-mix-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.ot-mix-key{grid-template-columns:1fr}.ot-mix-row,.ot-mix-map{padding:8px}.ot-mix-row .ot-actions{gap:3px}.ot-mix-row .ot-actions button{padding:6px}}
