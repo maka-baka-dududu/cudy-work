@@ -92,21 +92,37 @@ function floorView(c,last){
 function cabinet(el,v,p){
   const total=Math.ceil(v.qty/v.pcs),cbm=total*v.w*v.h*v.z/1e9;
   const looseSummary=`散装 ${total} 箱 · ${cbm.toFixed(2)} CBM${v.kg?' · '+(total*v.kg).toFixed(1)+' kg':''}`;
-  const notes=[looseSummary];
+  const notes=[looseSummary],plans=[];
+  const expanded=!!el.querySelector('details[open]');
+
   function card(spec,loose){
     const c=containerPlan(v,p,spec,loose);
+    plans.push(c);
     const name=loose?'散装':'带板';
     const line=c.error||`${c.capacity} ${c.unit}/柜 · 需 ${c.count} 柜`;
     notes.push(c.name+' '+name+' '+line+(c.error?'':`，末柜 ${c.last} ${c.unit}`));
     if(c.error)return `<div class="ot-warn">${name} · ${c.error}</div>`;
     const info=loose?`每层 ${c.slots.length} 箱，限高内最多 ${c.layers} 层（${c.layers*v.z} mm）`:`柜底可排 ${c.slots.length} 板`;
     return `<div class="ot-load"><b>${name} · ${line}</b><small>${info}${!c.weight?' · 未核重量':c.capacity<c.layers*c.slots.length?' · 已按载重下调':''}</small>
-      ${floorView(c,false)}${c.count>1?floorView(c,true):''}</div>`;
+      <div data-floor="${plans.length-1}"></div></div>`;
   }
   el.innerHTML=`<div class="ot-pair"><div>带栈板<strong>${p?p.cbm.toFixed(2)+' CBM':'暂不可用'}</strong>${p?(p.full+Number(!!p.rest))+' 板 · '+total+' 箱':'请检查栈板参数'}</div><div>不带栈板<strong>${cbm.toFixed(2)} CBM</strong>${total} 箱${v.kg?' · '+(total*v.kg).toFixed(1)+' kg':''}</div></div>
-    <div class="ot-actions"><h3>各柜型摆放图</h3><button data-copy-all>复制两套方案</button></div>
+    <div data-counts class="ot-counts"></div>
+    <button data-copy-all>复制两套方案</button>
+    <details class="ot-fold"><summary>各柜型摆放图</summary>
     <small>俯视图按实际订单绘制，灰色为空位。多柜展示首柜和末柜，中间各柜按首柜摆放。</small>
-    ${fleet.map(spec=>`<div class="ot-cabinet"><div class="ot-actions"><b>${spec[0]}</b><a href="https://www.hapag-lloyd.com/en/services-information/cargo-fleet/container/${spec[6]}.html" target="_blank" rel="noopener noreferrer">柜型参考 ↗</a></div><small>内长 × 宽 × 高　${spec.slice(1,4).join(' × ')} mm　·　门高 ${spec[4]} mm　·　载重 ${spec[5]} kg</small><div class="ot-grid">${card(spec,false)}${card(spec,true)}</div></div>`).join('')}`;
+    ${fleet.map(spec=>`<div class="ot-cabinet"><div class="ot-actions"><b>${spec[0]}</b><a href="https://www.hapag-lloyd.com/en/services-information/cargo-fleet/container/${spec[6]}.html" target="_blank" rel="noopener noreferrer">柜型参考 ↗</a></div><small>内长 × 宽 × 高　${spec.slice(1,4).join(' × ')} mm　·　门高 ${spec[4]} mm　·　载重 ${spec[5]} kg</small><div class="ot-grid">${card(spec,false)}${card(spec,true)}</div></div>`).join('')}</details>`;
+  el.querySelector('[data-counts]').innerHTML=fleet.map(([name],i)=>`<div><b>${name}</b>${plans.slice(i*2,i*2+2).map(c=>`<span>${c.loose?'散装':'带板'} · ${c.error||c.count+' 柜'}</span>`).join('')}</div>`).join('');
+  const fold=el.querySelector('details');
+  function draw(){
+    if(!fold.open)return;
+    fold.querySelectorAll('[data-floor]:empty').forEach(host=>{
+      const c=plans[+host.dataset.floor];
+      host.innerHTML=floorView(c,false)+(c.count>1?floorView(c,true):'');
+    });
+  }
+  fold.ontoggle=draw;
+  if(expanded){fold.open=true;draw();}
   el.querySelector('[data-copy-all]').onclick=e=>copy(e.currentTarget,[`外箱 ${v.w} × ${v.h} × ${v.z} mm`,p?.summary||'带板不可用',...notes,'估算值，需复核实际柜型、载重和堆码安全。'].join('\n'));
 }
 function sketch(v,p,side){
@@ -344,10 +360,14 @@ function mixResults(out,rows,v){
     out.querySelectorAll('[data-idx]').forEach(b=>b.setAttribute('aria-pressed',results[b.dataset.idx]===p));
     const label=`${p.name} · ${p.loose?'散装':'带板'} · ${p.bins.length} 柜 · ${p.cbm.toFixed(2)} CBM`;
     const weight=p.weighed?`本柜约 ${bin.kg.toFixed(1)} / ${p.payload} kg`:'重量未填全，仅按已知重量试排';
+    const expanded=!!panel.querySelector('details[open]');
     panel.innerHTML=`<div class="ot-actions"><b>${label}</b><select aria-label="选择查看的柜号">${p.bins.map((_,j)=>`<option value="${j}" ${k===j?'selected':''}>第 ${j+1} 柜 / 共 ${p.bins.length} 柜</option>`).join('')}</select></div>
       <small>内尺寸 ${p.L} × ${p.B} × ${p.Z} mm · 门高 ${p.door} mm · ${weight}</small>
       <div class="ot-mix-key">${mixBreakdown(bin,rows).map(r=>`<div><b style="background:${mixColors[r.i]}">${String.fromCharCode(65+r.i)}</b><strong>${esc(r.name)}</strong>　${r.qty} 台 · ${r.boxes} 箱 · ${r.positions} ${unit} · 最高 ${r.height} mm<small>${p.loose?'每列最多 '+p.plans[r.i].per+' 箱':'每层 '+p.plans[r.i].n+' 箱 · 每板最多 '+p.plans[r.i].per+' 箱'} · 外箱 ${[rows[r.i].w,rows[r.i].h,rows[r.i].z].join(' × ')} mm</small></div>`).join('')}</div>
-      ${mixDrawing(p,bin,rows)}<button class="primary">复制所有柜的装箱清单</button>`;
+      <details class="ot-fold"><summary>本柜摆放图</summary><div data-drawing></div></details><button class="primary">复制所有柜的装箱清单</button>`;
+    const fold=panel.querySelector('details'),host=fold.querySelector('[data-drawing]');
+    fold.ontoggle=()=>{if(fold.open&&!host.firstChild)host.innerHTML=mixDrawing(p,bin,rows);};
+    if(expanded){fold.open=true;fold.ontoggle();}
     panel.querySelector('select').onchange=e=>draw(p,+e.target.value);
     panel.querySelector('button').onclick=e=>copy(e.currentTarget,[label,...p.bins.map((b,j)=>`第 ${j+1} 柜${p.weighed?' · '+b.kg.toFixed(1)+' kg':' · 重量待复核'}\n`+mixBreakdown(b,rows).map(r=>`${r.name}　${r.qty} 台 / ${r.boxes} 箱 / ${r.positions} ${unit} / 最高 ${r.height} mm`).join('\n'))].join('\n'));
   }

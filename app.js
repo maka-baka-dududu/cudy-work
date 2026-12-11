@@ -479,6 +479,11 @@
     return new TextDecoder().decode(plain).trim();
   }
 
+  let vaultRequest;
+  function ensureVault() {
+    if (!vaultRequest || state.vaultUnavailable) vaultRequest = loadVault();
+    return vaultRequest;
+  }
   async function loadVault() {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 6500);
@@ -501,6 +506,7 @@
   }
 
   async function ghApi(url, opts = {}) {
+    const session = state.token;
     const res = await fetch(url, {
       ...opts,
       headers: {
@@ -511,6 +517,7 @@
       },
     });
     const data = await res.json().catch(() => ({}));
+    if (session !== state.token) throw new Error('会话已切换');
     if (res.status === 401 || (res.status === 403 && (!opts.method || opts.method === 'GET'))) {
       state.token = '';
       clearStoredToken();
@@ -567,7 +574,7 @@
   const vpnGuidesURL = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${VPN_GUIDES_PATH}`;
 
   async function readVpnGuides() {
-    const result = await ghApi(vpnGuidesURL + '?ref=main&t=' + Date.now(), { cache: 'no-store' });
+    const result = await ghApi(vpnGuidesURL + '?ref=main&t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(15000) });
     if (result.status === 404) return { teamRules: [], sha: '' };
     if (!result.ok) throw new Error('暂时无法读取 VPN 资料');
     const document = JSON.parse(b64ToUtf8(result.data.content || ''));
@@ -591,6 +598,7 @@
       });
       if ([409, 422].includes(result.status)) continue;
       if (!result.ok) throw new Error(result.data.message || 'VPN 资料保存失败');
+      guideVersion++;
       state.vpnGuides = next;
       render();
       return true;
@@ -598,14 +606,27 @@
     throw new Error('其他成员刚更新了 VPN 资料，请刷新后重试');
   }
 
+  let guideRequest, guideVersion = 0, lastSync = 0;
+  function refreshGuides() {
+    const token = state.token, version = ++guideVersion;
+    guideRequest = readVpnGuides().then(result => {
+      if (version !== guideVersion || token !== state.token) return;
+      state.vpnGuides = result.teamRules;
+      if (!state.busy && (state.tab === 'home' || state.tab === 'rules')) render();
+      else modalEl.dispatchEvent(new Event('team-data-updated'));
+    }).catch(() => {});
+  }
   async function loadData(silent = false) {
     if (!state.token) return;
-    void loadMeetings();
+    const session = state.token;
+    if (state.tab === 'meetings' || document.getElementById('teamSearchInput')) void loadMeetings();
     state.busy = true;
     if (!silent) render();
     try {
       const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${DATA_PATH}?ref=main&t=${Date.now()}`;
-      const { ok, data } = await ghApi(url, { cache: 'no-store' });
+      const primary = ghApi(url, { cache: 'no-store', signal: AbortSignal.timeout(20000) });
+      refreshGuides();
+      const { ok, data } = await primary;
       if (!ok) throw new Error(data.message || '读取私有数据失败');
       let b64 = data.content || '';
       if (!b64 && data.git_url) {
@@ -613,16 +634,16 @@
         if (!blobRes.ok) throw new Error(blobRes.data?.message || '读取大体积私有数据失败');
         b64 = blobRes.data?.content || '';
       }
+      if (session !== state.token) return;
       const parsed = JSON.parse(b64ToUtf8(b64));
       state.sha = data.sha || '';
       state.customers = Array.isArray(parsed.customers) ? parsed.customers : [];
       state.odmCustomers = Array.isArray(parsed.odmCustomers) ? parsed.odmCustomers : [];
       state.catalogNotes = (parsed.catalogNotes && typeof parsed.catalogNotes === 'object' && !Array.isArray(parsed.catalogNotes)) ? parsed.catalogNotes : {};
       state.teamRules = Array.isArray(parsed.teamRules) ? parsed.teamRules : [];
-      const vpnGuides = await readVpnGuides().catch(() => null);
-      if (vpnGuides) state.vpnGuides = vpnGuides.teamRules;
       state.teamDiscussions = Array.isArray(parsed.teamDiscussions) ? parsed.teamDiscussions : [];
       state.updatedAt = parsed.updatedAt || '';
+      lastSync = Date.now();
       state.loaded = true;
       return true;
     } catch (e) {
@@ -828,15 +849,15 @@
         </main>`;
       return;
     }
-    const hasVault = Boolean(state.vault);
+    const config = ensureVault();
     appEl.innerHTML = `
       <main class="login-shell">
         <form class="login-card" id="loginForm">
           <span class="login-badge">Cudy Workspace · 团队协同</span>
           <h1 style="margin-bottom:8px">CudyODM客户工作台</h1>
           <p class="muted" style="margin:0 0 18px;font-size:12.5px">输入团队密码即可进入 · 全员可查看、新增与编辑客户资料</p>
-          <label for="passcodeInput">${hasVault ? '团队访问密码' : '团队密码 / 专用 Token'}</label>
-          <input id="passcodeInput" name="passcode" type="password" autocomplete="current-password" required placeholder="${hasVault ? '输入团队密码…' : '输入密码或 github_pat_…'}">
+          <label for="passcodeInput">团队访问密码</label>
+          <input id="passcodeInput" name="passcode" type="password" autocomplete="current-password" required placeholder="输入团队密码…">
           <label for="editorInput" style="margin-top:10px">你的称呼（选填，用于记录谁修改了资料）</label>
           <input id="editorInput" name="editor" type="text" maxlength="30" value="${esc(state.editor)}" placeholder="例如：Louie、小王…">
           <button type="submit" class="primary">进入工作台</button>
@@ -857,11 +878,15 @@
         let token = '';
         if (/^(github_pat_|ghp_)/.test(raw)) {
           token = raw;
-        } else if (state.vault) {
-          token = await decryptVault(state.vault, raw);
         } else {
-          errEl.textContent = '尚未配置团队密码，请先由管理员绑定专用访问令牌';
-          return;
+          errEl.textContent = '正在验证…';
+          await (state.vaultUnavailable ? ensureVault() : config);
+          if (!state.vault) {
+            errEl.textContent = state.vaultUnavailable ? '登录配置加载失败，请重试' : '尚未配置团队密码，请联系管理员';
+            return;
+          }
+          token = await decryptVault(state.vault, raw);
+          if (!form.isConnected) return;
         }
         state.token = token;
         try { localStorage.setItem(TOKEN_KEY, token); } catch { /* Use this tab's session. */ }
@@ -1829,6 +1854,11 @@
 
   function render() {
     if (!state.token) {
+      guideVersion++;
+      state.loaded=false;
+      state.sha='';
+      state.odmCustomers=[]; state.customers=[]; state.teamRules=[]; state.vpnGuides=[];
+      state.teamDiscussions=[]; state.catalogNotes={}; state.updatedAt='';
       meetingRequest++;
       state.meetings = []; state.meetingReady = false; state.meetingError = false;
       if (modalEl.querySelector('.minute-demo, .odm-tools')) modalEl.close();
@@ -1852,7 +1882,7 @@
           </div>
           <div class="topbar-right">
             ${state.tab !== 'home' ? '<button type="button" class="ghost-btn" onclick="CudyApp.openSearch()" title="工作台搜索（Ctrl / ⌘ K）">搜索</button>' : ''}
-            <button type="button" class="sync-pill sync-pill-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="点击拉取同事最新修改"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : `已同步 ${timeLabel} ↻`}</button>
+            <button type="button" class="sync-pill sync-pill-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="点击拉取同事最新修改"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : !state.loaded ? '同步失败，点击重试' : `已同步 ${timeLabel} ↻`}</button>
             <button type="button" class="ghost-btn" onclick="CudyApp.setEditorName()" title="设置当前操作人称呼">${state.editor ? `👤 ${esc(state.editor)}` : '👤 称呼'}</button>
             <button type="button" class="ghost-btn" onclick="CudyApp.logout()">退出</button>
           </div>
@@ -2068,6 +2098,7 @@
     }, { once: true });
     draw();
     input.focus();
+    void loadMeetings();
     void ensureCatalogLoaded();
   }
 
@@ -2077,10 +2108,28 @@
     openTeamSearch();
   });
 
+  let toolboxRequest;
+  function ensureToolbox() {
+    if (window.ODMTools) return Promise.resolve();
+    return toolboxRequest ||= new Promise((resolve,reject)=>{
+      const script = document.createElement('script');
+      script.src = './toolbox.js?v=7';
+      script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
+      script.onload = () => window.ODMTools ? resolve() : script.onerror();
+      document.head.append(script);
+    });
+  }
+  let toolClick=0;
   window.CudyApp = {
     async tools(mode) {
       if (!state.token || modalEl.open) return;
-      if (!window.ODMTools) return toast('工具箱加载失败，请刷新重试');
+      const click=++toolClick, session=state.token;
+      const indicator=setTimeout(()=>{if(click===toolClick) toast('正在加载工具箱…');},500);
+      try {
+        await Promise.all([ensureToolbox(),mode===3&&!toolboxPlan()?guideRequest:null]);
+      } catch (err) { toast(err.message); return; }
+      finally { clearTimeout(indicator); }
+      if (click!==toolClick || session!==state.token || modalEl.open) return;
       window.ODMTools.open(modalEl,mode,state.catData?.products || [],verifiedCatalogChips,{
         plan: toolboxPlan,
         feedback: { read:toolFeedback, post:postToolFeedback, author:state.editor || '团队成员',
@@ -3315,17 +3364,16 @@
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.token && !state.busy && !isEditingActive()) loadData(true);
+    if (document.visibilityState === 'visible' && state.token && !state.busy && Date.now()-lastSync>30000 && !isEditingActive()) loadData(true);
   });
 
   setInterval(() => {
-    if (document.visibilityState === 'visible' && state.token && !state.busy && !isEditingActive()) loadData(true);
+    if (document.visibilityState === 'visible' && state.token && !state.busy && Date.now()-lastSync>30000 && !isEditingActive()) loadData(true);
   }, 60000);
 
   (async () => {
-    await loadVault();
-    render();
     if (state.token) await loadData();
+    else render();
   })().catch(error => {
     console.error('工作台初始化失败', error);
     const status = document.getElementById('boot-status');

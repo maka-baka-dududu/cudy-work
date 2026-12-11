@@ -125,3 +125,11 @@ dialog:has(.odm-tools){padding:14px}
 .ot-mix-map svg{width:100%;display:block;margin:6px auto;background:#e4eaf2;border:1px solid #8394ac;border-right:5px double #455772}
 [data-mixed] button:disabled{opacity:.6;cursor:default}
 @media(max-width:740px){.ot-mix-inputs,.ot-mix-settings{grid-template-columns:repeat(3,minmax(0,1fr))}.ot-mix-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.ot-mix-key{grid-template-columns:1fr}.ot-mix-row,.ot-mix-map{padding:8px}.ot-mix-row .ot-actions{gap:3px}.ot-mix-row .ot-actions button{padding:6px}}
+.ot-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.ot-counts>div{padding:10px;background:#f6f9fc;border-radius:10px}
+.ot-counts span{display:block;font-size:13px;color:#2456ae}
+.ot-counts span:last-child{color:#08766f}
+.odm-tools .ot-fold>summary{background:#edf4ff;color:#174fad;padding:10px 13px;border-radius:9px;margin:12px 0}
+.ot-fold>summary::after{content:"展开";float:right;font-size:13px}
+.ot-fold[open]>summary::after{content:"收起"}
+@media(max-width:520px){.ot-counts{gap:4px}.ot-counts>div{padding:6px}.ot-counts span{font-size:12px}}
