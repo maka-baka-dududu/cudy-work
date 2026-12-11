@@ -236,21 +236,37 @@
         if (t) blocks.push({ type: 'text', text: t });
       }
     }
-    const inlineRich = s => linkify(s).replace(/\*\*([^*\n]{1,60})\*\*/g, '<b>$1</b>');
+    const linkButton = s => {
+      let url;
+      try { url = new URL(s); } catch { return esc(s); }
+      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return esc(s);
+      const dl = appDeepLink(s);
+      if (dl) {
+        return `<span class="tbl-link-group"><a class="tbl-link-btn" href="${esc(dl.href)}" target="_blank" rel="noopener noreferrer" title="在客户端打开">${dl.label}</a><a class="tbl-link-sub" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="在浏览器网页打开">网页</a></span>`;
+      }
+      if (url.hostname === 'doc.weixin.qq.com') {
+        return `<span class="tbl-link-group"><a class="tbl-link-btn" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="${esc(s)}">打开企微表格 ↗</a><button type="button" class="ghost-btn tbl-copy-mini" data-copy="${esc(s)}" onclick="event.stopPropagation();CudyApp.copyText(this)">复制链接</button></span>`;
+      }
+      return `<a class="tbl-link-btn" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="${esc(s)}">打开链接 ↗</a>`;
+    };
+    // Format plain text separately so email and bold markup never alter a URL.
+    const inlineRich = line => {
+      const plain = value => linkify(value).replace(/\*\*([^*\n]{1,60})\*\*/g, '<b>$1</b>');
+      let html = '', pos = 0;
+      for (const match of line.matchAll(/https?:\/\/[^\s<>"'，。；、！？（）【】「」]+/gi)) {
+        let url = match[0].replace(/[.,;!]+$/, '');
+        const extra = url.split(')').length - url.split('(').length;
+        if (extra > 0) url = url.replace(/\)+$/, tail => tail.slice(extra));
+        html += plain(line.slice(pos, match.index)) + linkButton(url);
+        pos = match.index + url.length;
+      }
+      return html + plain(line.slice(pos));
+    };
     const renderCell = (val, colHeader) => {
       const h = String(colHeader || '').trim();
       const s = String(val || '').trim();
       if (!s) return '<span class="muted">—</span>';
-      if (/^https?:\/\/\S+$/i.test(s)) {
-        const dl = appDeepLink(s);
-        if (dl) {
-          return `<div class="tbl-link-group"><a class="tbl-link-btn" href="${esc(dl.href)}" target="_blank" rel="noopener noreferrer" title="在客户端打开">${dl.label}</a><a class="tbl-link-sub" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="在浏览器网页打开">网页</a></div>`;
-        }
-        if (/doc\.weixin\.qq\.com/i.test(s)) {
-          return `<div class="tbl-link-group"><a class="tbl-link-btn" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="${esc(s)}">打开企微表格 ↗</a><button type="button" class="ghost-btn tbl-copy-mini" data-copy="${esc(s)}" onclick="event.stopPropagation();CudyApp.copyText(this)">复制链接</button></div>`;
-        }
-        return `<a class="tbl-link-btn" href="${esc(s)}" target="_blank" rel="noopener noreferrer" title="${esc(s)}">打开链接 ↗</a>`;
-      }
+
       if (/^\\\\[^\\]+\\/.test(s)) {
         return `<div class="tbl-path-cell"><code title="${esc(s)}">${esc(s)}</code><button type="button" class="ghost-btn tbl-copy-mini" data-copy="${esc(s)}" onclick="event.stopPropagation();CudyApp.copyText(this)">复制路径</button></div>`;
       }
@@ -289,7 +305,7 @@
       const cols = Math.max(b.header.length, ...b.rows.map(r => r.length));
       const pad = row => Array.from({ length: cols }, (_, idx) => row[idx] || '');
       const hdr = pad(b.header);
-      return `<div class="team-table-wrap"><table class="team-table"><thead><tr>${hdr.map(c => `<th>${linkify(c)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r => `<tr>${pad(r).map((c, idx) => `<td>${renderCell(c, hdr[idx])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      return `<div class="team-table-wrap"><table class="team-table"><thead><tr>${hdr.map(c => `<th>${inlineRich(c)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r => `<tr>${pad(r).map((c, idx) => `<td>${renderCell(c, hdr[idx])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     }).join('');
   }
   function parseMailParts(raw) {
