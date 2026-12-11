@@ -1043,8 +1043,13 @@
       ${groups || `<div class="card empty">${state.loaded ? '没有匹配的 ODM 客户。' : '正在加载 ODM 数据…'}</div>`}`;
   }
 
-  async function ensureCatalogLoaded() {
-    if (state.catData || state.catLoading) return;
+  let catalogRequest;
+  function ensureCatalogLoaded() {
+    if (state.catData) return Promise.resolve();
+    if (!state.catLoading) catalogRequest = loadCatalog();
+    return catalogRequest;
+  }
+  async function loadCatalog() {
     state.catLoading = true;
     state.catError = '';
     try {
@@ -1704,6 +1709,12 @@
         </button>
       </section>
 
+      <section class="ot-home">
+        <b>商务工具箱</b>
+        <button onclick="CudyApp.tools(0)">智能装柜</button>
+        <button onclick="CudyApp.tools(1)">单据核对</button>
+        <button onclick="CudyApp.tools(2)">产品选型</button>
+      </section>
       <section class="home-bento">
         <div class="home-bento-modules is-2x2">
           <button type="button" class="module-card" onclick="CudyApp.openOdmPreset('all','all')">
@@ -1788,7 +1799,7 @@
     if (!state.token) {
       meetingRequest++;
       state.meetings = []; state.meetingReady = false; state.meetingError = false;
-      if (modalEl.querySelector('.minute-demo')) modalEl.close();
+      if (modalEl.querySelector('.minute-demo, .odm-tools')) modalEl.close();
       if (document.getElementById('teamSearchInput')) {
         modalEl.close();
         modalEl.removeAttribute('aria-labelledby');
@@ -2026,6 +2037,16 @@
   });
 
   window.CudyApp = {
+    async tools(mode) {
+      if (!state.token || modalEl.open) return;
+      if (!window.ODMTools) return toast('工具箱加载失败，请刷新重试');
+      if (!state.catData) {
+        toast('正在读取产品规格库…');
+        await Promise.race([ensureCatalogLoaded(), new Promise(resolve=>setTimeout(resolve,8000))]);
+      }
+      if (state.token && !modalEl.open && state.tab === 'home')
+        window.ODMTools.open(modalEl,mode,state.catData?.products || [],verifiedCatalogChips);
+    },
     openSearch: openTeamSearch,
     previewMeeting,
     async downloadMailAttachment(button) {

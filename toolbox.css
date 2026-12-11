@@ -1,0 +1,39 @@
+.ot-home,.ot-actions,.odm-tools nav{display:flex;align-items:center;gap:10px}
+.ot-home{margin:0 0 20px;background:white;padding:14px 20px;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+.ot-home b{margin-right:auto;font-size:16px}
+.ot-home button,.odm-tools nav button{color:#174fad;font-weight:600;background:#f1f6ff;border-color:transparent}
+.ot-home button:hover,.odm-tools nav button[aria-pressed=true]{background:#1d54c3;color:white}
+dialog:has(.odm-tools){width:min(1060px,calc(100vw - 24px));max-width:1060px;color:var(--ink)}
+.ot-actions{justify-content:space-between}
+.odm-tools h2{margin:0;font-size:22px}
+.odm-tools nav{margin:16px 0 6px}
+.odm-tools small{display:block;color:#59677c;margin:5px 0 10px;font-size:12px}
+.odm-tools section{margin:16px 0 0}
+.ot-grid,.ot-fields,.ot-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.ot-fields,.ot-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.odm-tools label{font-weight:600;font-size:13px;display:block}
+.odm-tools :is(select,input,textarea){display:block;margin-top:6px;font-weight:400;min-width:0;font-size:14px}
+.odm-tools textarea{height:155px;resize:vertical}
+.ot-box{padding:16px;border-radius:14px;border:1px solid #dbe3f0;background:#f8faff;overflow-wrap:anywhere;margin-bottom:10px}
+.ot-picture svg{display:block;margin:6px auto;height:160px;width:100%}
+.ot-picture+small{text-align:center}
+.ot-box pre{white-space:pre-wrap;font:inherit;line-height:1.85}
+.ot-stats>div{background:white;border:1px solid var(--line);padding:8px;border-radius:10px;font-size:12px}
+.ot-stats strong{display:block;color:#174fad;font-size:14px}
+.ot-stats small{margin:0;font-size:11px}
+.ot-table{max-height:45vh;overflow:auto}
+.ot-table table{width:100%;min-width:460px;border-collapse:collapse;table-layout:fixed}
+.ot-table :is(th,td){text-align:left;white-space:normal;overflow-wrap:anywhere;padding:8px;border-bottom:1px solid var(--line)}
+.ot-table thead th{background:#f5f7fc;position:sticky;top:0}
+.ot-table :is(th,td):last-child{width:90px}
+.ot-good{color:#047756}.ot-warn{color:#9a5200}.ot-fail{color:#b42318}
+.odm-tools [hidden]{display:none}
+@media(max-width:740px){
+.ot-home{flex-wrap:wrap;padding:12px}.ot-home b{width:100%}
+.ot-home button,.odm-tools nav button{flex:1;padding:8px 2px;font-size:13px}
+.ot-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+dialog:has(.odm-tools){padding:14px}
+.odm-tools :is(input,textarea,select){font-size:16px;padding:7px}
+.ot-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ot-box{padding:10px}.ot-stats{gap:4px}.ot-stats>div{padding:5px}
+}

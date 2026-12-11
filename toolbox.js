@@ -1,0 +1,344 @@
+(() => {
+'use strict';
+const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const labels = ['智能装柜','单据核对','产品选型'];
+function layout(W,H,w,h) {
+  let best=[];
+  for(const swap of [false,true]){
+    const [X,Y]=swap?[H,W]:[W,H];
+    for(let i=0;i<=Math.floor(Y/h);i++){
+      const j=Math.floor((Y-i*h)/w);
+      const count=i*Math.floor(X/w)+j*Math.floor(X/h);
+      if(count<=best.length) continue;
+      if(count>1000) throw Error('单层箱数过多，请检查尺寸单位。');
+      best=[];
+      for(let r=0;r<i+j;r++){
+        const [a,b,y]=r<i?[w,h,r*h]:[h,w,i*h+(r-i)*w];
+        for(let x=0;x+a<=X;x+=a) best.push(swap?[y,x,b,a]:[x,y,a,b]);
+      }
+    }
+  }
+  return best;
+}
+function loadPlan(v){
+  const {qty,pcs,w,h,z,W,H,base,cap,limit,kg,tare}=v;
+  if(![qty,pcs,w,h,z,W,H,base,cap,limit].every(n=>Number.isSafeInteger(n)&&n>0) ||
+    Math.max(W,H,w,h,z,base,limit)>20000 || qty>1e9 || cap>100 || pcs>1e6 ||
+    ![kg,tare].every(n=>Number.isFinite(n)&&n>=0&&n<100000)) throw Error('请检查数量、重量和尺寸，长度用正整数毫米。');
+  const boxes=layout(W,H,w,h), n=boxes.length, layers=Math.min(cap,Math.floor((limit-base)/z));
+  if(!n || layers<1) throw Error('当前板面或限高放不下一箱，请检查尺寸。');
+  const total=Math.ceil(qty/pcs), per=n*layers, full=Math.floor(total/per), rest=total%per;
+  const tail=Math.ceil(rest/n), count=full+Number(!!rest), height=base+layers*z, last=base+tail*z;
+  const cbm=W*H*(full*height+(rest?last:0))/1e9;
+  const weight=kg&&tare?kg*total+tare*count:0;
+  const summary=`${qty.toLocaleString('en-US')} 台 = ${total} 箱（${pcs} 台/箱）${qty%pcs?'，末箱 '+qty%pcs+' 台':''}
+栈板尺寸 ${W} × ${H} mm，空板高 ${base} mm
+每层 ${n} 箱${full?`，满板 ${layers} 层，每板 ${per} 箱，含板高 ${height} mm，共 ${full} 板`:''}${rest?`\n尾板 ${rest} 箱，堆 ${tail} 层，含板高 ${last} mm，共 1 板`:''}
+合计 ${count} 板，带板约 ${cbm.toFixed(2)} CBM${weight?'，估算毛重 '+weight.toFixed(1)+' kg':''}`;
+  const rows=[['20GP',5900,2280,28000],['40GP',12032,2280,26000],['40HQ',12032,2597,26000]].map(([name,len,door,payload])=>{
+    let slots=layout(len,2352,W,H).length;
+    const maxKg=kg&&tare?kg*(full?per:rest)+tare:0;
+    if(maxKg) slots=Math.min(slots,Math.floor(payload/maxKg));
+    const reason=(full?height:last)>door?'超门高':!slots?'尺寸或重量超限':`${slots} 板/柜 · ${Math.ceil(count/slots)} 柜`;
+    return `<div><strong>${name}</strong>${reason}<small>门高 ${door} mm · 按 ${payload/1000} t</small></div>`;
+  }).join('');
+  return {boxes,summary,cbm,rows,n,full,rest,layers,tail};
+}
+function sketch(v,p,side){
+  let {W,H,z,base}=v;
+  const count=p.full?p.layers:p.tail;
+  const shapes=[];
+  if(!side || p.n*count>3000){
+    p.boxes.forEach(([x,y,w,h],i)=>shapes.push(`<rect x="${x+2}" y="${y+2}" width="${Math.max(1,w-4)}" height="${Math.max(1,h-4)}" rx="9" fill="${w===v.w?'#c8dcff':'#a0e4dc'}" stroke="#fff"/><text x="${x+w/2}" y="${y+h/2}" font-size="${Math.min(w,h)/4}" text-anchor="middle" dominant-baseline="middle" fill="#153968">${i+1}</text>`));
+    return `<svg viewBox="0 0 ${W} ${H}" aria-label="单层俯视图"><rect width="100%" height="100%" fill="#e3e8ef"/>${shapes.join('')}</svg>`;
+  }
+  const point=(x,y,h)=>[x-y,(x+y)*.44-h].join(',');
+  function box(x,y,w,d,b,t,colors){
+    const face=(pts,j)=>shapes.push(`<polygon points="${pts.join(' ')}" fill="${colors[j]}" stroke="white" stroke-width="2"/>`);
+    const xy=[[x,y],[x+w,y],[x+w,y+d],[x,y+d]], top=xy.map(([a,c])=>point(a,c,b+t)), bot=xy.map(([a,c])=>point(a,c,b));
+    face(top,0);
+    for(let i=1;i<=2;i++) face([top[i],top[i+1],bot[i+1],bot[i]],i);
+  }
+  box(0,0,W,H,-base,base,['#eddcbf','#ba9766','#d8b483']);
+  const ordered=p.boxes.map((b,i)=>[...b,i]).sort((a,b)=>a[0]+a[1]-b[0]-b[1]);
+  for(let k=0;k<count;k++) for(const [x,y,w,d,i] of ordered){
+    if(!p.full && k*p.n+i>=p.rest) continue;
+    box(x,y,w,d,k*z,z,w===v.w?['#d2e4ff','#6996e3','#9abffa']:['#c5f4ee','#44a59e','#84d3c7']);
+  }
+  return `<svg viewBox="${-H-10} ${-z*count-10} ${W+H+20} ${(W+H)*.44+base+z*count+20}" aria-label="堆码示意图">${shapes.join('')}</svg>`;
+}
+function pack(p){
+  const rows=(p.specs||[]).flatMap(s=>s.rows);
+  const get=k=>rows.filter(r=>r[0]===k).map(r=>r[1]).join(' ');
+  const dims=[...get('Carton Dimension').matchAll(/([\d.]+)\s*[×x]\s*([\d.]+)\s*[×x]\s*([\d.]+)\s*(mm|cm)/gi)];
+  const units=get('Units per Carton').trim();
+  if(dims.length!==1||!/^\d+$/.test(units))return null;
+  const d=dims[0];
+  return [units,...d.slice(1,4).map(n=>Math.ceil(+n*(d[4].toLowerCase()==='cm'?10:1)-1e-7))];
+}
+function freight(el,products){
+  const options=products.map(p=>[p.model,pack(p)]).filter(x=>x[1]).sort((a,b)=>a[0].localeCompare(b[0]));
+  const fields=[['qty','订单数量 · 台',3000],['pcs','每箱台数',40],['cap','最多堆几层',6],['w','箱长 mm',415],['h','箱宽 mm',297],['z','箱高 mm',283],['W','板长 mm',1200],['H','板宽 mm',1000],['base','空板高 mm',150],['limit','含板限高 mm',2000],['kg','每箱毛重 kg',''],['tare','空板重 kg','']];
+  el.innerHTML=`<div class="ot-grid"><div><label>从规格库带入外箱数据<select><option value="">手填 / 示例尺寸</option>${options.map(([m],i)=>`<option value="${i}">${esc(m)}</option>`).join('')}</select></label><small>仅列出包装规格唯一的型号，请按实际版本复核。</small><div class="ot-fields">${fields.map(([k,l,v])=>`<label>${l}<input type="number" name="${k}" min="0" step="any" value="${v}" placeholder="选填"></label>`).join('')}</div></div>
+  <div class="ot-box"><div class="ot-actions"><b>装柜估算</b><button data-view>看堆码</button></div><div data-plan></div></div></div><small>纸箱直立，允许水平转向，按混合行列试排，整板单层装柜。未计装卸预留和纸箱抗压，重量填写完整后按最重板保守估算。柜型参数为示例，出货前请向货代确认。</small>`;
+  const out=el.querySelector('[data-plan]'), toggle=el.querySelector('[data-view]');
+  let side=false;
+  function run(){
+    try{
+      const v=Object.fromEntries(Array.from(el.querySelectorAll('input'),x=>[x.name,+x.value]));
+      const p=loadPlan(v);
+      out.innerHTML=`<div class="ot-picture">${sketch(v,p,side)}</div><small>${side&&p.n*(p.full?p.layers:p.tail)<=3000?(p.full?'满板':'尾板'):'每层俯视'} · 灰色为余量</small><pre>${p.summary}</pre><div class="ot-stats">${p.rows}</div><small>${v.kg&&v.tare?'按整箱毛重估算':'未校验重量，请填写箱重和板重'}</small><button class="primary">复制装柜结果</button>`;
+      out.querySelector('button').onclick=e=>copy(e.currentTarget,p.summary);
+    }catch(e){out.textContent=e.message;}
+  }
+  el.querySelector('select').onchange=e=>{
+    if(e.target.value==='')return;
+    options[+e.target.value][1].forEach((n,i)=>el.querySelector('[name='+['pcs','w','h','z'][i]+']').value=n);
+    el.querySelector('[name=kg]').value='';
+    run();
+  };
+  toggle.onclick=()=>{side=!side;toggle.textContent=side?'看俯视':'看堆码';run();};
+  el.oninput=e=>{if(e.target.tagName==='INPUT'){if(['pcs','w','h','z'].includes(e.target.name))el.querySelector('select').value='';run();}};
+  run();
+}
+
+async function copy(button,value){
+  try{await navigator.clipboard.writeText(value);button.textContent='已复制';}
+  catch{button.textContent='请手动选择并复制';}
+}
+let excel;
+async function readFile(file){
+  if(file.size>12*1024*1024)throw Error('请使用 12 MB 以内的文件。');
+  if(/\.(txt|csv|tsv)$/i.test(file.name))return file.text();
+  const buf=await file.arrayBuffer(), lines=[];
+  if(/\.xlsx$/i.test(file.name)){
+    const dv=new DataView(buf);
+    let end=dv.byteLength-22;
+    while(end>=0&&dv.getUint32(end,true)!==0x06054b50)end--;
+    if(end<0)throw Error('无法读取 Excel 文件。');
+    let pos=dv.getUint32(end+16,true),sum=0;
+    for(let i=0;i<dv.getUint16(end+10,true);i++){
+      if(i>500||dv.getUint32(pos,true)!==0x02014b50||(sum+=dv.getUint32(pos+24,true))>32*1024*1024)throw Error('工作簿过大，请精简后再试。');
+      pos+=46+dv.getUint16(pos+28,true)+dv.getUint16(pos+30,true)+dv.getUint16(pos+32,true);
+    }
+    if(!window.ExcelJS)await (excel ||= new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.onload=resolve;script.onerror=()=>{excel=null;reject(Error('Excel 组件加载失败，请重试。'));};
+      script.src='./vendor/exceljs/exceljs.min.js';document.head.append(script);
+    }));
+    const wb=new window.ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    wb.eachSheet(sheet=>{
+      if(sheet.state!=='visible')return;
+      lines.push('【工作表 '+sheet.name+'】');
+      sheet.eachRow((row,n)=>{
+        if(row.hidden)return;
+        if(row.cellCount>250||lines.length>5000)throw Error('表格过大，请仅保留需要核对的区域。');
+        const cells=[];
+        row.eachCell((cell,j)=>{cells[j-1]=cell.text.replace(/[\t\n\r]/g,' ');});
+        lines.push('['+n+'] '+cells.join('\t'));
+      });
+    });
+  }else if(/\.pdf$/i.test(file.name)){
+    const lib=await import('./vendor/pdfjs/pdf.min.mjs');
+    lib.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.min.mjs',document.baseURI).href;
+    const task=lib.getDocument({data:new Uint8Array(buf),isEvalSupported:false,useSystemFonts:true,cMapUrl:new URL('./vendor/pdfjs/cmaps/',document.baseURI).href,cMapPacked:true});
+    try{
+      const pdf=await task.promise;
+      if(pdf.numPages>50)throw Error('请仅导入 50 页以内的 PDF。');
+      for(let i=1;i<=pdf.numPages;i++){
+        const page=await pdf.getPage(i),data=await page.getTextContent();
+        const rows=[];
+        for(const t of data.items.filter(t=>t.str?.trim()).sort((a,b)=>b.transform[5]-a.transform[5])){
+          if(!rows.length||Math.abs(rows.at(-1)[0].transform[5]-t.transform[5])>3)rows.push([]);
+          rows.at(-1).push(t);
+        }
+        if(!rows.length)throw Error('第 '+i+' 页未读到文字，扫描件请先转文字。');
+        lines.push('【第 '+i+' 页】',...rows.map(r=>r.sort((a,b)=>a.transform[4]-b.transform[4]).map(t=>t.str).join('\t')));
+      }
+    }finally{await task.destroy();}
+  }else throw Error('请选择 XLSX、文字 PDF、CSV 或 TXT。');
+  return lines.join('\n');
+}
+function source(el,title,hint,clear){
+  el.innerHTML=`<label>${title}<input type="file" accept=".txt,.csv,.tsv,.pdf,.xlsx"></label><small>文字 PDF、XLSX、CSV、TXT · 12 MB 以内</small><textarea maxlength="300000" aria-label="${title}" placeholder="${esc(hint)}"></textarea><small role="status"></small>`;
+  const input=el.querySelector('input'),area=el.querySelector('textarea'),msg=el.querySelector('[role]');
+  input.onchange=async()=>{
+    const file=input.files[0];if(!file)return;
+    area.value='';clear();input.disabled=area.disabled=true;msg.textContent='正在本机读取…';
+    try{
+      const content=await readFile(file);
+      if(!content.trim()||content.length>300000)throw Error('内容为空或超过 30 万字符，请分段粘贴。');
+      area.value=content;msg.textContent='已读取，可在上方修正文字。';
+    }catch(e){msg.textContent='读取失败，请检查文件或粘贴文字。'+e.message;}
+    finally{input.disabled=area.disabled=false;}
+  };
+  area.oninput=()=>{clear();msg.textContent='';};
+  return area;
+}
+const keys=[
+  ['型号','model(?: no\\.?)?|sku|型号|产品型号'],
+  ['数量','quantity|qty\\.?|数量|件数'],
+  ['单价','unit price|price|单价'],
+  ['金额','amount|total amount|grand total|total|总金额|合计金额|金额|总价'],
+  ['币种','currency|币种'],
+  ['付款条件','payment terms?|terms of payment|付款条件|付款方式'],
+  ['贸易条款','incoterms?|trade terms?|贸易条款'],
+  ['收款账号','bank account(?: number| no\\.?)?|account (?:no\\.?|number)|a/c no\\.?|银行账号|收款账号|账号'],
+  ['收款人','beneficiary(?: name)?|收款人|收款户名'],
+  ['箱数','cartons?|ctns|箱数'],
+  ['订单号','p\\.?o\\.?(?: number| no\\.?)?|订单号|采购单号']
+];
+function csvCells(s){
+  const fields=[''];
+  let quoted=false;
+  for(let i=0;i<s.length;i++){
+    if(s[i]==='"'){
+      if(quoted && s[i+1]==='"'){fields[fields.length-1]+='"';i++;}
+      else quoted=!quoted;
+    }else if(s[i]===','&&!quoted)fields.push('');
+    else fields[fields.length-1]+=s[i];
+  }
+  return fields;
+}
+function parseDoc(text){
+  const data=new Map(), add=(key,val,loc)=>{
+    if(!val)return;
+    if(!data.has(key))data.set(key,[]);
+    data.get(key).push({val,loc});
+  };
+  let section='',header;
+  text.split(/\r?\n/).forEach((line,i)=>{
+    if(/^【.*】$/.test(line)){section=line;header=null;return;}
+    const loc=section+(line.match(/^\[\d+\]/)?.[0]||'行 '+(i+1));
+    const s=line.replace(/^\[\d+\] /,'').normalize('NFKC').trimEnd();
+    if(!s.trim())return;
+    const cells=(s.includes('\t')?s.split('\t'):s.includes(',')?csvCells(s):s.split(/\s{2,}/)).map(x=>x.trim().replace(/^"|"$/g,''));
+    const cols=cells.map(c=>keys.findIndex(([,r])=>new RegExp('^(?:'+r+')$','i').test(c)));
+    if(cols.includes(0)&&cols.includes(1)){header=cols;return;}
+    if(header && cells[header.indexOf(0)] && /\d/.test(cells[header.indexOf(1)]||'') && !/^(total|合计|总计)/i.test(s.trim())){
+      const name=cells[header.indexOf(0)].toUpperCase();
+      if(cells.length>header.length){add(name+' · 列数异常，请检查',s,loc);return;}
+      header.forEach((k,j)=>{if(k>0)add(name+' · '+keys[k][0],cells[j],loc);});return;
+    }
+    for(const [label,pattern] of keys){
+      const m=s.trim().match(new RegExp('^(?:'+pattern+')(?:\\s*[:,=]\\s*|\\s+)(.+)$','i'));
+      if(m){
+        const val=m[1].trim();
+        if(label==='金额'&&/^amount\s/i.test(val))continue;
+        add(label,val,loc);header=null;break;
+      }
+    }
+  });
+  return data;
+}
+function norm(k,v){
+  let s=v.trim().toUpperCase().replace(/\s+/g,' ');
+  if(/收款账号$/.test(k))return s.replace(/[\s-]/g,'');
+  if(/数量|金额|单价|箱数/.test(k))return s.replace(/(\d),(?=\d{3}(?:\D|$))/g,'$1').replace(/(\.\d*?)0+(?=\D|$)/,'$1').replace(/\.(?=\D|$)/,'').replace(/\s*(PCS?|UNITS?)$/,'').trim();
+  return s;
+}
+function compare(a,b){
+  const A=parseDoc(a),B=parseDoc(b);
+  return [...new Set([...A.keys(),...B.keys()])].map(k=>{
+    const x=A.get(k)||[],y=B.get(k)||[];
+    const status=k.includes('列数异常')?'复核':!x.length||!y.length?'缺项':x.length>1||y.length>1?'多值复核':norm(k,x[0].val)===norm(k,y[0].val)?'一致':'差异';
+    return {k,x,y,status};
+  }).sort((a,b)=>Number(a.status==='一致')-Number(b.status==='一致'));
+}
+function docs(el){
+  el.innerHTML=`<p>核对 PO、PI、发票或装箱单。左右各导入一份，或粘贴“字段名 + 值”，商品明细请保留型号和数量表头。</p><div class="ot-grid"><div></div><div></div></div><button class="primary">开始核对</button><div data-result></div><small>仅核对识别出的字段。请对照原件复核，尤其是合并单元格、公式缓存值和长账号。收款信息有变化时，请通过已知联系方式向对方确认。</small>`;
+  const out=el.querySelector('[data-result]');
+  const [a,b]=Array.from(el.querySelectorAll('.ot-grid>div'),(d,i)=>source(d,i?'B · 待核单据':'A · 参考单据','Model: …\nQty: …\nUnit Price: …\nAmount: …',()=>out.replaceChildren()));
+  el.querySelector('button').onclick=()=>{
+    if(!a.value.trim()||!b.value.trim()){out.textContent='请先提供两份单据。';return;}
+    const diff=compare(a.value,b.value);
+    if(!diff.length){out.textContent='未提取到字段，请按示例分行补充，或粘贴含表头的表格。';return;}
+    const cell=arr=>arr.map(d=>esc(d.val)+'<small>'+esc(d.loc)+'</small>').join('')||'未识别';
+    out.innerHTML=`<p>共提取 ${diff.length} 项，${diff.filter(r=>r.status!=='一致').length} 项需复核。未列出的内容未核对。</p><div class="ot-table"><table><thead><tr><th>字段</th><th>参考 A</th><th>待核 B</th><th>结果</th></tr></thead><tbody>${diff.map(r=>`<tr><th>${esc(r.k)}</th><td>${cell(r.x)}</td><td>${cell(r.y)}</td><td class="${r.status==='一致'?'ot-good':'ot-warn'}">${r.status}</td></tr>`).join('')}</tbody></table></div>`;
+  };
+}
+
+function selectProducts(text,products,chips){
+  const q=text.normalize('NFKC').toUpperCase(),rules=[],pending=[];
+  const rule=(label,read,test,strict=true)=>rules.push({label,read,test,strict});
+  const m=q.match(/\b(AXE?|BE|AC)\s?(\d{3,5})\b/);
+  if(m)rule(m[1]+m[2],p=>p.title.match(/\b(?:AXE?|BE|AC)\d{3,5}\b/i)?.[0],x=>x.toUpperCase()===m[1]+m[2]);
+  const gen=q.match(/WI[\s-]?FI\s*([4567]E?)/);
+  if(gen)rule('Wi-Fi '+gen[1],p=>p.wifiGen,x=>x.toUpperCase().replace(/[- ]/g,'')==='WIFI'+gen[1]);
+  if(/路由器|\bROUTERS?\b/.test(q))rule('路由器',p=>p.cat,x=>['路由器','Mesh 套装','4G/5G 蜂窝'].includes(x));
+  if(/交换机|\bSWITCH(ES)?\b/.test(q))rule('交换机',p=>p.cat,x=>x==='交换机');
+  for(const [name,re] of [['Mesh',/MESH|组网/],['VPN',/\bVPN\b/],['PoE',/\bPOE\b/],['TR-069',/TR[\s-]?069/],['OpenWrt',/OPENWRT/]]){
+    if(re.test(q))rule(name,p=>p.features?.includes(name)?name:null,()=>true);
+  }
+  for(const [name,re] of [['瑞昱',/REALTEK|瑞昱|瑞雨|RTL\d+/],['联发科',/MEDIATEK|\bMTK\b|联发科|MT\d{4}/],['高通',/QUALCOMM|高通/]]){
+    if(!re.test(q))continue;
+    const role=/(网口芯片|以太网芯片|PHY\b)/.test(q)?'网口':/WI[\s-]?FI\s*(芯片|CHIP)/.test(q)?'Wi-Fi':'主控';
+    const part=q.match(/\b(?:RTL|MT)\d{4}\w*/)?.[0];
+    rule(role+' '+(part||name),p=>chips[p.id]?.find(c=>c[0].includes(role))?.[1],x=>x.toUpperCase().includes(part||name));
+  }
+  for(const [k,field] of [['RAM','ramMb'],['FLASH','flashMb']]){
+    const r=q.match(new RegExp(k+'\\s*[:≥=]?\\s*(\\d+)\\s*MB'))||q.match(new RegExp('(\\d+)\\s*MB\\s*(?:DDR\\d?\\s*)?'+k));
+    if(r)rule(k+' ≥ '+r[1]+' MB',p=>p[field],x=>+x>=+r[1]);
+  }
+  for(const band of [...new Set(q.match(/\b[BN]\d{1,3}\b/g)||[])]){
+    rule(band+'（需核地区版）',p=>p.cellBands,x=>[...x.toUpperCase().matchAll(/\b([BN])(\d+(?:\/\d+)*)/g)].some(a=>a[1]===band[0]&&a[2].split('/').includes(band.slice(1))),false);
+  }
+  const model=q.match(/\b(?:WR|TR|LT|P|M|AP|RE|GS|FS|X)\d{1,5}[A-Z]*\b/)?.[0];
+  if(model)rule(model,p=>p.model,x=>new RegExp('\\b'+model+'\\b','i').test(x));
+  for(const s of ['CKD','SKD','OEM','ODM','FOTA','SNMP','FCC','TR-369','BOM','MOQ'])if(q.includes(s))pending.push(s);
+  if(/WITHOUT|不含|不带|不要|无需|禁止|EXCLUD/.test(q))pending.push('排除条件和供货范围');
+  const results=[];
+  if(rules.length)for(const p of products){
+    const yes=[],unknown=[],no=[];
+    for(const r of rules){
+      const x=r.read(p);
+      if(!x)unknown.push(r.label);
+      else if(r.test(x))yes.push(r.label+(r.label===x||x===p.model||x===p.cellBands?'':' · '+x));
+      else if(r.strict)no.push(r.label+'（实际 '+x+'）');
+      else unknown.push(r.label);
+    }
+    if(yes.length)results.push({p,yes,unknown,no});
+  }
+  results.sort((a,b)=>Number(!!a.no.length)-Number(!!b.no.length)||b.yes.length-a.yes.length||a.no.length-b.no.length);
+  return {rules,pending,results};
+}
+function selector(el,products,chips){
+  el.innerHTML=`<p>粘贴中英文需求，或导入询盘。支持型号、AX / BE 等级、Wi-Fi 代际、Mesh、芯片和内存等条件。未注明芯片用途时按主控查找。</p><div data-source></div><button class="primary">匹配 ${products.length} 款产品</button><div data-result></div>`;
+  const out=el.querySelector('[data-result]');
+  const area=source(el.querySelector('[data-source]'),'客户需求','例如：Wi-Fi 6 AX3000 Mesh 路由器，MTK 主控，256 MB RAM',()=>out.replaceChildren());
+  el.querySelector('button').onclick=()=>{
+    const {rules,pending,results}=selectProducts(area.value,products,chips);
+    const exact=results.filter(r=>!r.no.length&&!r.unknown.length);
+    out.innerHTML=`<p><b>已识别</b>　${esc(rules.map(r=>r.label).join(' / ')||'未识别到规格，请补充型号或参数。')}</p>
+    ${pending.length?'<p class="ot-warn">另需确认　'+esc(pending.join(' / '))+'</p>':''}
+    <small>仅按列出的条件做本地规则匹配。内存和闪存按最低容量筛选。未识别的要求、定制、地区版本和认证请另行核实。</small>
+    ${rules.length?`<h3>${exact.length} 款符合已识别条件</h3>${!results.length?'无匹配，请调整条件或核对规格库。':''}`:''}
+    <div data-list></div><button data-more hidden>继续查看</button>`;
+    const list=out.querySelector('[data-list]'),more=out.querySelector('[data-more]');
+    let start=0;
+    more.onclick=()=>{
+      for(const {p,yes,no,unknown} of results.slice(start,start+8)){
+        const href=/^https:\/\/(?:www\.)?cudy\.com\//.test(p.url)?`<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">官网规格 ↗</a>`:'';
+        list.insertAdjacentHTML('beforeend',`<article class="ot-box"><div class="ot-actions"><b>${esc(p.model)}</b>${href}</div><small>${esc(p.title)}</small><div class="ot-good">符合　${esc(yes.join(' / '))}</div>${unknown.length?'<div class="ot-warn">待确认　'+esc(unknown.join(' / '))+'</div>':''}${no.length?'<div class="ot-fail">不符　'+esc(no.join(' / '))+'</div>':''}</article>`);
+      }
+      start+=8;more.hidden=start>=results.length;
+    };
+    more.onclick();
+  };
+}
+function open(dialog,mode,products,chips){
+  dialog.innerHTML=`<div class="odm-tools"><div class="ot-actions"><h2>商务工具箱</h2><button aria-label="关闭工具箱">关闭</button></div><nav>${labels.map(l=>`<button>${l}</button>`).join('')}</nav><small>本机处理 · 关闭后清空输入${products.length?'':' · 规格库未加载，请关闭后重试'}</small>${labels.map(()=>'<section hidden></section>').join('')}</div>`;
+  const root=dialog.firstElementChild;
+  root.querySelector('button').onclick=()=>dialog.close();
+  const buttons=root.querySelectorAll('nav button'),panels=root.querySelectorAll('section');
+  buttons.forEach((btn,i)=>btn.onclick=()=>{
+    panels.forEach((p,j)=>{p.hidden=i!==j;buttons[j].setAttribute('aria-pressed',i===j);});
+    if(!panels[i].hasChildNodes())[freight,docs,selector][i](panels[i],products,chips);
+  });
+  dialog.addEventListener('close',()=>root.remove(),{once:true});
+  buttons[mode].click();dialog.showModal();buttons[mode].focus();
+}
+if(typeof module!=='undefined')module.exports={layout,loadPlan,compare,selectProducts,pack,readFile,open};
+else window.ODMTools={open};
+})();
