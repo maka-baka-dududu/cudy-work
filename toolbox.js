@@ -1147,7 +1147,8 @@ function extractBatch(text,dictionary=names){
       const dims=c.slice(dim,dim+3).map(num),vol=num(c[cb]||'');
       if(dims.length===3&&dims.every(x=>x>0)&&vol!==null){
        const actual=dims.reduce((a,b)=>a*b,count)/1e6;
-       if(Math.abs(actual-vol)>.000001)warnings.push(loc+' 按尺寸为 '+actual.toFixed(8)+' CBM，表中为 '+vol);
+       const decimals=(String(vol).split('.')[1]||'').length;
+       if(Math.abs(actual-vol)>(decimals>=3 ? .5*10**-decimals : .000001))warnings.push(loc+' 按尺寸为 '+actual.toFixed(8)+' CBM，表中为 '+vol);
       }
      }
     }
@@ -1400,13 +1401,29 @@ function docs(el){
    }
    return [...byReason.values()].map(group=>d.name+' · '+group[0]+(group.length>1?'（共 '+group.length+' 处）':''));
   });
+  // Related packing lists are compared separately, never summed across invoice suffixes.
+  const related=[];
+  const lists=parsed.filter(f=>!f.data.has('合同号')&&!f.data.has('金额')&&f.id&&!f.id.includes(' & ')&&f.data.has('表列总件数'));
+  if(!force)for(const base of lists){
+   const matches=lists.filter(f=>f.id!==base.id&&f.id.replace(/-\d+$/,'')===base.id);
+   if(matches.length!==1)continue;
+   const other=matches[0],models=base.data.get('明细型号清单')?.[0]?.val;
+   if(!models||models!==other.data.get('明细型号清单')?.[0]?.val)continue;
+   const rows=reconcile([base,other],true)[0].diff;
+   if(base.data.has('配件数量')!==other.data.has('配件数量')){
+    rows.push({k:'配件数量',entries:[base,other].map(f=>({f,v:f.data.get('配件数量')||[{val:'未列出',loc:'箱单主表'}]}))});
+   }
+   related.push(...rows);
+  }
+  const pending=groups.find(g=>g.name==='待配对')?.files.length||0;
   const count=groups.reduce((n,g)=>n+g.diff.length,0);
   status.textContent='已读取 '+parsed.length+' / '+files.length+' 份'+(files.length!==parsed.length?'，未读文件不参与比较':'');
   if(!parsed.length)return;
   function table(rows){
    return `<div class="ot-table"><table><thead><tr><th>字段</th><th>识别值</th><th>文件及位置</th></tr></thead><tbody>${rows.slice(0,500).map(({k,entries})=>`<tr><th>${esc(k)}</th><td colspan="2">${entries.flatMap(({f,v})=>v.map(x=>`<div class="au-pair"><b>${esc(x.val)}</b><small>${esc(f.name)} · ${esc(x.loc)}</small></div>`)).join('')}</td></tr>`).join('')}</tbody></table>${rows.length>500?'只展示前 500 项，请按票拆分核对。':''}</div>`;
   }
-  out.innerHTML=`<div class="au-summary"><b>${count} 项跨文件差异</b><b>${issues.length} 条单据提示</b><span>${parsed.length} 份已读取</span></div>
+  out.innerHTML=`<div class="au-summary">${related.length?`<b>${related.length} 项疑似版本差异</b>`:''}<b>${count} 项${force?'跨文件':'组内'}差异</b>${pending?`<b>${pending} 份待配对</b>`:''}<b>${issues.length} 条单据提示</b><span>${parsed.length} 份已读取</span></div>
+  ${related.length?`<h3>疑似不同版本的箱单</h3><p>型号相同，发票号后缀不同。以下仅供对照，未合并批次。</p>${table(related)}`:''}
   ${groups.some(g=>g.diff.some(x=>x.k==='收款账号'))?'<p class="ot-fail">收款账号不同，请暂停付款并通过已知渠道确认。</p>':''}
   ${issues.length?`<details class="au-warn" ${issues.length<=2?'open':''}><summary>查看单据提示（${issues.length}）</summary>${issues.slice(0,100).map(w=>'<div>'+esc(w)+'</div>').join('')}${issues.length>100?'仅显示前 100 条，请分批核对。':''}</details>`:''}
   ${groups.map(g=>`<h3>${esc(g.name)} · ${g.files.length} 份</h3><small>${g.files.map(f=>esc(f.name)).join('　')}</small>
