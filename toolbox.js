@@ -362,14 +362,18 @@ function planCartons(input,merge){
     return `${m.id} 使用 ${ref(m.host)} 型号外箱 · ${m.desc}\n内尺寸 ${dims.join(' × ')} mm，沿${['长','宽','高'][axis]}分区。${display}。`;
   });
   const text=[`${merge?'允许尾箱合并':'各型号分箱'} · 原 ${before} 箱，计划 ${after} 箱，节省 ${before-after} 箱`,...lines,...detail,...notes].join('\n');
-  return {rows,text,groups,before,after};
+  return {rows,text,groups,before,after,detail,notes};
 }
-function binManifest(p,bin,rows){
+function actualUnits(bin,rows){
   const byModel=rows.map(()=>0);
   for(const item of bin.items){
     byModel[item.i]+=item.qty-(item.mix?.extra||0);
     for(const part of item.mix?.contents||[])if(part.i!==item.i)byModel[part.i]+=part.qty;
   }
+  return byModel;
+}
+function binManifest(p,bin,rows){
+  const byModel=actualUnits(bin,rows);
   const lines=['本柜实装　'+byModel.map((qty,i)=>qty?ref(i)+' '+rows[i].name+' '+qty+' 台':'').filter(Boolean).join(' / ')];
   for(const r of mixBreakdown(bin,rows)){
     const items=bin.items.filter(t=>t.i===r.i),plan=p.plans[r.i];
@@ -458,13 +462,7 @@ function palletViews(panel,p,bin,rows,v){
     host.innerHTML='<small>当前为散装。选择上方「带板」方案可查看每个型号的栈板堆码图。</small>';
     return;
   }
-  const groups=[];
-  bin.items.forEach((item,index)=>{
-    let group=groups.find(g=>g.item.i===item.i&&g.item.boxes===item.boxes&&g.item.qty===item.qty&&g.item.mix===item.mix);
-    if(!group){group={item,indices:[]};groups.push(group);}
-    group.indices.push(index);
-  });
-  groups.sort((a,b)=>a.item.i-b.item.i||b.item.boxes-a.item.boxes||b.item.qty-a.item.qty);
+  const groups=stackGroups(bin);
   const mark=t=>String.fromCharCode(65+t.i)+t.boxes+(t.mix?'·'+t.mix.id:'');
   const type=t=>t.boxes===p.plans[t.i].per?'满板':'尾板';
   host.innerHTML=`<h3>本柜栈板堆码图</h3><div class="ot-board-tabs">${groups.map(({item:t,indices})=>`<button type="button"><b style="background:${mixColors[t.i]}">${mark(t)}</b>${esc(rows[t.i].name)} · ${type(t)} × ${indices.length}</button>`).join('')}</div><div data-stack></div>`;
@@ -513,8 +511,38 @@ function mixDrawing(plan,bin,rows){
   const side=bin.items.slice().sort((a,b)=>b.height-a.height).map(t=>`<rect x="${t.x}" y="${Z-t.height}" width="${t.w}" height="${t.height}" stroke="#fff" stroke-width="${L*.0014}" fill="${mixColors[t.i]}"/>`).join('');
   return `<div class="ot-mix-map"><div>俯视 · 左侧柜头，右侧柜门</div><svg viewBox="0 0 ${L} ${B}" role="img" aria-label="混装俯视图">${shapes}</svg><small>字母代表型号，数字为${loose?'该列':'该板'}箱数，灰色为空位。${loose?'':'点击任一栈板可查看码箱方式。'}</small><div>侧视 · 最高 ${Math.max(...bin.items.map(t=>t.height))} mm</div><svg viewBox="0 0 ${L} ${Z}" role="img" aria-label="混装侧视图">${side}</svg></div>`;
 }
+function stackGroups(bin){
+  const groups=[];
+  bin.items.forEach((item,index)=>{
+    let group=groups.find(g=>g.item.i===item.i&&g.item.boxes===item.boxes&&g.item.qty===item.qty&&(g.item.mix||null)===(item.mix||null));
+    if(!group){group={item,indices:[]};groups.push(group);}
+    group.indices.push(index);
+  });
+  groups.sort((a,b)=>a.item.i-b.item.i||b.item.boxes-a.item.boxes||b.item.qty-a.item.qty);
+  return groups;
+}
+const mixNum=n=>n.toLocaleString('en-US');
+function modelCell(r){
+  return `<span class="ot-code" style="background:${mixColors[r.index]}">${ref(r.index)}</span>${esc(r.name)}`;
+}
+function reportTable(title,headers,body,foot=''){
+  return `<div class="ot-sheet"><table aria-label="${title}"><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody>${foot?`<tfoot><tr>${foot}</tr></tfoot>`:''}</table></div>`;
+}
+function loadSheet(p,bin,rows){
+  const unit=p.loose?'列':'板', counts=actualUnits(bin,rows);
+  const body=stackGroups(bin).map(({item:t,indices})=>{
+    const r=rows[t.i],n=p.plans[t.i].n,layers=Math.ceil(t.boxes/n),top=(t.boxes-1)%n+1;
+    const stack=layers===1?'1 层 × '+top+' 箱':top===n?layers+' 层 × '+n+' 箱':(layers-1)+' 层 × '+n+' 箱 + '+top+' 箱';
+    return `<tr><th scope="row">${modelCell(r)}${t.mix?' · '+esc(t.mix.id):''}</th><td>${indices.length}</td><td>${t.boxes}</td>${p.loose?'':`<td>${stack}</td>`}<td>${mixNum(t.boxes*indices.length)}</td><td>${mixNum(t.qty*indices.length)}</td><td>${mixNum(t.height)}</td></tr>`;
+  }).join('');
+  const sum=key=>mixNum(bin.items.reduce((a,t)=>a+t[key],0));
+  const mixed=bin.items.filter(t=>t.mix);
+  return reportTable('本柜装载明细',['外箱型号',unit+'数','箱 / '+unit,...(p.loose?[]:['每板堆法']),'箱数','台数',p.loose?'高度 mm':'含板高 mm'],body,
+    `<th>本柜合计</th><td>${bin.items.length}</td><td colspan="${p.loose?1:2}"></td><td>${sum('boxes')}</td><td>${sum('qty')}</td><td></td>`)
+    +(mixed.length?`<small>混箱按外箱归组。各型号实装量为 ${counts.map((q,i)=>q?ref(i)+' '+mixNum(q)+' 台':'').filter(Boolean).join(' · ')}<br>${mixed.map(t=>esc(t.mix.id+'　'+t.mix.desc)).join('<br>')}</small>`:'');
+}
 function mixResults(out,input,v,merge){
-  const {rows,text,groups,after}=planCartons(input,merge);
+  const {rows,text,groups,before,after,detail,notes}=planCartons(input,merge);
   const results=[];
   for(const loose of [false,true])for(const spec of fleet){
     try{results.push(mixPlan(rows,v,spec,loose));}
@@ -522,11 +550,21 @@ function mixResults(out,input,v,merge){
   }
   const ranked=results.filter(p=>!p.error).sort((a,b)=>a.bins.length-b.bins.length||a.L*a.B*a.Z-b.L*b.B*b.Z||Number(a.loose)-Number(b.loose));
   const best=ranked[0];
-  out.innerHTML=`<h3>混装方案 · ${input.reduce((s,r)=>s+r.qty,0)} 台 / ${after} 箱</h3>
-    <pre class="ot-manifest">${esc(text)}</pre>
-    ${groups.length?'<small class="ot-warn">混箱计入所用外箱的型号，M 为混箱编号，放在对应标记板或列的顶层。仅验证几何排布，需试装并确认承重、防护和客户要求。混箱重量按各型号整箱重量之和保守估算。</small>':''}
-    <small>优先少用柜，同柜数优先较小柜型，同柜型优先带板。按空间试排，未比较运费。</small>
-    <div class="ot-mix-tabs">${results.map((p,i)=>`<button data-idx="${i}" ${p.error?'disabled':''}><b>${p.name} · ${p.loose?'散装':'带板'}</b>${p===best?' 推荐':''}<small>${p.error?esc(p.error):p.bins.length+' 柜 · '+p.cbm.toFixed(2)+' CBM'}</small></button>`).join('')}</div><div data-bin></div>`;
+  const total=input.reduce((s,r)=>s+r.qty,0);
+  const order=rows.map(r=>{
+    const rem=r.original%r.pcs;
+    return `<tr><th scope="row">${modelCell(r)}</th><td>${mixNum(r.original)}</td><td>${r.pcs}</td><td>${mixNum(Math.floor(r.original/r.pcs))}</td><td>${rem?rem+' 台 · '+(r.sent||r.mix?.id||'独立'):'—'}</td><td>${mixNum(Math.ceil(r.qty/r.pcs))}</td><td>${[r.w,r.h,r.z].join(' × ')}</td></tr>`;
+  }).join('');
+  const compare=[0,3].map(start=>`<tr><th scope="row">${start?'散装':'带板'}</th>${results.slice(start,start+3).map((p,j)=>`<td><button type="button" data-idx="${start+j}" aria-label="${p.name} ${start?'散装':'带板'}" ${p.error?'disabled':''}>${p.error?esc(p.error):`<strong>${p.bins.length} 柜</strong> <span>${p.cbm.toFixed(2)} CBM</span>${p===best?'<i>推荐</i>':''}`}</button></td>`).join('')}</tr>`).join('');
+  out.innerHTML=`<div class="ot-report">
+    <div class="ot-actions"><h3>装箱清单</h3><div class="ot-totals">${rows.length} 款　<b>${mixNum(total)}</b> 台　<b>${mixNum(after)}</b> 箱</div></div>
+    ${reportTable('装箱清单',['型号','订单台数','台 / 箱','整箱数','尾箱分配','实际箱数','外箱尺寸 mm'],order)}
+    <div class="ot-caption">${merge?'允许合箱':'各型号分箱'} · 原 ${before} 箱，节省 ${before-after} 箱　${esc(notes.join(' '))}</div>
+    ${groups.length?`<details class="ot-fold"><summary>混箱分区 · ${groups.length} 箱</summary>${detail.map(d=>`<p>${esc(d)}</p>`).join('')}</details><small class="ot-warn">混箱计入所用外箱型号，放在标记板或列的顶层。重量按各整箱之和估算，出货前需试装并复核承重、防护和客户要求。</small>`:''}
+    <div class="ot-actions"><h3>方案对比</h3><span class="ot-caption">点击方案查看装载明细</span></div>
+    <div class="ot-mix-tabs">${reportTable('柜型与装载方式',['方式',...fleet.map(f=>f[0])],compare)}</div>
+    <div class="ot-caption">优先少用柜，柜数相同选小柜，同柜型优先带板。未比较运费。</div>
+    <div data-bin></div></div>`;
   const panel=out.querySelector('[data-bin]');
   function draw(p,k){
     const bin=p.bins[k],unit=p.loose?'列':'板';
@@ -534,10 +572,10 @@ function mixResults(out,input,v,merge){
     const label=`${p.name} · ${p.loose?'散装':'带板'} · ${p.bins.length} 柜 · ${p.cbm.toFixed(2)} CBM`;
     const weight=p.weighed?`本柜约 ${bin.kg.toFixed(1)} / ${p.payload} kg`:'重量未填全，仅按已知重量试排';
     const expanded=!!panel.querySelector('details[open]');
-    panel.innerHTML=`<div class="ot-actions"><b>${label}</b><select aria-label="选择查看的柜号">${p.bins.map((_,j)=>`<option value="${j}" ${k===j?'selected':''}>第 ${j+1} 柜 / 共 ${p.bins.length} 柜</option>`).join('')}</select></div>
-      <small>内尺寸 ${p.L} × ${p.B} × ${p.Z} mm · 门高 ${p.door} mm · ${weight}</small>
-      <div class="ot-mix-key">${mixBreakdown(bin,rows).map(r=>`<div><b style="background:${mixColors[r.i]}">${String.fromCharCode(65+r.i)}</b><strong>${esc(r.name)}${rows[r.i].mix?' 外箱':''}</strong>　${r.qty} 台${bin.items.some(t=>t.i===r.i&&t.mix)?'（含混箱）':''} · ${r.boxes} 箱 · ${r.positions} ${unit} · 最高 ${r.height} mm<small>${p.loose?'每列最多 '+p.plans[r.i].per+' 箱':'每层 '+p.plans[r.i].n+' 箱 · 每板最多 '+p.plans[r.i].per+' 箱'} · 外箱 ${[rows[r.i].w,rows[r.i].h,rows[r.i].z].join(' × ')} mm</small></div>`).join('')}</div>
-      <pre class="ot-manifest" data-manifest>${esc(binManifest(p,bin,rows))}</pre><div data-pallets></div><details class="ot-fold"><summary>本柜摆放图</summary><div data-drawing></div></details><button class="primary">复制所有柜的装箱清单</button>`;
+    panel.innerHTML=`<div class="ot-actions"><h3>本柜明细 <span>${p.name} · ${p.loose?'散装':'带板'}</span></h3><select aria-label="选择查看的柜号" ${p.bins.length===1?'hidden style="display:none"':''}>${p.bins.map((_,j)=>`<option value="${j}" ${k===j?'selected':''}>第 ${j+1} 柜 / 共 ${p.bins.length} 柜</option>`).join('')}</select></div>
+      <div data-manifest>${loadSheet(p,bin,rows)}</div>
+      <small>柜内 ${p.L} × ${p.B} × ${p.Z} mm · 门高 ${p.door} mm · ${weight}</small>
+      <div data-pallets></div><details class="ot-fold"><summary>本柜摆放图</summary><div data-drawing></div></details><button class="primary">复制所有柜的装箱清单</button>`;
     palletViews(panel,p,bin,rows,v);
     const fold=panel.querySelector('details'),host=fold.querySelector('[data-drawing]');
     fold.ontoggle=()=>{if(fold.open&&!host.firstChild){host.innerHTML=mixDrawing(p,bin,rows);highlightPallets(panel);}};

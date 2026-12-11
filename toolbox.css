@@ -159,3 +159,43 @@ dialog:has(.odm-tools){padding:14px}
 :is(.tbl-editor .ot-priority,.ot-road-list em)[data-level="暂缓"]{color:#596579;background:#edf0f4}
 .ot-priority option{color:#182338;background:white}
 .tbl-editor:has(.ot-priority){min-width:520px}
+
+/* 混装报表 */
+.ot-report{margin:22px 0 0;border-top:1px solid #dae2ed;font-variant-numeric:tabular-nums;color:#192941}
+.ot-report>.ot-actions,.ot-report [data-bin]>.ot-actions{margin:22px 0 10px;flex-wrap:wrap;gap:6px}
+.ot-report h3{font-size:16px;margin:0;letter-spacing:.02em}
+.ot-report h3 span,.ot-totals{font-size:13px;font-weight:500;color:#566780}
+.ot-report h3 span{margin-left:8px;color:#2358ab}
+.ot-totals b{font-size:18px;color:#174fad}
+.ot-sheet{border:1px solid #dce4ef;border-radius:12px;overflow:auto;background:white}
+.ot-sheet table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px}
+.ot-sheet :is(td,th){text-align:right;padding:11px 14px;border-bottom:1px solid #e9eef5}
+.ot-sheet th{text-align:left;font-weight:600}
+.ot-sheet thead th{background:#f5f8fc;color:#586981;font-size:12px}
+.ot-sheet thead th:not(:first-child){text-align:right}
+.ot-sheet tr:last-child td,.ot-sheet tbody tr:last-child th{border-bottom:0}
+.ot-sheet tbody tr:hover{background:#f8fbff}
+.ot-sheet tfoot :is(td,th){font-weight:650;background:#eff5fe;color:#184b96;border-bottom:0}
+.ot-code{display:inline-block;text-align:center;width:23px;line-height:23px;border-radius:6px;margin-right:8px;color:#102f4e}
+.ot-caption{font-size:12px;color:#607089;line-height:1.6}
+.ot-sheet+.ot-caption{margin-top:7px}
+.ot-report .ot-mix-tabs{display:block;margin:0 0 7px}
+.ot-report .ot-mix-tabs table{table-layout:fixed}
+.ot-report .ot-mix-tabs th:first-child{width:80px;text-align:center}
+.ot-report .ot-mix-tabs thead th{text-align:center;padding:8px}
+.ot-report .ot-mix-tabs td{padding:4px}
+.ot-report .ot-mix-tabs button{width:100%;padding:10px 3px;background:transparent;border:1px solid transparent;text-align:center;border-radius:8px;font-size:13px;white-space:normal;color:#192941}
+.ot-report .ot-mix-tabs button:hover:not(:disabled){background:#f1f6ff}
+.ot-report .ot-mix-tabs button[aria-pressed=true]{border-color:#7ba9fa;background:#eaf3ff;color:#134db6}
+.ot-mix-tabs button span{color:#52647e;font-size:12px;margin-left:5px}
+.ot-mix-tabs i{display:inline-block;background:#dcf6ef;color:#076955;font:600 11px/20px system-ui;padding:0 6px;border-radius:6px;margin-left:6px}
+.ot-report [data-pallets]{margin-top:18px}
+@media(max-width:700px){
+.ot-sheet :is(td,th){padding:9px;font-size:12px}
+.ot-report .ot-mix-tabs th:first-child{width:46px;padding:4px}
+.ot-report .ot-mix-tabs td{padding:2px;vertical-align:top}
+.ot-mix-tabs button span{display:block;margin:3px 0;font-size:11px}
+.ot-mix-tabs i{margin:0}
+.ot-report .ot-mix-tabs button{padding:6px 0}
+.ot-report .ot-mix-tabs thead th{padding:7px 0}
+}
