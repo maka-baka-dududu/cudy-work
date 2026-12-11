@@ -1341,16 +1341,19 @@ function reconcile(items,force=false){
 }
 function docs(el){
  el.classList.add('audit');
- el.innerHTML=`<label class="au-drop"><strong>拖入单据，或点击选择文件</strong><small>可多选、继续追加，无需指定单据类型。支持 XLS、XLSX、文字 PDF、CSV 和 TXT，每份最大 12 MB。</small><input multiple type="file" accept=".xls,.xlsx,.pdf,.csv,.tsv,.txt"></label>
- <div class="ot-actions"><button data-paste>＋ 粘贴文字</button><button data-sample>试用示例</button><button data-clear>清空</button></div>
+ el.innerHTML=`<label class="au-drop"><strong>一次拖入多份单据，或点击这里多选</strong><small>Mac 按住 ⌘ 逐个点选，Windows 按住 Ctrl，连续选择用 Shift。<br>支持 XLS、XLSX、文字 PDF、CSV、TSV、TXT，每份最大 12 MB。</small><input aria-label="批量选择单据" multiple type="file" accept=".xls,.xlsx,.pdf,.csv,.tsv,.txt"></label>
+ <div class="ot-actions"><button class="au-choose" type="button" data-choose>＋ 批量选择单据</button><button data-paste>＋ 粘贴文字</button><button data-sample>试用示例</button><button data-clear>清空</button></div>
  <div data-files></div><div role="status" data-status></div>
  <details class="au-help"><summary>自定义表头</summary><textarea aria-label="自定义表头" placeholder="货品编号=型号&#10;订购量=数量"></textarea><small>每行一条，适用于本次核对。可选字段　${Object.keys(aliases).join('、')}</small></details>
  <div class="ot-actions"><button class="primary">重新核对</button><select aria-label="比较方式"><option>按发票号自动分组</option><option>全部文件放在一起比较</option></select></div>
  <div data-result aria-live="polite"></div>
  <small>仅核对读到的字段。扫描件请先转文字。金额、收款资料及申报信息请对照原件确认。关闭后清空本次文件。</small>`;
  const $=q=>el.querySelector(q),out=$('[data-result]'),list=$('[data-files]'),status=$('[data-status]'),input=$('input'),drop=$('.au-drop'),mapping=$('.au-help textarea');
+ const choose=$('[data-choose]'),queue=[];
+ choose.onclick=()=>input.click();
  let files=[],busy=false,timer,seq=0;
  function draw(){
+  choose.textContent=files.length?'＋ 继续添加单据':'＋ 批量选择单据';
   list.innerHTML=files.map((f,i)=>`<div class="au-file"><details><summary>${esc(f.name)}</summary><textarea aria-label="单据文字 ${i+1}" maxlength="10000000" placeholder="粘贴单据，保留表头和分列">${esc(f.text)}</textarea></details><small data-meta></small><button aria-label="移除第 ${i+1} 份文件" data-remove>移除</button></div>`).join('');
   Array.from(list.children).forEach((row,i)=>{
    row.querySelector('textarea').oninput=e=>{files[i].text=e.target.value;files[i].error='';schedule()};
@@ -1433,12 +1436,15 @@ function docs(el){
    ${parsed.filter(d=>d.ignored.length).map(d=>`<details><summary>${esc(d.name)} · 未核对内容（${d.ignored.length}）</summary><pre>${esc(d.ignored.slice(0,100).join('\n'))}</pre><small>最多显示 100 条</small></details>`).join('')}`;
  }
  async function add(selection){
-  if(busy||!selection.length)return;
-  busy=true;input.disabled=true;out.replaceChildren();list.inert=true;
-  const actions=el.querySelectorAll('button');actions.forEach(b=>b.disabled=true);
+  if(!selection.length)return;
+  for(const file of selection)queue.push(file);
+  if(busy)return;
+  busy=true;clearTimeout(timer);out.replaceChildren();list.inert=true;
+  const actions=el.querySelectorAll('button:not([data-choose])');actions.forEach(b=>b.disabled=true);
   try{
-   for(const file of selection){
-    status.textContent='正在本机读取 '+file.name;
+   while(queue.length){
+    const file=queue.shift();
+    status.textContent='正在本机读取 '+(files.length+1)+' / '+(files.length+queue.length+1)+' · '+file.name;
     const f={name:file.name,text:''};
     try{
      const text=await readFile(file);
@@ -1447,9 +1453,9 @@ function docs(el){
     }catch(e){f.error='读取失败 · '+e.message}
     files.push(f);
    }
-  }finally{busy=false;input.disabled=false;input.value='';list.inert=false;actions.forEach(b=>b.disabled=false);draw();run()}
+  }finally{busy=false;list.inert=false;actions.forEach(b=>b.disabled=false);draw();run()}
  }
- input.onchange=()=>add([...input.files]);
+ input.onchange=()=>{const selected=Array.from(input.files);input.value='';return add(selected)};
  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
  drop.ondragleave=()=>drop.classList.remove('over');
  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');return add([...e.dataTransfer.files])};
