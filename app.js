@@ -524,6 +524,28 @@
   }
 
   const toolboxPlanId = 'rule-odm-business-toolbox-plan';
+  const toolTopics = ['freight','documents','selector','roadmap'];
+  function toolFeedback(index) {
+    const id = 'odm-tool-' + toolTopics[index];
+    return state.teamDiscussions.find(topic => topic.id === id)?.comments || [];
+  }
+  async function postToolFeedback(index, label, text, commentId) {
+    if (!state.token || !state.loaded || !state.sha || state.busy || !toolTopics[index] || !text.trim()) return false;
+    const id = 'odm-tool-' + toolTopics[index];
+    const now = new Date(), author = state.editor || '团队成员';
+    const item = { id: commentId, author, text: text.trim().slice(0,2000),
+      createdAt: now.toLocaleString('zh-CN', {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Shanghai'}) };
+    return persist(({teamDiscussions}) => {
+      const old = teamDiscussions.find(d => d.id === id);
+      const topic = old || {id, title: 'ODM工具箱 · ' + label, category:'产品反馈',
+        content: label + '的使用反馈和改进建议', author, files:[], createdAt:workDate.format(now)};
+      const comments = Array.isArray(topic.comments) ? topic.comments : [];
+      if (comments.some(c => c.id === item.id)) return {teamDiscussions};
+      const next = {...topic, comments:[...comments,item], updatedAt:now.toISOString(),
+        status:'未解决', resolvedBy:'', resolvedAt:''};
+      return {teamDiscussions:old ? teamDiscussions.map(d => d.id === id ? next : d) : [next,...teamDiscussions]};
+    }, 'Add ODM tool feedback');
+  }
   function toolboxPlan() {
     const row = visibleTeamRules().find(r => r.id === toolboxPlanId);
     return row && { ...row, table: parseRuleTable(row.content) };
@@ -602,6 +624,7 @@
       state.teamDiscussions = Array.isArray(parsed.teamDiscussions) ? parsed.teamDiscussions : [];
       state.updatedAt = parsed.updatedAt || '';
       state.loaded = true;
+      return true;
     } catch (e) {
       if (!silent) toast(e.message || '加载失败，请检查网络');
     } finally {
@@ -2060,6 +2083,11 @@
       if (!window.ODMTools) return toast('工具箱加载失败，请刷新重试');
       window.ODMTools.open(modalEl,mode,state.catData?.products || [],verifiedCatalogChips,{
         plan: toolboxPlan,
+        feedback: { read:toolFeedback, post:postToolFeedback, author:state.editor || '团队成员',
+          uid:()=>uid('cm'), refresh:async()=>{
+            if (!state.token || state.busy) return false;
+            return await loadData(true);
+          } },
         catalog: async () => { await Promise.race([ensureCatalogLoaded(), new Promise(resolve=>setTimeout(resolve,8000))]); return state.catData?.products || []; },
         edit(addRow, resume) {
           if (!state.token || !toolboxPlan()) return;
@@ -2805,7 +2833,7 @@
             updatedAt: nowIso,
           };
           const ok = await persist(
-            ({ teamDiscussions }) => ({ teamDiscussions: old ? (teamDiscussions || []).map(x => x.id === old.id ? nextRow : x) : [nextRow, ...(teamDiscussions || [])] }),
+            ({ teamDiscussions }) => ({ teamDiscussions: old ? (teamDiscussions || []).map(x => x.id === old.id ? {...nextRow, comments:x.comments} : x) : [nextRow, ...(teamDiscussions || [])] }),
             `${old ? 'Update' : 'Add'} discussion: ${nextRow.title}`
           );
           if (ok) modalEl.close();

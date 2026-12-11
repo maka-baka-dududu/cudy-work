@@ -416,6 +416,48 @@ function roadmap(el,api,resume){
   el.querySelector('[data-copy]').onclick=e=>copy(e.currentTarget,plan.content);
   el.querySelectorAll('[data-edit],[data-add]').forEach(btn=>btn.onclick=()=>api.edit(btn.hasAttribute('data-add'),resume));
 }
+function feedbackPanel(root,api){
+  if(!api)return ()=>{};
+  const panels=labels.map((label,index)=>{
+    const box=root.ownerDocument.createElement('div');
+    box.className='ot-feedback';
+    box.hidden=true;
+    box.innerHTML=`<div class="ot-actions"><h3>${label} · 使用反馈 <span></span></h3><button type="button" data-refresh>刷新评论</button></div>
+      <form><textarea aria-label="${label}评论" maxlength="2000" placeholder="遇到了什么问题？希望怎么改？" required></textarea>
+      <div class="ot-actions"><small>${esc(api.author)} · 评论同步到团队讨论区，请勿填写敏感信息。</small><button class="primary" type="submit" disabled>发表评论</button></div></form>
+      <div role="status" aria-live="polite"></div><div class="ot-thread"></div>`;
+    root.append(box);
+    const area=box.querySelector('textarea'),send=box.querySelector('[type=submit]'),refresh=box.querySelector('[data-refresh]');
+    const status=box.querySelector('[role=status]'),thread=box.querySelector('.ot-thread');
+    let id;
+    function draw(){
+      const comments=api.read(index);
+      box.querySelector('h3 span').textContent=comments.length;
+      thread.innerHTML=comments.length?comments.slice().reverse().map(c=>`<article><b>${esc(c.author||'团队成员')}</b><time>${esc(c.createdAt)}</time><p>${esc(c.text)}</p></article>`).join(''):'<small>还没有评论，欢迎提出第一条建议。</small>';
+    }
+    area.oninput=()=>{id=null;status.textContent='';send.disabled=!area.value.trim();};
+    refresh.onclick=async()=>{
+      refresh.disabled=true;status.textContent='正在刷新…';
+      try{if(!await api.refresh())throw Error();draw();status.textContent='评论已刷新';}
+      catch{status.textContent='暂时无法刷新，请稍后再试。';}
+      finally{refresh.disabled=false;}
+    };
+    box.querySelector('form').onsubmit=async e=>{
+      e.preventDefault();
+      if(send.disabled||!area.value.trim())return;
+      id ||= api.uid();
+      area.disabled=send.disabled=refresh.disabled=true;
+      status.textContent='正在发表…';
+      try{
+        if(!await api.post(index,label,area.value,id))throw Error();
+        area.value='';id=null;draw();thread.scrollTop=0;status.textContent='已发表，团队成员可见。';
+      }catch{status.textContent='未确认保存，已保留输入。请刷新评论后重试。';}
+      finally{area.disabled=refresh.disabled=false;send.disabled=!area.value.trim();}
+    };
+    return {box,draw};
+  });
+  return i=>panels.forEach(({box,draw},j)=>{box.hidden=i!==j;if(i===j)draw();});
+}
 function open(dialog,mode,products,chips,api={}){
   dialog.innerHTML=`<div class="odm-tools"><div class="ot-actions"><h2>ODM工具箱</h2><button aria-label="关闭工具箱">关闭</button></div><nav>${labels.map(l=>`<button>${l}</button>`).join('')}</nav><small data-method></small>${labels.map(()=>'<section hidden></section>').join('')}</div>`;
   const root=dialog.firstElementChild;
@@ -423,6 +465,7 @@ function open(dialog,mode,products,chips,api={}){
   const buttons=root.querySelectorAll('nav button'),panels=root.querySelectorAll('section');
   const notes=['按箱规和限高试排，结果为估算','按字段和表格规则核对，未识别内容需人工复核','按关键词和规格库匹配，未列出的条件需人工确认','团队共享清单 · 编辑后保存到工作台'];
   const method=root.querySelector('[data-method]');
+  const showFeedback=feedbackPanel(root,api.feedback);
   function bindClose(){dialog.addEventListener('close',()=>root.remove(),{once:true});}
   function resume(){
     dialog.replaceChildren(root);
@@ -431,6 +474,7 @@ function open(dialog,mode,products,chips,api={}){
     bindClose();dialog.showModal();
   }
   buttons.forEach((btn,i)=>btn.onclick=async()=>{
+    showFeedback(i);
     panels.forEach((p,j)=>{p.hidden=i!==j;buttons[j].setAttribute('aria-pressed',i===j);});
     method.textContent=(i===3?'':'本机程序 · 不调用大模型 · ')+notes[i];
     if(panels[i].hasChildNodes())return;
