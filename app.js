@@ -1399,6 +1399,88 @@
     else modalEl.dispatchEvent(new Event('team-data-updated'));
   }
 
+  function localMeetingTuesday(now = Date.now()) {
+    const day = new Date(now + 8 * 3600000);
+    day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 5) % 7);
+    return day.toISOString().slice(0, 10);
+  }
+
+  function previewMeeting() {
+    if (!state.token || modalEl.open) return;
+    openModal(`<form class="minute-demo">
+      <div class="modal-head"><h2 id="demoTitle">生成会议纪要</h2><button type="button" aria-label="关闭" data-close>×</button></div>
+      <p class="minute-hint"><b>本机演示</b> 每周二 14:00 · 北京时间。录音仅供试听，不上传、不调用 AI。</p>
+      <div class="formgrid">
+        <label>会议日期<input type="date" name="day" value="${localMeetingTuesday()}" required></label>
+        <label>开始时间<input type="time" name="start" value="14:00" required></label>
+      </div>
+      <input type="file" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg,.flac" hidden data-audio>
+      <button class="minute-picker" type="button" data-pick><b>＋ 选择录音</b><small>支持 iPhone 语音备忘录 M4A、MP3、WAV 等</small></button>
+      <div data-player hidden>
+        <div class="minute-filename"><b></b><button type="button" data-clear>移除</button></div>
+        <audio controls preload="metadata" aria-label="本机试听" disableRemotePlayback></audio>
+      </div>
+      <p role="status" data-msg></p>
+      <section class="minute-template" hidden aria-live="polite">
+        <small>纪要模板预览 · 未发布</small><h3></h3>
+        <p>会议结论、项目进展、风险与待确认事项</p>
+        <p>后续行动 · 负责人 / 任务 / 截止日期</p>
+        <small>此处仅展示格式。正式纪要由负责人在个人站整理并分享后显示。</small>
+      </section>
+      <div class="modal-foot"><button type="button" data-close>关闭</button><button type="submit" class="primary" disabled>生成会议纪要</button></div>
+    </form>`);
+    modalEl.setAttribute('aria-labelledby', 'demoTitle');
+    const form = modalEl.querySelector('.minute-demo');
+    const find = selector => form.querySelector(selector);
+    const picker = find('[data-audio]'), audio = find('audio'), player = find('[data-player]');
+    const submit = find('[type=submit]'), preview = find('.minute-template'), msg = find('[data-msg]');
+    let url = '';
+    function reset() {
+      audio.onerror = null;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      if (url) URL.revokeObjectURL(url);
+      url = '';
+      picker.value = '';
+      find('.minute-filename b').textContent = msg.textContent = '';
+      player.hidden = preview.hidden = submit.disabled = true;
+      find('[data-pick] b').textContent = '＋ 选择录音';
+    }
+    form.querySelectorAll('[data-close]').forEach(b => b.onclick = () => modalEl.close());
+    modalEl.addEventListener('close', () => {
+      reset();
+      if (form.parentNode === modalEl) {
+        modalEl.removeAttribute('aria-labelledby');
+        form.remove();
+      }
+    }, { once: true });
+    find('[data-pick]').onclick = () => picker.click();
+    find('[data-clear]').onclick = reset;
+    form.oninput = () => { preview.hidden = true; };
+    picker.onchange = () => {
+      const file = picker.files[0];
+      if (!file) return;
+      reset();
+      if (!file.size || !(/^audio\//i.test(file.type) || /\.(m4a|mp3|wav|aac|ogg|flac)$/i.test(file.name))) {
+        msg.textContent = '请选择非空的录音文件。'; return;
+      }
+      url = URL.createObjectURL(file);
+      audio.onerror = () => { msg.textContent = '浏览器无法试听此格式，可换用 MP3 或 WAV。'; };
+      audio.src = url;
+      find('.minute-filename b').textContent = file.name + ' · ' + fmtSize(file.size);
+      find('[data-pick] b').textContent = '更换录音';
+      player.hidden = submit.disabled = false;
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (!url || !state.token) return;
+      find('.minute-template h3').textContent = '部门例会 · ' + form.elements.day.value + ' ' + form.elements.start.value + '（北京时间）';
+      preview.hidden = false;
+      preview.scrollIntoView({block:'nearest'});
+    };
+  }
+
   function renderMeetingsTab() {
     const terms = normalizeTeamSearch(state.query).trim().split(/\s+/);
     const rows = state.meetings.filter(m => {
@@ -1411,6 +1493,7 @@
       <div class="filter-bar team-toolbar">
         <div class="search-box"><input type="search" id="searchInput" aria-label="搜索会议记录" placeholder="搜索日期、项目、负责人或行动项" value="${esc(state.query)}"></div>
         <span class="muted">每周二 14:00 · 共 ${rows.length} 份</span>
+        <button type="button" class="primary" onclick="CudyApp.previewMeeting()">生成会议纪要</button>
       </div>
       <div class="team-list">${rows.map(m=>`<details class="card team-card team-acc" id="team-meeting-${esc(m.id)}" ${state.openRuleIds.has('meeting:'+m.id)?'open':''} ontoggle="CudyApp.ruleToggle(${esc(JSON.stringify('meeting:'+m.id))},this.open)">
         <summary class="team-card-head"><div class="team-card-meta"><span class="team-chev">▸</span><span class="rule-badge rc-link">${esc(m.date)}</span><h3>${esc(m.title)}</h3></div></summary>
@@ -1699,6 +1782,7 @@
     if (!state.token) {
       meetingRequest++;
       state.meetings = []; state.meetingReady = false; state.meetingError = false;
+      if (modalEl.querySelector('.minute-demo')) modalEl.close();
       if (document.getElementById('teamSearchInput')) {
         modalEl.close();
         modalEl.removeAttribute('aria-labelledby');
@@ -1937,6 +2021,7 @@
 
   window.CudyApp = {
     openSearch: openTeamSearch,
+    previewMeeting,
     async downloadMailAttachment(button) {
       if (button.disabled || !state.token) return;
       const { customer: customerId, mail: mailId, file: fileId } = button.dataset;

@@ -946,3 +946,17 @@ dialog.modal:has(.tbl-editor-wrap) { width: min(820px, calc(100vw - 28px)); max-
 .meeting-actions { padding:14px 18px; background:#f1f6ff; border-radius:12px; margin-top:16px; }
 .meeting-actions .meeting-text { margin-top:4px; }
 @media(max-width:520px){.meeting-home .module-foot{display:none}.module-card.meeting-home{padding:15px}}
+
+dialog:has(.minute-demo) { width:min(550px,calc(100vw - 24px)); }
+.minute-demo .formgrid label { min-width:0; }
+.minute-demo input:not([hidden]) { width:100%; min-width:0; box-sizing:border-box; }
+.minute-hint,.minute-template small,.minute-picker small { font-size:13px; color:var(--muted); line-height:1.6; }
+.minute-hint b { color:#2457b9; margin-right:6px; }
+button.minute-picker { display:grid; gap:5px; width:100%; margin:18px 0 12px; padding:22px 10px; text-align:center; justify-items:center; border:1px dashed #9cb9ef; background:#f5f9ff; color:#2457b9; border-radius:12px; white-space:normal; }
+.minute-demo audio { display:block; width:100%; margin-top:8px; }
+.minute-filename { display:flex; align-items:center; gap:10px; justify-content:space-between; font-size:13px; }
+.minute-filename b { overflow-wrap:anywhere; }
+.minute-template { padding:16px; background:#f6f8fb; border-radius:12px; font-size:14px; }
+.minute-template h3,.minute-template p { margin:8px 0; }
+.minute-demo [data-msg]:empty { display:none; }
+@media(max-width:480px){dialog:has(.minute-demo){padding:17px}.minute-demo .formgrid{grid-template-columns:1fr}.minute-demo input{font-size:16px}}
