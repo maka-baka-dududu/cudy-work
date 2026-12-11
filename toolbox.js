@@ -49,7 +49,7 @@ function sketch(v,p,side){
   const count=p.full?p.layers:p.tail;
   const shapes=[];
   if(!side || p.n*count>3000){
-    p.boxes.forEach(([x,y,w,h],i)=>shapes.push(`<rect x="${x+2}" y="${y+2}" width="${Math.max(1,w-4)}" height="${Math.max(1,h-4)}" rx="9" fill="${w===v.w?'#c8dcff':'#a0e4dc'}" stroke="#fff"/><text x="${x+w/2}" y="${y+h/2}" font-size="${Math.min(w,h)/4}" text-anchor="middle" dominant-baseline="middle" fill="#153968">${i+1}</text>`));
+    p.boxes.slice(0,p.full?p.n:p.rest).forEach(([x,y,w,h],i)=>shapes.push(`<rect x="${x+2}" y="${y+2}" width="${Math.max(1,w-4)}" height="${Math.max(1,h-4)}" rx="9" fill="${w===v.w?'#c8dcff':'#a0e4dc'}" stroke="#fff"/><text x="${x+w/2}" y="${y+h/2}" font-size="${Math.min(w,h)/4}" text-anchor="middle" dominant-baseline="middle" fill="#153968">${i+1}</text>`));
     return `<svg viewBox="0 0 ${W} ${H}" aria-label="单层俯视图"><rect width="100%" height="100%" fill="#e3e8ef"/>${shapes.join('')}</svg>`;
   }
   const point=(x,y,h)=>[x-y,(x+y)*.44-h].join(',');
@@ -76,29 +76,104 @@ function pack(p){
   const d=dims[0];
   return [units,...d.slice(1,4).map(n=>Math.ceil(+n*(d[4].toLowerCase()==='cm'?10:1)-1e-7))];
 }
+function measured(v,plan,side,tail){
+  const p=tail?{...plan,full:0}:plan;
+  const count=p.full?p.layers:p.tail;
+  const boxes=p.boxes.slice(0,p.full?p.n:p.rest);
+  const L=Math.max(...boxes.map(([x,,a])=>x+a)),B=Math.max(...boxes.map(([,y,,b])=>y+b));
+  const {W,H,base,z}=v, h=count*z, total=base+h;
+  const iso=side && count*p.n<=3000;
+  const ink='#2456ae',green='#08766f';
+  function dim(x,y,len,label,color,angle=0,offset=-7){
+    return `<g transform="translate(${x} ${y}) rotate(${angle})" fill="${color}"><path d="M0 -5v10M0 0H${len}M${len} -5v10" fill="none" stroke="currentColor" color="${color}" stroke-width="1.3"/><text x="${len/2}" y="${offset}" text-anchor="middle" font-size="14" font-weight="600">${label}</text></g>`;
+  }
+  const a=iso?W+H+20:W,b=iso?(W+H)*.44+total+20:H;
+  const scale=Math.min(280/a,205/b);
+  const x=(440-a*scale)/2,y=(288-b*scale)/2;
+  const drawing=sketch(v,p,iso).replace('<svg ',`<svg x="${x}" y="${y}" width="${a*scale}" height="${b*scale}" `);
+  let marks;
+  if(!iso){
+    marks=dim(x,y-12,L*scale,'货长 '+L,green)+dim(x+W*scale+13,y+B*scale,B*scale,'货宽 '+B,green,-90,18)
+      +dim(x,y+H*scale+12,W*scale,'板长 '+W,ink,0,18)+dim(x-12,y+H*scale,H*scale,'板宽 '+H,ink,-90);
+  }else{
+    const top=y+10*scale,bottom=top+total*scale,origin=x+(H+10)*scale;
+    const left=x-14,right=x+a*scale+14;
+    marks=`<path d="M${left} ${top}H${right}M${left} ${bottom}H${origin}M${origin} ${top+h*scale}H${right}" fill="none" stroke="#8295ad" stroke-dasharray="4 4"/>`
+      +dim(left,bottom,total*scale,'含板高 '+total,ink,-90)
+      +dim(right,top+h*scale,h*scale,'货高 '+h,green,-90,18);
+    const ang=Math.atan(.44)*180/Math.PI, factor=Math.hypot(1,.44)*scale;
+    marks+=dim(origin-H*scale,bottom+.44*H*scale+12,W*factor,'板长 '+W,ink,ang,17)
+      +dim(origin+(W-H)*scale,bottom+.44*(W+H)*scale+12,H*factor,'板宽 '+H,ink,-ang,17);
+  }
+  const rows=[['含栈板',W,H,total],['不含栈板',L,B,h],['空栈板',W,H,base],['单个外箱',v.w,v.h,v.z]];
+  const details=rows.map(([name,...d])=>name+' '+d.join(' × ')+' mm').join('\n');
+  const title=p.full?'满板':'尾板';
+  return {details:title+'（长 × 宽 × 高）\n'+details,html:`<div class="ot-picture"><svg viewBox="0 0 440 288" role="img" aria-label="${title}尺寸，单位毫米"><title>${details}</title>${drawing}${marks}</svg></div><small>${title} · ${count} 层 · ${iso?'堆码图':'底层俯视，灰色为余量'} · mm</small><div class="ot-dim"><b>尺寸 / mm</b><b>长</b><b>宽</b><b>高</b>${rows.flat().map(t=>`<span>${t}</span>`).join('')}</div>`};
+}
+function modelPicker(el,options,apply){
+  const input=el.querySelector('[role=combobox]'),list=el.querySelector('[role=listbox]');
+  const clean=s=>s.toLowerCase().replace(/[_ -](eu|us|uk|au)[_ -]v?(?=\d)/g,'').replace(/[^a-z0-9]/g,'');
+  let current='',active=-1;
+  function hide(){
+    list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');
+  }
+  function show(){
+    const q=clean(input.value===current?'':input.value);
+    const hits=options.map(([name,d],i)=>({name,d,i,key:clean(name)})).filter(o=>o.key.includes(q))
+      .sort((a,b)=>a.key.indexOf(q)-b.key.indexOf(q));
+    list.innerHTML=hits.map(({name,d,i})=>`<div role="option" id="ot-model-${i}" data-index="${i}">${esc(name)}<small>${d?d.slice(1).join(' × ')+' mm · '+d[0]+' 台/箱':'箱规不完整或有多个版本，请手填'}</small></div>`).join('')||'<small>没有可自动带入的箱规，请手填。</small>';
+    active=-1;list.hidden=false;list.scrollTop=0;input.setAttribute('aria-expanded','true');input.removeAttribute('aria-activedescendant');
+  }
+  function choose(o){
+    if(!o)return;
+    const [name,d]=options[o.dataset.index];current=input.value=name;hide();apply(d);input.blur();
+  }
+  input.onfocus=()=>{input.select();show();};
+  input.onclick=()=>{if(list.hidden)show();};
+  input.oninput=show;
+  input.onblur=()=>{input.value=current;hide();};
+  list.onmousedown=e=>{if(e.target.closest('[role=option]'))e.preventDefault();};
+  list.onclick=e=>choose(e.target.closest('[role=option]'));
+  input.onkeydown=e=>{
+    if(e.isComposing)return;
+    if(e.key==='Escape'&&!list.hidden){e.preventDefault();e.stopPropagation();input.value=current;hide();return;}
+    if(!['ArrowUp','ArrowDown','Enter'].includes(e.key))return;
+    e.preventDefault();if(list.hidden)show();
+    const opts=list.querySelectorAll('[role=option]');if(!opts.length)return;
+    if(e.key==='Enter')return choose(opts[Math.max(0,active)]);
+    opts[active]?.setAttribute('aria-selected','false');
+    active=(active+(e.key==='ArrowUp'?(active<0?0:-1):1)+opts.length)%opts.length;
+    opts[active].setAttribute('aria-selected','true');opts[active].scrollIntoView({block:'nearest'});
+    input.setAttribute('aria-activedescendant',opts[active].id);
+  };
+  return ()=>{if(options.some(([name,d])=>name===current&&!d))return;current=input.value='';hide();};
+}
 function freight(el,products){
-  const options=products.map(p=>[p.model,pack(p)]).filter(x=>x[1]).sort((a,b)=>a[0].localeCompare(b[0]));
+  const options=products.map(p=>[p.model,pack(p)]).sort((a,b)=>a[0].localeCompare(b[0], 'en', {numeric:true}));
   const fields=[['qty','订单数量 · 台',3000],['pcs','每箱台数',40],['cap','最多堆几层',6],['w','箱长 mm',415],['h','箱宽 mm',297],['z','箱高 mm',283],['W','板长 mm',1200],['H','板宽 mm',1000],['base','空板高 mm',150],['limit','含板限高 mm',2000],['kg','每箱毛重 kg',''],['tare','空板重 kg','']];
-  el.innerHTML=`<div class="ot-grid"><div><label>从规格库带入外箱数据<select><option value="">手填 / 示例尺寸</option>${options.map(([m],i)=>`<option value="${i}">${esc(m)}</option>`).join('')}</select></label><small>仅列出包装规格唯一的型号，请按实际版本复核。</small><div class="ot-fields">${fields.map(([k,l,v])=>`<label>${l}<input type="number" name="${k}" min="0" step="any" value="${v}" placeholder="选填"></label>`).join('')}</div></div>
+  el.innerHTML=`<div class="ot-grid"><div><div class="ot-picker"><label>从规格库带入外箱数据<input type="search" autocomplete="off" role="combobox" aria-controls="ot-models" aria-expanded="false" aria-autocomplete="list" placeholder="搜索型号，如 LT300、WR3000"></label><div id="ot-models" role="listbox" hidden></div></div><small>选中后自动带入唯一箱规，缺失或多包装时请手填。</small><div class="ot-fields">${fields.map(([k,l,v])=>`<label>${l}<input type="number" name="${k}" min="0" step="any" value="${v}" placeholder="选填"></label>`).join('')}</div></div>
   <div class="ot-box"><div class="ot-actions"><b>装柜估算</b><button data-view>看堆码</button></div><div data-plan></div></div></div><small>纸箱直立，允许水平转向，按混合行列试排，整板单层装柜。未计装卸预留和纸箱抗压，重量填写完整后按最重板保守估算。柜型参数为示例，出货前请向货代确认。</small>`;
   const out=el.querySelector('[data-plan]'), toggle=el.querySelector('[data-view]');
-  let side=false;
+  let side=false,tail=false;
   function run(){
     try{
-      const v=Object.fromEntries(Array.from(el.querySelectorAll('input'),x=>[x.name,+x.value]));
+      const v=Object.fromEntries(Array.from(el.querySelectorAll('input[name]'),x=>[x.name,+x.value]));
+      if(['pcs','w','h','z'].some(k=>!v[k])) throw Error('请补全每箱台数及外箱长、宽、高（mm），再计算装柜结果。');
       const p=loadPlan(v);
-      out.innerHTML=`<div class="ot-picture">${sketch(v,p,side)}</div><small>${side&&p.n*(p.full?p.layers:p.tail)<=3000?(p.full?'满板':'尾板'):'每层俯视'} · 灰色为余量</small><pre>${p.summary}</pre><div class="ot-stats">${p.rows}</div><small>${v.kg&&v.tare?'按整箱毛重估算':'未校验重量，请填写箱重和板重'}</small><button class="primary">复制装柜结果</button>`;
-      out.querySelector('button').onclick=e=>copy(e.currentTarget,p.summary);
+      const both=p.full&&p.rest;
+      const view=measured(v,p,side,tail&&both);
+      out.innerHTML=`${both?`<div class="ot-switch"><button aria-pressed="${!tail}">满板 · ${p.layers} 层</button><button aria-pressed="${tail}">尾板 · ${p.tail} 层</button></div>`:''}${view.html}<pre>${p.summary}</pre><div class="ot-stats">${p.rows}</div><small>${v.kg&&v.tare?'按整箱毛重估算':'未校验重量，请填写箱重和板重'}</small><button class="primary">复制装柜结果</button>`;
+      out.querySelectorAll('.ot-switch button').forEach((btn,i)=>btn.onclick=()=>{tail=!!i;run();});
+      out.querySelector('.primary').onclick=e=>copy(e.currentTarget,[p.summary,measured(v,p,false,false).details,...(both?[measured(v,p,false,true).details]:[])].join('\\n'));
     }catch(e){out.textContent=e.message;}
   }
-  el.querySelector('select').onchange=e=>{
-    if(e.target.value==='')return;
-    options[+e.target.value][1].forEach((n,i)=>el.querySelector('[name='+['pcs','w','h','z'][i]+']').value=n);
+  const clearModel=modelPicker(el,options,d=>{
+    (d||['','','','']).forEach((n,i)=>el.querySelector('[name='+['pcs','w','h','z'][i]+']').value=n);
     el.querySelector('[name=kg]').value='';
     run();
-  };
+  });
   toggle.onclick=()=>{side=!side;toggle.textContent=side?'看俯视':'看堆码';run();};
-  el.oninput=e=>{if(e.target.tagName==='INPUT'){if(['pcs','w','h','z'].includes(e.target.name))el.querySelector('select').value='';run();}};
+  el.oninput=e=>{if(e.target.type==='number'){if(['pcs','w','h','z'].includes(e.target.name))clearModel();run();}};
   run();
 }
 
