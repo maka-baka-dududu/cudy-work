@@ -2,7 +2,6 @@
 'use strict';
 const endpoint='https://cudy-odm-members.louie-zhuo-lv.workers.dev';
 const encode=new TextEncoder(),cache='odm.member.v1';
-const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a))), un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let active,doc={projects:[],note:''},revision=0;
 async function call(user,action,body={},sid=''){
@@ -14,44 +13,44 @@ async function call(user,action,body={},sid=''){
 function forget(){active=null;doc={projects:[],note:''};try{sessionStorage.removeItem(cache)}catch{}}
 async function derive(user,pass){
  const key=await crypto.subtle.importKey('raw',encode.encode(pass),'PBKDF2',false,['deriveBits']);
- const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:encode.encode('Cudy-ODM-v1/'+user.toLowerCase()),iterations:600000},key,512));
- return {proof:[...bits.slice(0,32)].map(x=>x.toString(16).padStart(2,'0')).join(''),secret:b64(bits.slice(32))};
+ const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:encode.encode('Cudy-ODM-v1/'+user.toLowerCase()),iterations:600000},key,256));
+ return {proof:[...bits.slice(0,32)].map(x=>x.toString(16).padStart(2,'0')).join('')};
 }
-async function seal(secret,token,box){
- const key=await crypto.subtle.importKey('raw',un64(secret),'AES-GCM',false,['encrypt','decrypt']);
- if(box){
-  const bytes=un64(box);
-  return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12)));
- }
- const iv=crypto.getRandomValues(new Uint8Array(12));
- return b64([...iv,...new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,encode.encode(token)))]);
+async function teamFetch(url,opts={}){
+ if(!active)throw Error('请重新登录');
+ const {user,sid}=active;
+ const path=decodeURIComponent(new URL(url).pathname.replace(/^\/repos\/maka-baka-dududu\/cudy-work-data\/|^\//,''));
+ const query=new URLSearchParams({path,method:opts.method||'GET'});
+ const res=await fetch(endpoint+'/'+user+'/team?'+query,{method:'POST',cache:'no-store',signal:opts.signal,headers:{Authorization:'Bearer '+sid,'Content-Type':'application/json'},body:opts.body||'{}'});
+ if(res.status===401&&active?.sid===sid){forget();location.reload()}
+ return res;
 }
 async function start(session,enter){
- const {user,sid,secret}=session;
+ const {user,sid}=session;
  const result=await call(user,'read',{},sid);
- const token=await seal(secret,null,result.box);
+ session={user,sid};
  active=session;doc=result.data;revision=result.revision;
  try{sessionStorage.setItem(cache,JSON.stringify(session))}catch{}
- enter(result.user,token);
+ enter(result.user,sid);
 }
 async function restore(enter){
  let session;try{session=JSON.parse(sessionStorage.getItem(cache))}catch{}
  if(!session?.sid)return false;
  try{await start(session,enter);return true}catch{forget();return false}
 }
-function login(host,unlock,enter,guest,mode='normal',name=''){
+function login(host,enter,guest,mode='normal',name=''){
  const first=mode==='first',reset=mode==='reset';
  host.innerHTML=`<main class="login-shell"><form id="loginForm" class="login-card">
  <span class="login-badge">Cudy · ODM</span><h1>${reset?'重置成员密码':first?'设置个人密码':'团队业务工作台'}</h1>
- <p>${reset?'仅限管理员。重置后旧密码和所有会话失效，个人项目保留。':first?'首次登录或重置后，请验证原团队口令并设置个人密码。':'使用英文名登录。姓名留空可访客访问公开产品和工具。'}</p>
+ <p>${reset?'仅限管理员。重置后旧密码和所有会话失效，个人项目保留。':first?'请设置新的个人密码，下次用英文名和新密码登录。':'使用英文名登录。姓名留空可访客访问公开产品和工具。'}</p>
  <label>英文名<input name="name" autocomplete="username" maxlength="30" value="${esc(name)}" placeholder="例如 Louie" ${mode==='normal'?'':'required'}></label>
- <label>${reset?'管理员密码':first?'初始密码或临时密码':'个人密码'}<input name="password" type="password" autocomplete="${reset?'off':'current-password'}" maxlength="160" ${mode==='normal'?'':'required'}></label>
- ${first?'<label>原团队口令<input type="password" name="team" required autocomplete="off"></label><label>新密码 · 至少 10 位<input type="password" autocomplete="new-password" name="next" required minlength="10" maxlength="160"></label><label>确认新密码<input type="password" name="repeat" required autocomplete="new-password" maxlength="160"></label>':''}
+ <label>${reset?'管理员密码':first?'初始密码或临时密码':'个人密码'}<input name="password" type="password" autocomplete="${reset?'off':'current-password'}" ${mode==='normal'?'':'required'}></label>
+ ${first?'<label>新密码<input type="password" autocomplete="new-password" name="next" required></label><label>确认新密码<input type="password" name="repeat" required autocomplete="new-password"></label>':''}
  <div class="login-err" role="status"></div>
  <button class="primary" type="submit">${reset?'生成临时密码':first?'确认改密并登录':'进入工作台'}</button>
  <div class="mb-links">${mode==='normal'?'<button type="button" data-mode="first">首次登录 / 重置后</button><button type="button" data-guest>访客</button><button type="button" data-mode="reset">管理员重置</button>':'<button type="button" data-mode="normal">← 返回登录</button>'}</div></form></main>`;
  const f=host.querySelector('form'),msg=f.querySelector('[role=status]');
- const change=m=>login(host,unlock,enter,guest,m,f.elements.namedItem('name').value.trim());
+ const change=m=>login(host,enter,guest,m,f.elements.namedItem('name').value.trim());
  f.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>change(b.dataset.mode));
  if(f.querySelector('[data-guest]'))f.querySelector('[data-guest]').onclick=guest;
  f.onsubmit=async e=>{
@@ -70,18 +69,16 @@ function login(host,unlock,enter,guest,mode='normal',name=''){
     f.querySelector('[name=password]').value='';
     msg.textContent='请私下转交 '+user+'，24 小时内仅可使用一次。临时密码为 '+temp;btn.hidden=true;f.querySelector('[name=name]').readOnly=true;return;
    }
-   if(first&&(d.next!==d.repeat||d.next.trim().length<10||[d.team.trim(),d.password].includes(d.next)))throw Error('请确认新密码一致、至少 10 位，且与团队口令和临时密码不同');
-   const {proof,secret}=await derive(user,first?d.next:d.password);
+   if(first&&(d.next!==d.repeat||!d.next.trim()||d.next===d.password))throw Error('新密码不能为空，两次输入需一致，且不能沿用初始密码或临时密码');
+   const {proof}=await derive(user,first?d.next:d.password);
    const body={proof};
    if(first){
     body.initial=d.password;
-    body.team=await unlock(d.team.trim());
-    body.box=await seal(secret,body.team);
    }
    const result=await call(user,first?'activate':'login',body);
    if(result.first){change('first');host.querySelector('[name=password]').value=d.password;return}
    if(first)msg.textContent='已改密，正在登录。如连接中断，请使用新密码登录。';
-   await start({user:result.user,sid:result.sid,secret},enter);
+   await start({user:result.user,sid:result.sid},enter);
   }catch(error){msg.textContent=error.name==='TypeError'||error.name==='TimeoutError'?'账号服务连接失败，请重试。':error.message}
   finally{f.querySelectorAll('button').forEach(b=>b.disabled=false)}
  };
@@ -239,5 +236,5 @@ function checkSession(){
 }
 setInterval(checkSession,60000);
 document.addEventListener('visibilitychange',checkSession);
-window.ODMMember={login,restore,logout,open,refresh};
+window.ODMMember={teamFetch,login,restore,logout,open,refresh};
 })();

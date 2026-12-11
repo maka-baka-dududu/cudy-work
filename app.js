@@ -46,8 +46,6 @@
   const state = {
     token: "", guest:false,
     editor: "",
-    vault: null,
-    vaultUnavailable: false,
     tab: 'home',
     customerId: '',
     query: '',
@@ -439,70 +437,18 @@
     return new TextDecoder().decode(b64ToBytes(b64));
   }
 
-  async function decryptVault(vault, passcode) {
-    const enc = new TextEncoder();
-    const keyMat = await crypto.subtle.importKey('raw', enc.encode(passcode), 'PBKDF2', false, ['deriveKey']);
-    const key = await crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt: b64ToBytes(vault.salt), iterations: vault.iterations || 250000, hash: 'SHA-256' },
-      keyMat,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['decrypt']
-    );
-    const plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: b64ToBytes(vault.iv) },
-      key,
-      b64ToBytes(vault.ciphertext)
-    );
-    return new TextDecoder().decode(plain).trim();
-  }
-
-  let vaultRequest;
-  function ensureVault() {
-    if (!vaultRequest || state.vaultUnavailable) vaultRequest = loadVault();
-    return vaultRequest;
-  }
-  async function loadVault() {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6500);
-    state.vaultUnavailable = false;
-    try {
-      const res = await fetch(`./vault.json?t=${Date.now()}`, {
-        cache: 'no-store',
-        signal: controller.signal,
-      });
-      if (res.status === 404) return;
-      if (!res.ok) throw new Error('团队登录配置暂不可用');
-      const data = await res.json();
-      if (data?.ciphertext && data.salt && data.iv) state.vault = data;
-      else throw new Error('团队登录配置格式无效');
-    } catch {
-      state.vaultUnavailable = true;
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
   async function ghApi(url, opts = {}) {
     const session = state.token;
     if(!session||!url.startsWith(`https://api.github.com/repos/${OWNER}/${DATA_REPO}/`))throw Error("无访问权限");
-    const res = await fetch(url, {
-      ...opts,
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${state.token}`,
-        'X-GitHub-Api-Version': '2022-11-28',
-        ...(opts.headers || {}),
-      },
-    });
+    const res = await window.ODMMember.teamFetch(url,opts);
     const data = await res.json().catch(() => ({}));
     if (session !== state.token) throw new Error('会话已切换');
     if (res.status === 401 || (res.status === 403 && (!opts.method || opts.method === 'GET'))) {
       window.CudyApp.logout();
-      throw new Error('访问凭证失效或无权限，请重新输入团队密码');
+      throw new Error('访问凭证失效或无权限，请重新登录');
     }
     if (res.status === 403) {
-      throw new Error('当前团队密码绑定的 Token 缺少写入权限，请联系管理员更新为读写权限 Token');
+      throw new Error('团队资料暂时无法写入，请联系管理员检查权限');
     }
     return { status: res.status, ok: res.ok, data };
   }
@@ -819,11 +765,7 @@
     void loadData();
   }
   function renderLogin(){
-    window.ODMMember.login(appEl,async pass=>{
-      await ensureVault();
-      if(!state.vault)throw Error('无法读取团队登录配置，请刷新重试');
-      try{return await decryptVault(state.vault,pass)}catch{throw Error('原团队口令不正确')}
-    },enterAccount,()=>{
+    window.ODMMember.login(appEl,enterAccount,()=>{
       state.guest=true;state.tab='catalog';state.query='';render();
     });
   }
@@ -1374,7 +1316,7 @@
     const token = state.token, request = ++meetingRequest;
     if (!token) return;
     try {
-      const res = await fetch(ATTACHMENT_ORIGIN + '/api/team-meetings', {
+      const res = await window.ODMMember.teamFetch(ATTACHMENT_ORIGIN + '/api/team-meetings', {
         headers: { Authorization: 'Bearer ' + token }, cache: 'no-store',
         redirect: 'error', signal: AbortSignal.timeout(15000)
       });
@@ -2103,7 +2045,7 @@
       button.disabled = true;
       button.textContent = '准备下载…';
       try {
-        const response = await fetch(ATTACHMENT_ORIGIN + '/api/team-mail-attachments/ticket', {
+        const response = await window.ODMMember.teamFetch(ATTACHMENT_ORIGIN + '/api/team-mail-attachments/ticket', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + state.token },
           signal: AbortSignal.timeout(20000),
@@ -3162,7 +3104,7 @@
       if (!row || !row.name || !state.token) return false;
       if (auto && /【自动背调/.test(String(row.note || ''))) return false;
       try {
-        const res = await fetch(`${ATTACHMENT_ORIGIN}/api/work/odm-research`, {
+        const res = await window.ODMMember.teamFetch(`${ATTACHMENT_ORIGIN}/api/work/odm-research`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${state.token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -3253,7 +3195,7 @@
         resBtn.disabled = true;
         resBtn.textContent = '背调中…';
         try {
-          const resp = await fetch(`${ATTACHMENT_ORIGIN}/api/work/odm-research`, {
+          const resp = await window.ODMMember.teamFetch(`${ATTACHMENT_ORIGIN}/api/work/odm-research`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${state.token}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({

@@ -1,9 +1,1 @@
-{
-  "version": 1,
-  "kdf": "PBKDF2-SHA256",
-  "iterations": 250000,
-  "salt": "1rVHTglJeR50BkqO1HUgsw==",
-  "iv": "Kf5xV7x+yFWJR8qv",
-  "ciphertext": "bENa/0cXjt01LP7YSK6IGbmBHYx1lz9oGjawjOt/Pa96SF8OA9nDte/p1XLCtjjjmBkIK1AsHwnXg3I2AUk0DGqV77wwaLCdy8WTtmPK4Ahz8Z41WkGmR/kK0ftlKSwkYHr+d57XHYgmKzmkNA==",
-  "updatedAt": "2026-12-03T06:17:54.335Z"
-}
+{"retired":true}
