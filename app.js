@@ -37,37 +37,15 @@
     return (n / (1024 * 1024)).toFixed(1) + ' MB';
   }
 
-  function storedEditor() {
-    try { return (localStorage.getItem(EDITOR_KEY) || '').trim().slice(0, 30); } catch { return ''; }
-  }
-  function saveEditor(name) {
-    const clean = String(name || '').trim().slice(0, 30);
-    state.editor = clean;
-    try {
-      if (clean) localStorage.setItem(EDITOR_KEY, clean);
-      else localStorage.removeItem(EDITOR_KEY);
-    } catch { /* ignore */ }
-  }
-
-  function storedToken() {
-    for (const name of ['sessionStorage', 'localStorage']) {
-      try {
-        const token = window[name].getItem(TOKEN_KEY);
-        if (token) return token;
-      } catch { /* Browser storage can be blocked. */ }
-    }
-    return '';
-  }
-
   function clearStoredToken() {
     for (const name of ['sessionStorage', 'localStorage']) {
-      try { window[name].removeItem(TOKEN_KEY); } catch { /* Storage unavailable. */ }
+      try { window[name].removeItem(TOKEN_KEY); window[name].removeItem(EDITOR_KEY); } catch { /* Storage unavailable. */ }
     }
   }
 
   const state = {
-    token: storedToken(),
-    editor: storedEditor(),
+    token: "", guest:false,
+    editor: "",
     vault: null,
     vaultUnavailable: false,
     tab: 'home',
@@ -507,6 +485,7 @@
 
   async function ghApi(url, opts = {}) {
     const session = state.token;
+    if(!session||!url.startsWith(`https://api.github.com/repos/${OWNER}/${DATA_REPO}/`))throw Error("无访问权限");
     const res = await fetch(url, {
       ...opts,
       headers: {
@@ -519,9 +498,7 @@
     const data = await res.json().catch(() => ({}));
     if (session !== state.token) throw new Error('会话已切换');
     if (res.status === 401 || (res.status === 403 && (!opts.method || opts.method === 'GET'))) {
-      state.token = '';
-      clearStoredToken();
-      render();
+      window.CudyApp.logout();
       throw new Error('访问凭证失效或无权限，请重新输入团队密码');
     }
     if (res.status === 403) {
@@ -837,68 +814,18 @@
     return (history || []).reduce((a, b) => (b.date > a ? b.date : a), '');
   }
 
-  function renderLogin() {
-    if (state.vaultUnavailable) {
-      appEl.innerHTML = `
-        <main class="login-shell">
-          <section class="login-card">
-            <span class="login-badge">Cudy Workspace</span>
-            <h1>CudyODM客户工作台</h1>
-            <p role="status">团队登录配置暂时加载失败，请检查网络后重试。</p>
-            <a href="./">重新加载</a>
-          </section>
-        </main>`;
-      return;
-    }
-    const config = ensureVault();
-    appEl.innerHTML = `
-      <main class="login-shell">
-        <form class="login-card" id="loginForm">
-          <span class="login-badge">Cudy Workspace · 团队协同</span>
-          <h1 style="margin-bottom:8px">CudyODM客户工作台</h1>
-          <p class="muted" style="margin:0 0 18px;font-size:12.5px">输入团队密码即可进入 · 全员可查看、新增与编辑客户资料</p>
-          <label for="passcodeInput">团队访问密码</label>
-          <input id="passcodeInput" name="passcode" type="password" autocomplete="current-password" required placeholder="输入团队密码…">
-          <label for="editorInput" style="margin-top:10px">你的称呼（选填，用于记录谁修改了资料）</label>
-          <input id="editorInput" name="editor" type="text" maxlength="30" value="${esc(state.editor)}" placeholder="例如：Louie、小王…">
-          <button type="submit" class="primary">进入工作台</button>
-          <div class="login-err" id="loginErr"></div>
-        </form>
-      </main>`;
-    const form = document.getElementById('loginForm');
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const errEl = document.getElementById('loginErr');
-      errEl.textContent = '';
-      const fd = new FormData(form);
-      const raw = String(fd.get('passcode') || '').trim();
-      const ed = String(fd.get('editor') || '').trim();
-      if (!raw) return;
-      if (ed) saveEditor(ed);
-      try {
-        let token = '';
-        if (/^(github_pat_|ghp_)/.test(raw)) {
-          token = raw;
-        } else {
-          errEl.textContent = '正在验证…';
-          await (state.vaultUnavailable ? ensureVault() : config);
-          if (!state.vault) {
-            errEl.textContent = state.vaultUnavailable ? '登录配置加载失败，请重试' : '尚未配置团队密码，请联系管理员';
-            return;
-          }
-          token = await decryptVault(state.vault, raw);
-          if (!form.isConnected) return;
-        }
-        state.token = token;
-        try { localStorage.setItem(TOKEN_KEY, token); } catch { /* Use this tab's session. */ }
-        await loadData();
-        if (!state.loaded) {
-          errEl.textContent = '无法连接数据仓库，请检查密码或网络';
-        }
-      } catch {
-        errEl.textContent = '团队密码不正确，请重试';
-      }
-    };
+  function enterAccount(name,token){
+    state.editor=name;state.guest=false;state.token=token;state.tab='home';
+    void loadData();
+  }
+  function renderLogin(){
+    window.ODMMember.login(appEl,async pass=>{
+      await ensureVault();
+      if(!state.vault)throw Error('无法读取团队登录配置，请刷新重试');
+      try{return await decryptVault(state.vault,pass)}catch{throw Error('原团队口令不正确')}
+    },enterAccount,()=>{
+      state.guest=true;state.tab='catalog';state.query='';render();
+    });
   }
 
   function renderMailAttachments(customerId, mail) {
@@ -1771,7 +1698,7 @@
         <button onclick="CudyApp.tools(0)">智能装柜</button>
         <button onclick="CudyApp.tools(1)">单据核对</button>
         <button onclick="CudyApp.tools(2)">产品选型</button>
-        <button onclick="CudyApp.tools(3)">待开发</button>
+        <button onclick="CudyApp.projects()">出货排期</button><button onclick="CudyApp.tools(3)">待开发</button>
       </section>
       <section class="home-bento">
         <div class="home-bento-modules is-2x2">
@@ -1854,7 +1781,7 @@
   }
 
   function render() {
-    if (!state.token) {
+    if (!state.token && !state.guest) {
       guideVersion++;
       state.loaded=false;
       state.sha='';
@@ -1871,6 +1798,15 @@
       renderLogin();
       return;
     }
+    if(state.guest){
+      state.tab='catalog';
+      appEl.innerHTML=`<header class="topbar"><div class="topbar-inner"><b>Cudy · 访客</b><button onclick="CudyApp.logout()">返回登录</button></div></header>
+        <main class="container"><section class="ot-home"><b>ODM工具箱</b>
+        <button onclick="CudyApp.tools(0)">智能装柜</button><button onclick="CudyApp.tools(1)">单据核对</button>
+        <button onclick="CudyApp.tools(2)">产品选型</button><button onclick="CudyApp.projects()">出货倒排试算</button></section>
+        ${renderCatalogTab().replaceAll('官网 + 备注','官网').replaceAll('内部备注','')}</main>`;
+      appEl.querySelectorAll('[onclick]').forEach(b=>{const h=b.getAttribute('onclick');if(h.includes('catOpenNote')||h.includes('catFilter(')&&h.includes('noted'))b.remove()});
+    }else{
     if (!['home', 'odm', 'catalog', 'rules', 'meetings', 'discussions'].includes(state.tab)) state.tab = 'home';
     const tabTitle = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', meetings: '会议记录', discussions: 'ODM 内部讨论区' }[state.tab] || '';
     const timeLabel = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '已连接';
@@ -1884,7 +1820,8 @@
           <div class="topbar-right">
             ${state.tab !== 'home' ? '<button type="button" class="ghost-btn" onclick="CudyApp.openSearch()" title="工作台搜索（Ctrl / ⌘ K）">搜索</button>' : ''}
             <button type="button" class="sync-pill sync-pill-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="点击拉取同事最新修改"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : !state.loaded ? '同步失败，点击重试' : `已同步 ${timeLabel} ↻`}</button>
-            <button type="button" class="ghost-btn" onclick="CudyApp.setEditorName()" title="设置当前操作人称呼">${state.editor ? `👤 ${esc(state.editor)}` : '👤 称呼'}</button>
+            <button class="ghost-btn" onclick="CudyApp.projects()">👤 ${esc(state.editor)} · <span data-my-alerts>我的项目</span></button>
+
             <button type="button" class="ghost-btn" onclick="CudyApp.logout()">退出</button>
           </div>
         </div>
@@ -1892,6 +1829,8 @@
       <main class="container">
         ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'meetings' ? renderMeetingsTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
       </main>`;
+    window.ODMMember.refresh();
+    }
     modalEl.dispatchEvent(new Event('team-data-updated'));
     const input = document.getElementById('searchInput');
     if (input) {
@@ -1933,6 +1872,7 @@
 
   function openModal(html) {
     modalEl.innerHTML = html;
+    if(state.guest)modalEl.querySelectorAll('.cat-note-box').forEach(b=>b.remove());
     modalEl.showModal();
   }
 
@@ -2129,7 +2069,7 @@
   let toolClick=0;
   window.CudyApp = {
     async tools(mode) {
-      if (!state.token || modalEl.open) return;
+      if (modalEl.open||(!state.token&&!(state.guest&&[0,1,2].includes(mode))))return;
       const click=++toolClick, session=state.token;
       const indicator=setTimeout(()=>{if(click===toolClick) toast('正在加载工具箱…');},500);
       try {
@@ -2139,7 +2079,7 @@
       if (click!==toolClick || session!==state.token || modalEl.open) return;
       window.ODMTools.open(modalEl,mode,state.catData?.products || [],verifiedCatalogChips,{
         plan: toolboxPlan, priorities: toolPriorities,
-        feedback: { read:toolFeedback, post:postToolFeedback, author:state.editor || '团队成员',
+        feedback: state.guest?null:{ read:toolFeedback, post:postToolFeedback, author:state.editor || '团队成员',
           uid:()=>uid('cm'), refresh:async()=>{
             if (!state.token || state.busy) return false;
             return await loadData(true);
@@ -2293,6 +2233,7 @@
       if (ok && clr) clr.hidden = !v;
     },
     catOpenNote(id) {
+      if(!state.token)return;
       const p = (state.catData?.products || []).find(x => x.id === id);
       if (!p) return;
       const cur = catNote(p.id);
@@ -2402,14 +2343,11 @@
       render();
     },
     refresh() { loadData(); },
-    setEditorName() {
-      const next = prompt('输入你的称呼（用于保存记录署名，留空可清除）：', state.editor || '');
-      if (next === null) return;
-      saveEditor(next);
-      render();
-      toast(state.editor ? `已设置操作人：${state.editor}` : '已清除操作人称呼');
+    projects(){if(state.token||state.guest)window.ODMMember.open(modalEl,state.guest)},
+    async logout(){
+      state.token='';state.guest=false;clearStoredToken();appEl.replaceChildren();modalEl.close();modalEl.replaceChildren();
+      const end=window.ODMMember.logout();await Promise.race([end,new Promise(r=>setTimeout(r,1500))]);location.reload();
     },
-    logout() { state.token = ''; clearStoredToken(); render(); },
     custFilter(kind, value) {
       if (kind === 'country') state.custCountry = value || 'all';
       if (kind === 'stage') state.custStage = (value === 'all' || state.custStage === value) ? 'all' : value;
@@ -3392,8 +3330,8 @@
   }, 60000);
 
   (async () => {
-    if (state.token) await loadData();
-    else render();
+    clearStoredToken();
+    if(!await window.ODMMember.restore(enterAccount))render();
   })().catch(error => {
     console.error('工作台初始化失败', error);
     const status = document.getElementById('boot-status');

@@ -1,0 +1,34 @@
+.login-card label{margin:12px 0 0}.login-card label input{display:block;width:100%;margin-top:5px}
+.mb-links,.mb-head,.mb-buttons{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mb-links{margin-top:14px}.mb-links button{font-size:12px;color:#2357ae;background:none;padding:5px 0;border:none}
+.mb-urgent{color:#ae4914;font-weight:700}
+dialog:has(.mb-wrap){width:min(1140px,97vw);max-width:97vw;max-height:92dvh;padding:clamp(14px,2vw,26px)}
+.mb-wrap{color:#192b43;font-variant-numeric:tabular-nums}
+.mb-head h2{font-size:22px;margin:0}.mb-sub,.mb-table small{color:#586b84;font-size:13px;line-height:1.65}
+.mb-wrap label{display:block;color:#3c4b61;font-size:13px;font-weight:600}
+.mb-wrap :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0;background:#fff;border:1px solid #d6e0ed;border-radius:8px;padding:9px;color:#192b43;font-size:14px;font-weight:400}
+.mb-wrap label :is(input,textarea,select){margin:6px 0 12px}
+.mb-list,.mb-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:18px 0}
+.mb-list button{display:grid;gap:8px;text-align:left;white-space:normal;background:#f7faff;padding:16px;color:#355578;border:1px solid #d9e5f7;border-radius:14px;overflow-wrap:anywhere}
+.mb-list b{font-size:16px;color:#173867}.mb-list progress{width:100%;accent-color:#2864ca;height:8px}
+.mb-todo{margin-top:12px;max-height:210px;overflow:auto;background:#fffaef;border-radius:12px}
+.mb-todo button{display:block;text-align:left;width:100%;background:none;border:0;border-bottom:1px solid #f1e3cd;padding:11px;white-space:normal;overflow-wrap:anywhere}
+.mb-todo b,.mb-msg,.mb-table tr[data-state=逾期] td:nth-last-child(2){color:#af4413}
+.mb-todo span{float:right;color:#795d3d}
+.mb-table{overflow:auto;border:1px solid #dae4f1;border-radius:12px}
+.mb-table table{width:100%;min-width:920px;border-collapse:collapse;white-space:nowrap;font-size:13px;text-align:left}
+.mb-table :is(td,th){padding:8px 6px;border-bottom:1px solid #e9edf4}
+.mb-table th{color:#516581;background:#f2f6fc;font-size:12px}
+.mb-table td:first-child{text-align:center}.mb-table td:nth-child(2){min-width:165px}.mb-table td:nth-child(3){width:100px}
+.mb-table td:nth-child(n+4):nth-child(-n+6){width:76px}.mb-table td:nth-child(7){min-width:172px;font-weight:600}
+.mb-table small{display:block;font-size:11px;font-weight:400}
+.mb-table tr[data-state=完成]{background:#f0faf5;color:#107455}
+.mb-table tr:is([data-state=今天截止],[data-state=逾期]){background:#fff6ed}
+.mb-table tr:is([data-state=进行中],[data-state=即将开始]){background:#f0f7ff;color:#164fa7}
+.mb-buttons{justify-content:flex-start;margin:14px 0}.mb-buttons [data-del]{margin-left:auto;color:#b0392b}
+.mb-bar{position:sticky;top:0;z-index:2;background:white;padding:8px 0;border-bottom:1px solid #e1e9f2}
+.mb-fields [hidden]{display:none}.mb-wrap input[readonly]{background:#f0f6fe;color:#134da6;font-weight:bold}
+.mb-wrap .mb-msg:empty{display:none}
+.ot-home button[onclick*="projects"]{color:#116b54;background:#e2f7ef;border:1px solid #b0e4d6}
+.ot-home button[onclick*="tools(3)"]{color:#915405;background:#fff4de;border:1px solid #f5d7a2}
+@media(max-width:840px){.mb-fields{grid-template-columns:1fr 1fr}.mb-fields label:first-child{grid-column:1/-1}.mb-table td:nth-child(2),.mb-table th:nth-child(2){position:sticky;left:0;background:#f6f9ff;min-width:128px}.mb-table td:nth-child(2) input{width:126px!important}.ot-home{flex-wrap:wrap}}
