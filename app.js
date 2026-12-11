@@ -11,7 +11,7 @@
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
   const ODM_OWNERS = ['Louie', 'Michael', 'Daniel'];
-  const RULE_CATS = ['常用链接', 'AI', '业务与流程', '商务规范', '账号与地址', '团队分工'];
+  const RULE_CATS = ['常用链接', 'AI', '业务与流程', '商务规范', '账号与地址'];
   const normRuleCat = c => ({
     '常用链接与模板': '常用链接',
     '业务与物流': '业务与流程',
@@ -21,6 +21,11 @@
     '团队与区域分工': '团队分工',
     '其他要求': '其他资料',
   }[c] || c || '业务与流程');
+  // Keep old storage keys so existing tables retain their identity after edits.
+  const isDivisionTable = r => normRuleCat(r.category) === '团队分工' &&
+    (/分工|分配/.test(r.title || '') || !!parseRuleTable(r.content));
+  const ruleGroup = r => normRuleCat(r.category) === '团队分工'
+    ? (isDivisionTable(r) ? '' : '业务与流程') : normRuleCat(r.category);
   const DISC_CATS = ['问题讨论', '流程建议', '客户协作', '产品反馈'];
   const DISC_STATUSES = ['未解决', '已解决'];
   const isDiscResolved = s => s === '已解决' || s === '已定论' || s === '已采纳';
@@ -1508,25 +1513,26 @@
     const term = state.query.trim().toLowerCase();
     const filtered = all
       .filter(r =>
-        (state.ruleCat === 'all' || normRuleCat(r.category) === state.ruleCat) &&
+        (state.ruleCat === 'all' || ruleGroup(r) === state.ruleCat) &&
         (!term || [r.title, normRuleCat(r.category), r.content, r.author, ...(r.files || []).map(f => f.name)].filter(Boolean).join('\n').toLowerCase().includes(term))
       )
       .slice()
       .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN', {numeric:true}));
-    const allCats = [...RULE_CATS, ...all.map(x => normRuleCat(x.category)).filter(c => !RULE_CATS.includes(c))].filter((v, i, arr) => arr.indexOf(v) === i);
+    const allCats = [...RULE_CATS, ...all.map(ruleGroup).filter(c => c && !RULE_CATS.includes(c))].filter((v, i, arr) => arr.indexOf(v) === i);
     const catBtns = `<button type="button" class="seg-btn ${state.ruleCat === 'all' ? 'is-active' : ''}" onclick="CudyApp.ruleFilter('all')">全部 ${all.length}</button>` +
-      allCats.map(c => `<button type="button" class="seg-btn ${state.ruleCat === c ? 'is-active' : ''}" onclick="CudyApp.ruleFilter(${esc(JSON.stringify(c))})">${esc(c)} ${all.filter(x => normRuleCat(x.category) === c).length}</button>`).join('');
-    const catTone = c => ({ '常用链接': 'rc-link', '商务规范': 'rc-biz', '业务与流程': 'rc-ops', '账号与地址': 'rc-acc', '团队分工': 'rc-area' }[normRuleCat(c)] || 'rc-other');
+      allCats.map(c => `<button type="button" class="seg-btn ${state.ruleCat === c ? 'is-active' : ''}" onclick="CudyApp.ruleFilter(${esc(JSON.stringify(c))})">${esc(c)} ${all.filter(x => ruleGroup(x) === c).length}</button>`).join('');
+    const catTone = c => ({ '常用链接': 'rc-link', '商务规范': 'rc-biz', '业务与流程': 'rc-ops', '账号与地址': 'rc-acc' }[normRuleCat(c)] || 'rc-other');
     const card = r => {
+      const fixed = isDivisionTable(r);
       const parsed = parseRuleTable(r.content || '');
       const isTbl = Boolean(parsed);
       const hint = isTbl ? `${parsed.rows.length} 条记录` : `${String(r.content || '').split('\n').filter(Boolean).length} 行`;
-      return `<details id="team-rule-${esc(r.id)}" class="card team-card team-acc ${r.pinned ? 'is-pinned' : ''}"${state.openRuleIds.has(r.id) ? ' open' : ''} ontoggle="CudyApp.ruleToggle(${esc(JSON.stringify(r.id))}, this.open)">
+      return `<details id="team-rule-${esc(r.id)}" class="card team-card team-acc ${fixed || r.pinned ? 'is-pinned' : ''}"${state.openRuleIds.has(r.id) ? ' open' : ''} ontoggle="CudyApp.ruleToggle(${esc(JSON.stringify(r.id))}, this.open)">
       <summary class="team-card-head">
         <div class="team-card-meta">
           <span class="team-chev" aria-hidden="true">▸</span>
-          <span class="rule-badge ${catTone(r.category)}">${esc(normRuleCat(r.category))}</span>
-          ${r.pinned ? '<span class="pin-badge">📌 置顶</span>' : ''}
+          ${fixed ? '' : `<span class="rule-badge ${catTone(ruleGroup(r))}">${esc(ruleGroup(r))}</span>`}
+          ${fixed || r.pinned ? '<span class="pin-badge">📌 置顶</span>' : ''}
           <h3>${esc(r.title)}</h3>
           <span class="team-card-hint">${esc(hint)}${(r.files || []).length ? ` · ${r.files.length} 附件` : ''}</span>
         </div>
@@ -1543,8 +1549,8 @@
       </div>
     </details>`;
     };
-    const cards = allCats.map(cat => {
-      const group = filtered.filter(r => normRuleCat(r.category) === cat);
+    const cards = filtered.filter(isDivisionTable).map(card).join('') + allCats.map(cat => {
+      const group = filtered.filter(r => ruleGroup(r) === cat);
       if (!group.length) return '';
       const heading = state.ruleCat === 'all' ? `<h2 class="rule-group-title">${esc(cat)} <small>${group.length} 项</small></h2>` : '';
       return `<section class="rule-group">${heading}<div class="team-list">${group.map(card).join('')}</div></section>`;
@@ -1882,8 +1888,8 @@
         [product._search, catNote(product.id), chips], chips || product.title);
     }
     for (const rule of visibleTeamRules()) {
-      add('rules', rule.id, rule.title, [normRuleCat(rule.category), rule.author].filter(Boolean).join(' · '),
-        [rule.content, ...fileNames(rule.files)], fileNames(rule.files).join(' · ') || rule.content);
+      add('rules', rule.id, rule.title, [isDivisionTable(rule) ? '置顶分工表' : ruleGroup(rule), rule.author].filter(Boolean).join(' · '),
+        [normRuleCat(rule.category), rule.content, ...fileNames(rule.files)], fileNames(rule.files).join(' · ') || rule.content);
     }
     for (const m of state.meetings) add('meetings', m.id, m.title, m.date, [m.content, m.actions], m.actions || m.content);
     for (const topic of state.teamDiscussions) {
@@ -2421,6 +2427,7 @@
         createdAt: workDate.format(new Date()),
       };
       let files = Array.isArray(r.files) ? r.files.slice() : [];
+      const fixedDivision = !!old && isDivisionTable(old);
       const parsedTbl = parseRuleTable(r.content || '');
       let editorMode = (parsedTbl || preset?.addRow) ? 'table' : 'text';
       let tblNote = parsedTbl ? parsedTbl.note : '';
@@ -2562,7 +2569,7 @@
         <form id="ruleForm" class="form-stack">
           <div class="formgrid">
             <label>标题 *<input name="title" required maxlength="120" value="${esc(r.title)}" placeholder="输入资料标题"></label>
-            <label>分类<select name="category">${RULE_CATS.map(c => `<option ${c === normRuleCat(r.category) ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+            ${fixedDivision ? '<span class="pin-badge">📌 资料库顶部</span>' : `<label>分类<select name="category">${RULE_CATS.map(c => `<option ${c === ruleGroup(r) ? 'selected' : ''}>${c}</option>`).join('')}</select></label>`}
           </div>
           <div>
             <div class="rule-editor-head">
@@ -2580,7 +2587,7 @@
                 <input type="file" id="ruleFileInput" multiple style="display:none">
                 <button type="button" class="ghost-btn" id="rulePickFileBtn">📎 上传附件</button>
               </div>
-              <label class="check-inline"><input type="checkbox" name="pinned" ${r.pinned ? 'checked' : ''}><span>📌 置顶</span></label>
+              ${fixedDivision ? '' : `<label class="check-inline"><input type="checkbox" name="pinned" ${r.pinned ? 'checked' : ''}><span>📌 置顶</span></label>`}
             </div>
             <div id="ruleFilesBox" class="team-files" style="margin-top:8px"></div>
           </div>
@@ -2645,9 +2652,9 @@
           const nextRow = {
             ...r,
             title: String(fd.get('title') || '').trim(),
-            category: String(fd.get('category') || '商务规范'),
+            category: fixedDivision ? old.category : String(fd.get('category') || '商务规范'),
             content: finalContent,
-            pinned: Boolean(fd.get('pinned')),
+            pinned: fixedDivision || Boolean(fd.get('pinned')),
             files: [...files, ...uploaded],
             updatedBy: state.editor || r.author || '团队成员',
             updatedAt: nowDate,
