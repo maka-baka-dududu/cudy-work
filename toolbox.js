@@ -913,10 +913,11 @@ function roadmap(el,api,resume){
   if(!plan){el.textContent='暂未读取到团队开发清单，请刷新工作台重试。';return;}
   const live=['智能装柜计算器','商务单据核对','AI 产品选型','产品选型'];
   const rows=plan.table?.rows||[];
-  const pending=rows.filter(r=>!live.includes(r[1])),ready=rows.filter(r=>live.includes(r[1]));
-  const table=items=>`<div class="ot-road-list">${items.map(([priority,name,...info])=>`<article><b>${esc(name==='AI 产品选型'?'产品选型（规则匹配）':name)}</b><span>${esc(info.join(' · '))}</span><em>${live.includes(name)?'已有初版':esc(priority||'待讨论')}</em></article>`).join('')}</div>`;
+  const rank=r=>{const n=api.priorities?.indexOf(r[0])??-1;return n<0?99:n;};
+  const pending=rows.filter(r=>!live.includes(r[1])).sort((a,b)=>rank(a)-rank(b)),ready=rows.filter(r=>live.includes(r[1]));
+  const table=items=>`<div class="ot-road-list">${items.map(([priority,name,...info])=>`<article><b>${esc(name==='AI 产品选型'?'产品选型（规则匹配）':name)}</b><span>${esc(info.join(' · '))}</span><em data-level="${live.includes(name)?'':esc(priority)}">${live.includes(name)?'已有初版':esc(priority||'待讨论')}</em></article>`).join('')}</div>`;
   el.innerHTML=`<div class="ot-actions"><h3>待开发 · ${pending.length} 项</h3><div>${plan.table?'<button data-add>＋ 加一行</button> ':''}<button data-copy>复制</button> <button data-edit>编辑</button></div></div>
-    <p>建议尚未排期。添加时请说明遇到的问题、目前的处理方式和期望结果。</p>
+    <p>按优先级排列，同级保留原顺序。点击「编辑」可调整优先级，保存后团队可见。</p>
     ${plan.table?table(pending):`<pre>${esc(plan.content)}</pre>`}
     ${ready.length?`<details><summary>已有初版 · ${ready.length} 项</summary><small>以下保留原始需求供对照，部分功能仍待完善。</small>${table(ready)}</details>`:''}`;
   el.querySelector('[data-copy]').onclick=e=>copy(e.currentTarget,plan.content);

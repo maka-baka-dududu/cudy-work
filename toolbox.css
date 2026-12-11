@@ -151,3 +151,11 @@ dialog:has(.odm-tools){padding:14px}
 .ot-inner label:nth-child(n+4){color:#08766f}
 .odm-tools .ot-manifest{font:inherit;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f6fd;border-left:3px solid #497ed8;padding:12px 14px;border-radius:5px}
 @media(max-width:740px){.ot-inner{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.tbl-editor .ot-priority{min-width:82px;height:34px;padding:4px 8px;border:1px solid #d6e0ef;border-radius:8px;font-weight:600;font-size:13px}
+:is(.tbl-editor .ot-priority,.ot-road-list em)[data-level="紧急"]{color:#b42318;background:#ffebe8}
+:is(.tbl-editor .ot-priority,.ot-road-list em)[data-level="优先"]{color:#995000;background:#fff0cf}
+:is(.tbl-editor .ot-priority,.ot-road-list em)[data-level="常规"]{color:#1656af;background:#e7f1ff}
+:is(.tbl-editor .ot-priority,.ot-road-list em)[data-level="候选"]{color:#087566;background:#def7f0}
+:is(.tbl-editor .ot-priority,.ot-road-list em)[data-level="暂缓"]{color:#596579;background:#edf0f4}
+.ot-priority option{color:#182338;background:white}
+.tbl-editor:has(.ot-priority){min-width:520px}

@@ -530,6 +530,7 @@
     return { status: res.status, ok: res.ok, data };
   }
 
+  const toolPriorities = ['紧急','优先','常规','候选','暂缓'];
   const toolboxPlanId = 'rule-odm-business-toolbox-plan';
   const toolTopics = ['freight','documents','selector','roadmap'];
   function toolFeedback(index) {
@@ -2113,7 +2114,7 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=9';
+      script.src = './toolbox.js?v=10';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);
@@ -2137,7 +2138,7 @@
       finally { clearTimeout(indicator); }
       if (click!==toolClick || session!==state.token || modalEl.open) return;
       window.ODMTools.open(modalEl,mode,state.catData?.products || [],verifiedCatalogChips,{
-        plan: toolboxPlan,
+        plan: toolboxPlan, priorities: toolPriorities,
         feedback: { read:toolFeedback, post:postToolFeedback, author:state.editor || '团队成员',
           uid:()=>uid('cm'), refresh:async()=>{
             if (!state.token || state.busy) return false;
@@ -2589,6 +2590,15 @@
           host.innerHTML = `<textarea name="content" id="ruleTextArea" rows="8" maxlength="8000" placeholder="输入正文内容（网址自动可点击）…">${esc(r.content || '')}</textarea>`;
           return;
         }
+        const cellEditor = (h,ci,row,ri) => {
+          const val=row[ci]||'';
+          const attrs=`data-r="${ri}" data-c="${ci}"`;
+          if (id===toolboxPlanId && /^(建议顺序|优先级)$/.test(h.trim())) {
+            const choices=val&&!toolPriorities.includes(val)?[...toolPriorities,val]:toolPriorities;
+            return `<select class="ot-priority" aria-label="第 ${ri+1} 行优先级" ${attrs} data-level="${esc(val)}"><option value="">未设置</option>${choices.map(x=>`<option value="${esc(x)}" ${val===x?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
+          }
+          return `<input type="text" ${attrs} value="${esc(val)}" placeholder="${esc(h||'输入内容')}"${dlFor(h)}>`;
+        };
         const dlFor = colName => {
           const h = String(colName || '').trim();
           if (/^(业务|负责人|跟进人)/.test(h)) return ' list="dlSalesOwners"';
@@ -2610,7 +2620,7 @@
                 </thead>
                 <tbody>
                   ${tblRows.map((row, ri) => `<tr>
-                    ${tblHeader.map((h, ci) => `<td><input type="text" data-r="${ri}" data-c="${ci}" value="${esc(row[ci] || '')}" placeholder="${esc(h || '输入内容')}"${dlFor(h)}></td>`).join('')}
+                    ${tblHeader.map((h, ci) => `<td>${cellEditor(h,ci,row,ri)}</td>`).join('')}
                     <td style="text-align:center"><button type="button" class="tbl-icon-btn" data-del-row="${ri}" title="删除此行">×</button></td>
                   </tr>`).join('')}
                 </tbody>
@@ -2629,6 +2639,10 @@
         host.querySelectorAll('[data-r]').forEach(inp => {
           const ri = Number(inp.dataset.r), ci = Number(inp.dataset.c);
           inp.oninput = () => { if (!tblRows[ri]) tblRows[ri] = tblHeader.map(() => ''); tblRows[ri][ci] = inp.value; };
+          if (inp.tagName==='SELECT') {
+            inp.onchange=()=>{inp.oninput();inp.dataset.level=inp.value;};
+            return;
+          }
           inp.onkeydown = ev => {
             if (ev.key === 'Enter') {
               ev.preventDefault();
