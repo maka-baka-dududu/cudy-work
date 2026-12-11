@@ -877,6 +877,7 @@ function num(v){
 }
 function norm(k,v){
  const s=tidy(v).replace(/\s+/g,' ');
+ if(['净重','毛重','体积'].includes(k)&&num(s)!==null)return String(+num(s).toFixed(9));
  if(k==='收款账号')return s.replace(/[\s-]/g,'');
  if(k==='HS编码')return s.replace(/[ .]/g,'');
  if(k.endsWith('日期'))return s.replace(/^(\d{4})[年./-](\d\d?)[月./-](\d\d?)日?$/,(_,y,m,d)=>y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0'));
@@ -1028,9 +1029,92 @@ function extractBatch(text,dictionary=names){
   const palletSheet=records.find(r=>/PALLETS/i.test(r.raw)&&/UNIT\/CTN/i.test(r.raw)&&/TOTAL QUANTITY/i.test(r.raw));
   for(const {c,loc,raw} of records){
    const invoice=raw.match(/(?:^|\t)\s*(?:CI|INV(?:OICE)?)[. ]*(?:NO\.?|NUMBER|#)\s*[:：]?\s*([A-Za-z0-9][\w./-]*)/i);
-   if(invoice)put('发票号',invoice[1],loc);
+   if(invoice){
+    const tokens=raw.slice(invoice.index+invoice[0].length-invoice[1].length).split('\t')[0].split(/\s*&\s*/);
+    put('发票号',tokens.length>1?tokens.join(' & '):invoice[1],loc);
+   }
    if(raw.includes('[公式错误]'))warnings.push(loc+' 公式错误，请检查原件');
   }
+  const orderForm=page.includes('订单要求表')&&page.includes('客户型号');
+  if(orderForm){
+   warnings.push(prefix+' 订单要求单独列示，请确认客户型号和对应出货批次');
+   for(const {c,loc} of records)c.forEach((v,i)=>{
+    if(['基础型号','订单号','客户型号','订单数量'].includes(v))put(v,c[i+1],loc);
+   });
+   ignored.push(prefix+' 订单要求仅作参考，订单量不与本次出货量直接比较');continue;
+  }
+  // Split free units, accessories and fees before matching shipment totals.
+  const marks=records.find(r=>r.c.some(x=>/^marks$/i.test(x))&&/ctns/i.test(r.raw)&&/cbm/i.test(r.raw));
+  const ci=records.find(r=>/^item$/i.test(r.c[0])&&/amount/i.test(r.raw)&&/q['’]?ty/i.test(r.raw));
+  const loose=palletSheet&&!records.some(r=>num(r.c[palletSheet.c.findIndex(v=>/^pallets$/i.test(v))]||'')>0);
+  const head=marks||ci||(loose?palletSheet:null);
+  if(head){
+   const col=re=>head.c.findIndex(x=>re.test(x));
+   const q=col(/^(?:q['’]?ty|total quantity)(?:\s*\(.*\))?$/i),m=marks?col(/^marks$/i):ci?0:col(/^unit\/ctn$/i)-2;
+   const amt=col(/^amount/i),boxes=col(/^ctns$/i),cb=col(/^cbm$/i),dim=col(/^measurements?$/i);
+   if(q>=0&&m>=0&&(ci?amt>=0:boxes>=0)){
+    const models=new Map(),start=records.indexOf(head)+1;
+    let last='',extras=0,fees=0,paid=0,free=0,total,cartons=0;
+    for(const row of records.slice(start)){
+     const {c,loc}=row;
+     if(c.some(x=>/^total(?:\s+USD)?\s*:?$/i.test(x))){total=row;break}
+     const qty=num(c[q]||''),amount=num(c[amt]||''),count=num(c[boxes]||'');
+     const label=tidy(c[m]||''),gift=/^F\.?O\.?C\.?$/i.test(c[amt]||'');
+     if(count>0)cartons+=count;
+     if(/(?:CHARGE|FEE)\b/.test(label)&&ci){fees+=amount||0;put('费用 · '+c[1],c[amt],loc);last='';continue}
+     if(label)last=/^(ACCESSOR(?:Y|IES)|配件)$/i.test(label)?'配件':label.split(/\s+/).at(-1);
+     if(qty===null){if(last==='配件')warnings.push(loc+' 配件数量未填，合计可能不含配件');continue}
+     if(!last||(!label&&!gift)){warnings.push(loc+' 无法确认型号归属');continue}
+     if(ci&&!gift&&amount!==null)paid+=amount;
+     if(last==='配件'){extras+=qty;continue}
+     const item=models.get(last)||{n:0,loc:[],paid:0};
+     item.n+=qty;item.loc.push(loc);
+     if(gift)free+=qty;
+     if(amount!==null)item.paid+=amount;
+     models.set(last,item);
+     if(marks&&count>0&&dim>=0&&/L\s*\(cm\)/i.test(page)){
+      const dims=c.slice(dim,dim+3).map(num),vol=num(c[cb]||'');
+      if(dims.length===3&&dims.every(x=>x>0)&&vol!==null){
+       const actual=dims.reduce((a,b)=>a*b,count)/1e6;
+       if(Math.abs(actual-vol)>.000001)warnings.push(loc+' 按尺寸为 '+actual.toFixed(8)+' CBM，表中为 '+vol);
+      }
+     }
+    }
+    if(models.size){
+     if(ci){
+      for(const {c,loc} of records.slice(0,start)){
+       if(/^incoterms/i.test(c[0]))put('贸易条款',c[1],loc);
+       if(/^payment term/i.test(c[0]))put('付款条件',c[1],loc);
+      }
+      if(/USD/i.test(head.raw))put('币种','USD',head.loc);
+     }
+     const loc=head.loc+' 明细',units=[...models.values()].reduce((s,x)=>s+x.n,0);
+     for(const [id,item] of models){
+      put(id+' · 数量',item.n,item.loc.join('、'));
+      if(ci)put(id+' · 货款',item.paid,item.loc.join('、'));
+     }
+     put('明细型号清单',[...models.keys()].sort().join(' / '),loc);
+     put('数量',units,loc);
+     if(extras)put('配件数量',extras,loc);
+     if(ci){
+      put('赠品台数',free,loc);put('费用合计',fees,loc);put('货款合计',paid,loc);
+      const sum=num(total?.c[amt]||'');
+      put('金额',sum,total?.loc);
+      if(sum===null||Math.abs(sum-paid-fees)>.005)warnings.push(loc+' 请核对货款、费用与发票总额');
+      if(fees||free)warnings.push(loc+' 含赠品或单列费用，报关单价与商业单价需按各自口径复核');
+     }else if(total){
+      const {c,loc}=total,kg=c.findIndex(v=>/^kgs?$/i.test(v));
+      put('箱数',c[boxes],loc);put('表列总件数',c[q],loc);
+      put('净重',c[marks?col(/^n\.?w\.?$/i):kg-2],loc);
+      put('毛重',c[marks?col(/^g\.?w\.?$/i):kg-1],loc);
+      put('体积',c[marks?cb:c.findIndex(v=>/^cbm$/i.test(v))-1],loc);
+      if(cartons!==num(c[boxes]||'')||units+extras!==num(c[q]||''))warnings.push(loc+' 汇总与明细的箱数或件数不符');
+     }else warnings.push(loc+' 未找到合计行');
+     ignored.push(prefix+' 按型号合并续行，配件分开统计。请复核品牌、描述和价格分摊。');continue;
+    }
+   }
+  }
+
   if(packing){
    const h=packing.c.map(keyOf),col=pattern=>h.findIndex(v=>pattern.test(v));
    const q=col(/^Q['’]?TY/),n=col(/^NW/),g=col(/^GW/),desc=col(/^DESCRIPTION/),box=col(/^CARTON/);
@@ -1078,7 +1162,7 @@ function extractBatch(text,dictionary=names){
     const next=records[i+1]?.c||[];
     if(raw.includes('毛重')&&raw.includes('净重')&&raw.includes('包装种类'))c.forEach((v,j)=>{
      if(v.includes('毛重'))put('毛重',next[j],loc+' 下一行');
-     if(v.includes('净重'))put('净重',next[j],loc+' 下一行');
+     if(v.includes('净重'))put(data.has('配件数量')?'申报净重':'净重',next[j],loc+' 下一行');
      if(v==='件数'&&/托/.test(next[j]))put('托数',next[j].replace(/托/g,''),loc+' 下一行');
     });
     if(c[0]==='合同协议号')put('合同号',c.slice(1).find(Boolean),loc);
@@ -1086,10 +1170,12 @@ function extractBatch(text,dictionary=names){
      const at=s=>c.findIndex(x=>x.includes(s));
      for(const [j,row] of records.entries()){
       if(j<=i||!/^\d{6,12}$/.test(row.c[at('商品编号')]||''))continue;
-      put('HS编码',row.c[at('商品编号')],row.loc);put('数量',row.c[at('数量及单位')],row.loc);
+      const model=records[j+1]?.c[at('商品名称')];
+      const key=data.has('明细型号清单')&&model?tidy(model)+' · ':'';
+      put(key+'HS编码',row.c[at('商品编号')],row.loc);put(key+'数量',row.c[at('数量及单位')],row.loc);
       const price=at('单价/总价/币制');
       if(price>=0){
-       put('单价',row.c[price],row.loc);put('金额',records[j+1]?.c[price],records[j+1]?.loc);
+       put(key+'单价',row.c[price],row.loc);put(key+'金额',records[j+1]?.c[price],records[j+1]?.loc);
        put('币种',records[j+2]?.c[price]?.replace(/^美元$/,'USD'),records[j+2]?.loc);
       }
       put('最终目的国',row.c[at('最终目的国')],row.loc);
@@ -1133,14 +1219,28 @@ function extractBatch(text,dictionary=names){
  for(const [k,v] of data)if(v.length>1)warnings.push(k+' 存在多个值，请检查原文');
  if(!data.size&&!warnings.length)warnings.push('未识别到可核对字段');
  const inv=data.get('发票号')||[];
+ if(data.has('申报净重')&&data.has('净重')){
+  const delta=num(data.get('净重')[0].val)-num(data.get('申报净重')[0].val);
+  if(Math.abs(delta)>.00001)warnings.push('装箱净重与申报净重相差 '+Math.abs(delta).toFixed(3)+' kg，请确认配件是否计入');
+ }
  return {data,warnings:[...new Set(warnings)],ignored,id:inv.length===1?tidy(inv[0].val):''};
 }
 function batch(inputs,dictionary=names){return inputs.map(text=>extractBatch(text,dictionary))}
 
 function reconcile(items,force=false){
  const groups=new Map(),ids=[...new Set(items.map(x=>x.id).filter(Boolean))];
+ const combined=ids.filter(id=>id.includes(' & '));
+ const bases=id=>id.split(' & ').map(x=>x.replace(/-\d+$/,'')).sort().join('&');
+ function groupsForId(id){
+  const candidates=combined.filter(x=>id&&(id.includes(' & ')?bases(x)===bases(id):x.split(' & ').includes(id)));
+  const anchors=[...new Set(candidates.map(bases))];
+  // Only associate a base-number draft when there is one unambiguous shipment.
+  const versions=combined.filter(id=>bases(id)===anchors[0]&&id.split(' & ').some(x=>/-\d+$/.test(x)));
+  const linked=anchors.length===1&&versions.length<=1?'合并票 '+anchors[0].split('&').length+' 项 · '+anchors[0]:null;
+  return linked||id;
+ }
  for(const item of items){
-  const group=force?'全部文件':item.group||item.id||(ids.length===1?ids[0]:ids.length?'待配对':'本次文件');
+  const group=force?'全部文件':groupsForId(item.group||item.id)||item.id||(item.data.has('客户型号')?'待配对':ids.length===1?ids[0]:ids.length?'待配对':'本次文件');
   if(!groups.has(group))groups.set(group,[]);
   groups.get(group).push(item);
  }
@@ -1152,6 +1252,14 @@ function reconcile(items,force=false){
   }
   for(const [k,entries] of fields){
    const different=new Set(entries.flatMap(e=>e.v.map(x=>norm(k.split(' · ').at(-1),x.val)))).size>1;
+   if(name!=='待配对'&&k==='明细型号清单'&&different&&entries.every(e=>e.v.length===1)){
+    const lists=entries.map(e=>e.v[0].val.split(' / '));
+    const unique=lists.map(list=>list.filter(id=>!lists.every(a=>a.includes(id))));
+    diff.push({k:'型号差异',entries:entries.map(({f,v},i)=>({f,v:unique[i].length?unique[i].map(id=>{
+     const qty=f.data.get(id+' · 数量')?.[0];
+     return {val:id+(qty?' × '+qty.val:''),loc:qty?.loc||v[0].loc};
+    }):[{val:'无额外型号',loc:v[0].loc}]}))});continue;
+   }
    const target=entries.length<2||entries.some(e=>e.v.length>1)||name==='待配对'?review:different?diff:same;
    target.push({k,entries});
   }
@@ -1200,7 +1308,7 @@ function docs(el){
   const ids=[...new Set(parsed.map(x=>x.id).filter(Boolean))];
   for(const d of parsed){
    const file=files[d.index],meta=list.children[d.index].querySelector('[data-meta]');
-   if(!force&&ids.length>1&&!d.id){
+   if(!force&&ids.length&&!d.id&&(ids.length>1||d.data.has('客户型号'))){
     const choose=document.createElement('select');
     choose.setAttribute('aria-label','选择对应发票 '+d.name);
     choose.innerHTML='<option value="">待配对</option>'+ids.map(id=>`<option value="${esc(id)}">${esc(id)}</option>`).join('');
@@ -1221,7 +1329,7 @@ function docs(el){
   ${groups.some(g=>g.diff.some(x=>x.k==='收款账号'))?'<p class="ot-fail">收款账号不同，请暂停付款并通过已知渠道确认。</p>':''}
   ${issues.length?`<div class="au-warn">${issues.slice(0,100).map(w=>'<div>'+esc(w)+'</div>').join('')}${issues.length>100?'仅显示前 100 条，请分批核对。':''}</div>`:''}
   ${groups.map(g=>`<h3>${esc(g.name)} · ${g.files.length} 份</h3><small>${g.files.map(f=>esc(f.name)).join('　')}</small>
-   ${g.name==='待配对'?'<p class="ot-warn">有多张发票，无法确定这些文件对应哪一票。可在文件旁选择对应发票，或切换为全部比较。</p>':g.files.length===1?'<p>本组只有一份，暂未跨文件核对。可继续添加或切换为全部比较。</p>':g.diff.length?table(g.diff):g.same.length?'<p>已匹配的共同字段未见差异。</p>':'<p class="ot-warn">没有可直接比较的共同字段，请检查表头。</p>'}
+   ${g.name==='待配对'?'<p class="ot-warn">无法确定文件对应的出货批次。可在文件旁选择对应发票，或切换为全部比较。</p>':g.files.length===1?'<p>本组只有一份，暂未跨文件核对。可继续添加或切换为全部比较。</p>':g.diff.length?table(g.diff):g.same.length?'<p>已匹配的共同字段未见差异。</p>':'<p class="ot-warn">没有可直接比较的共同字段，请检查表头。</p>'}
    ${g.review.length?`<details><summary>单独出现、未配对或多值的字段（${g.review.length}）</summary>${table(g.review)}</details>`:''}
    ${g.same.length?`<details><summary>有两份及以上可比且一致（${g.same.length}）</summary>${table(g.same)}</details>`:''}`).join('')}
    ${parsed.filter(d=>d.ignored.length).map(d=>`<details><summary>${esc(d.name)} · 未核对内容（${d.ignored.length}）</summary><pre>${esc(d.ignored.slice(0,100).join('\n'))}</pre><small>最多显示 100 条</small></details>`).join('')}`;
