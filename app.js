@@ -2318,7 +2318,12 @@
       render();
     },
     refresh() { loadData(); },
-    projects(){if(state.token||state.guest)window.ODMMember.open(modalEl,state.guest)},
+    projects(){
+      if(!state.token&&!state.guest)return;
+      const url='./shipment.html'+(state.guest?'?guest':'');
+      const tab=window.open(url,'_blank');
+      if(!tab)location.assign(url);
+    },
     async logout(){
       state.token='';state.guest=false;clearStoredToken();appEl.replaceChildren();modalEl.close();modalEl.replaceChildren();
       const end=window.ODMMember.logout();await Promise.race([end,new Promise(r=>setTimeout(r,1500))]);location.reload();
