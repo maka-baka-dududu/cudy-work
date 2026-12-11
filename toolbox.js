@@ -333,15 +333,70 @@ function mixBreakdown(bin,rows){
     return {i,name:r.name,boxes:sum('boxes'),qty:sum('qty'),positions:group.length,height:Math.max(0,...group.map(t=>t.height))};
   }).filter(r=>r.boxes);
 }
+function highlightPallets(panel){
+  const indices=(panel.querySelector('[data-pallets]').dataset.selected||'').split(',').map(Number);
+  panel.querySelectorAll('[data-slot]').forEach(g=>g.classList.toggle('ot-marked',indices.includes(+g.dataset.slot)));
+}
+function palletViews(panel,p,bin,rows,v){
+  const host=panel.querySelector('[data-pallets]');
+  if(p.loose){
+    host.innerHTML='<small>当前为散装。选择上方「带板」方案可查看每个型号的栈板堆码图。</small>';
+    return;
+  }
+  const groups=[];
+  bin.items.forEach((item,index)=>{
+    let group=groups.find(g=>g.item.i===item.i&&g.item.boxes===item.boxes&&g.item.qty===item.qty);
+    if(!group){group={item,indices:[]};groups.push(group);}
+    group.indices.push(index);
+  });
+  groups.sort((a,b)=>a.item.i-b.item.i||b.item.boxes-a.item.boxes||b.item.qty-a.item.qty);
+  const mark=t=>String.fromCharCode(65+t.i)+t.boxes;
+  const type=t=>t.boxes===p.plans[t.i].per?'满板':'尾板';
+  host.innerHTML=`<h3>本柜栈板堆码图</h3><div class="ot-board-tabs">${groups.map(({item:t,indices})=>`<button type="button"><b style="background:${mixColors[t.i]}">${mark(t)}</b>${esc(rows[t.i].name)} · ${type(t)} × ${indices.length}</button>`).join('')}</div><div data-stack></div>`;
+  const tabs=host.querySelectorAll('.ot-board-tabs button');
+  function show(j){
+    const {item:t,indices}=groups[j],r=rows[t.i],{n}=p.plans[t.i];
+    const layers=Math.ceil(t.boxes/n),last=t.boxes-(layers-1)*n;
+    const boxes=layout(v.W,v.H,r.w,r.h),dims={...v,...r};
+    const plan={boxes,n,layers,full:Number(t.boxes===p.plans[t.i].per),rest:t.boxes,tail:layers};
+    const view=measured(dims,plan,true,false);
+    const partial=last<n&&layers>1;
+    tabs.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===j));
+    const stack=host.querySelector('[data-stack]');
+    stack.innerHTML=`<p><strong>每板 ${t.boxes} 箱 · ${t.qty} 台 · 含板高 ${t.height} mm</strong><br>${partial?`下方 ${layers-1} 层每层 ${n} 箱，顶层 ${last} 箱`:`共 ${layers} 层，每层 ${last} 箱`} · 空板高 ${v.base} mm</p>
+      <div class="ot-grid"><div><div class="ot-board-layers"><button type="button">${partial?`下层 · ${n} 箱`:`每层 · ${last} 箱`}</button>${partial?`<button type="button">顶层 · ${last} 箱</button>`:''}</div>
+      <div data-layer class="ot-picture"></div><small>灰色为余量，蓝色和绿色表示纸箱方向。以板长为横向。</small></div>
+      <div data-iso>${view.html}</div></div>`;
+    const levels=stack.querySelectorAll('.ot-board-layers button');
+    levels.forEach((btn,i)=>btn.onclick=()=>{
+      levels.forEach((b,k)=>b.setAttribute('aria-pressed',k===i));
+      stack.querySelector('[data-layer]').innerHTML=sketch(dims,{...plan,full:0,rest:i?last:Math.min(n,t.boxes),tail:1},false);
+    });
+    levels[0].click();
+    host.dataset.selected=indices.join(',');
+    highlightPallets(panel);
+  }
+  tabs.forEach((b,j)=>b.onclick=()=>show(j));
+  const drawing=panel.querySelector('[data-drawing]');
+  function select(event){
+    const target=event.target.closest('[data-slot]');
+    if(!target)return;
+    const j=groups.findIndex(g=>g.indices.includes(+target.dataset.slot));
+    if(j>=0){show(j);host.scrollIntoView({block:'nearest'});}
+  }
+  drawing.onclick=select;
+  drawing.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(e);}};
+  show(0);
+}
 function mixDrawing(plan,bin,rows){
   const {L,B,Z,loose}=plan;
-  const shapes=bin.items.map(t=>{
+  const shapes=bin.items.map((t,index)=>{
     const text=String.fromCharCode(65+t.i)+t.boxes;
     const size=Math.min(L*.022,t.h*.55,1.45*t.w/text.length);
-    return `<g><title>${esc(rows[t.i].name)} · ${t.boxes} 箱 · ${t.qty} 台 · 高 ${t.height} mm</title><rect x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" stroke="white" stroke-width="${L*.0014}" fill="${mixColors[t.i]}"/><text x="${t.x+t.w/2}" y="${t.y+t.h/2}" dominant-baseline="central" text-anchor="middle" font-size="${size}" fill="#16294b">${text}</text></g>`;
+    return `<g ${loose?'':`data-slot="${index}" tabindex="0" role="button" aria-label="查看 ${text} 堆码图"`}><title>${esc(rows[t.i].name)} · ${t.boxes} 箱 · ${t.qty} 台 · 高 ${t.height} mm</title><rect x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" stroke="white" stroke-width="${L*.0014}" fill="${mixColors[t.i]}"/><text x="${t.x+t.w/2}" y="${t.y+t.h/2}" dominant-baseline="central" text-anchor="middle" font-size="${size}" fill="#16294b">${text}</text></g>`;
   }).join('');
   const side=bin.items.slice().sort((a,b)=>b.height-a.height).map(t=>`<rect x="${t.x}" y="${Z-t.height}" width="${t.w}" height="${t.height}" stroke="#fff" stroke-width="${L*.0014}" fill="${mixColors[t.i]}"/>`).join('');
-  return `<div class="ot-mix-map"><div>俯视 · 左侧柜头，右侧柜门</div><svg viewBox="0 0 ${L} ${B}" role="img" aria-label="混装俯视图">${shapes}</svg><small>字母代表型号，数字为${loose?'该列':'该板'}箱数，灰色为空位。</small><div>侧视 · 最高 ${Math.max(...bin.items.map(t=>t.height))} mm</div><svg viewBox="0 0 ${L} ${Z}" role="img" aria-label="混装侧视图">${side}</svg></div>`;
+  return `<div class="ot-mix-map"><div>俯视 · 左侧柜头，右侧柜门</div><svg viewBox="0 0 ${L} ${B}" role="img" aria-label="混装俯视图">${shapes}</svg><small>字母代表型号，数字为${loose?'该列':'该板'}箱数，灰色为空位。${loose?'':'点击任一栈板可查看码箱方式。'}</small><div>侧视 · 最高 ${Math.max(...bin.items.map(t=>t.height))} mm</div><svg viewBox="0 0 ${L} ${Z}" role="img" aria-label="混装侧视图">${side}</svg></div>`;
 }
 function mixResults(out,rows,v){
   const results=[];
@@ -364,12 +419,13 @@ function mixResults(out,rows,v){
     panel.innerHTML=`<div class="ot-actions"><b>${label}</b><select aria-label="选择查看的柜号">${p.bins.map((_,j)=>`<option value="${j}" ${k===j?'selected':''}>第 ${j+1} 柜 / 共 ${p.bins.length} 柜</option>`).join('')}</select></div>
       <small>内尺寸 ${p.L} × ${p.B} × ${p.Z} mm · 门高 ${p.door} mm · ${weight}</small>
       <div class="ot-mix-key">${mixBreakdown(bin,rows).map(r=>`<div><b style="background:${mixColors[r.i]}">${String.fromCharCode(65+r.i)}</b><strong>${esc(r.name)}</strong>　${r.qty} 台 · ${r.boxes} 箱 · ${r.positions} ${unit} · 最高 ${r.height} mm<small>${p.loose?'每列最多 '+p.plans[r.i].per+' 箱':'每层 '+p.plans[r.i].n+' 箱 · 每板最多 '+p.plans[r.i].per+' 箱'} · 外箱 ${[rows[r.i].w,rows[r.i].h,rows[r.i].z].join(' × ')} mm</small></div>`).join('')}</div>
-      <details class="ot-fold"><summary>本柜摆放图</summary><div data-drawing></div></details><button class="primary">复制所有柜的装箱清单</button>`;
+      <div data-pallets></div><details class="ot-fold"><summary>本柜摆放图</summary><div data-drawing></div></details><button class="primary">复制所有柜的装箱清单</button>`;
+    palletViews(panel,p,bin,rows,v);
     const fold=panel.querySelector('details'),host=fold.querySelector('[data-drawing]');
-    fold.ontoggle=()=>{if(fold.open&&!host.firstChild)host.innerHTML=mixDrawing(p,bin,rows);};
+    fold.ontoggle=()=>{if(fold.open&&!host.firstChild){host.innerHTML=mixDrawing(p,bin,rows);highlightPallets(panel);}};
     if(expanded){fold.open=true;fold.ontoggle();}
     panel.querySelector('select').onchange=e=>draw(p,+e.target.value);
-    panel.querySelector('button').onclick=e=>copy(e.currentTarget,[label,...p.bins.map((b,j)=>`第 ${j+1} 柜${p.weighed?' · '+b.kg.toFixed(1)+' kg':' · 重量待复核'}\n`+mixBreakdown(b,rows).map(r=>`${r.name}　${r.qty} 台 / ${r.boxes} 箱 / ${r.positions} ${unit} / 最高 ${r.height} mm`).join('\n'))].join('\n'));
+    panel.querySelector('button.primary').onclick=e=>copy(e.currentTarget,[label,...p.bins.map((b,j)=>`第 ${j+1} 柜${p.weighed?' · '+b.kg.toFixed(1)+' kg':' · 重量待复核'}\n`+mixBreakdown(b,rows).map(r=>`${r.name}　${r.qty} 台 / ${r.boxes} 箱 / ${r.positions} ${unit} / 最高 ${r.height} mm`).join('\n'))].join('\n'));
   }
   out.querySelectorAll('[data-idx]').forEach(b=>b.onclick=()=>draw(results[b.dataset.idx],0));
   if(best)draw(best,0);

@@ -133,3 +133,15 @@ dialog:has(.odm-tools){padding:14px}
 .ot-fold>summary::after{content:"展开";float:right;font-size:13px}
 .ot-fold[open]>summary::after{content:"收起"}
 @media(max-width:520px){.ot-counts{gap:4px}.ot-counts>div{padding:6px}.ot-counts span{font-size:12px}}
+[data-pallets]:has(.ot-board-tabs){background:#f7faff;border:1px solid #d6e4f7;border-radius:14px;padding:14px;margin:10px 0}
+[data-pallets] h3{margin:0 0 10px}
+.ot-board-tabs,.ot-board-layers{display:flex;gap:6px;flex-wrap:wrap}
+.ot-board-tabs button,.ot-board-layers button{padding:6px 10px;font-size:13px}
+.ot-board-tabs b{padding:2px 6px;border-radius:5px;color:#163354}
+.ot-board-tabs [aria-pressed=true],.ot-board-layers [aria-pressed=true]{background:#e0edff;border-color:#3d7dda;color:#154ca0}
+.ot-board-layers{justify-content:center}
+.odm-tools [data-layer]>svg{height:215px;margin:12px auto;width:100%}
+[data-stack] p{font-size:13px;color:#53617a}
+[data-stack] strong{font-size:15px;color:#143d76}
+.ot-mix-map [data-slot]{cursor:pointer}
+.ot-mix-map [data-slot]:is(:hover,:focus,.ot-marked) rect{stroke:#164e9b;stroke-width:12px}
