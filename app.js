@@ -2113,10 +2113,16 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=8';
+      script.src = './toolbox.js?v=9';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);
+    });
+  }
+  // Warm the small tool bundle on intent, without blocking the dashboard.
+  for (const event of ['pointerover','focusin','pointerdown']) {
+    appEl.addEventListener(event,e=>{
+      if (state.token && e.target.closest?.('.ot-home') && !window.ODMTools) void ensureToolbox().catch(()=>{});
     });
   }
   let toolClick=0;

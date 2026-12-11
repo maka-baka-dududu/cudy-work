@@ -207,7 +207,7 @@ function modelPicker(el,options,apply,custom=false){
   }
   function choose(o){
     if(!o)return;
-    const [name,d]=options[o.dataset.index];current=input.value=name;hide();apply(d);input.blur();
+    const [name,d,retail]=options[o.dataset.index];current=input.value=name;hide();apply(d,retail);input.blur();
   }
   input.onfocus=()=>{input.select();show();};
   input.onclick=()=>{if(list.hidden)show();};
@@ -219,7 +219,7 @@ function modelPicker(el,options,apply,custom=false){
     if(!custom)input.value=current;
     else if(!current){
       const hit=options.find(([name])=>clean(name)===clean(input.value));
-      if(hit){current=input.value=hit[0];apply(hit[1]);}
+      if(hit){current=input.value=hit[0];apply(hit[1],hit[2]);}
     }
     hide();
   };
@@ -274,12 +274,125 @@ function mixBins(items,L,B,payload,style){
   }
   return bins;
 }
+function retailSize(p){
+  const raw=(p.specs||[]).flatMap(s=>s.rows).filter(r=>r[0]==='Retail Package Dimension').map(r=>r[1]).join(' ');
+  const hits=[...raw.matchAll(/([\d.]+)\s*[×x]\s*([\d.]+)\s*[×x]\s*([\d.]+)\s*(mm|cm)/gi)];
+  if(hits.length!==1||/\d\s*[- ]?pack/i.test(raw))return null;
+  return hits[0].slice(1,4).map(n=>+n*(hits[0][4].toLowerCase()==='cm'?10:1));
+}
+const packingIndex=[["AP1200 1.0",["20",580,375,495],[283,238,68]],["AP1200 Outdoor 1.0",["20",460,337,450],[324,107,86]],["AP1300 1.0",["20",580,375,495],[283,238,68]],["AP1300 2.0",null,null],["AP1300 Outdoor 1.0",["20",460,337,450],[324,107,86]],["AP1300 Wall 1.0",["30",328,220,296],[152,39.5,90]],["AP1300D 1.0",["10",528,317,347],[330,256,60]],["AP1300E Wall 1.0",["50",473,312,204],[91,57,89]],["AP3000 1.0",["20",580,375,495],[283,238,68]],["AP3000 2.0",null,[172,172,49]],["AP3000 Outdoor 1.0",["20",460,337,450],[324,107,86]],["AP3000 Wall 1.0",["30",328,220,296],[152,39.5,90]],["AP3000D 1.0",["10",528,317,347],[330,256,60]],["AP3000E Wall 1.0",["50",473,312,204],[91,57,89]],["AP3000S 1.0",null,[172,172,49]],["AP3600 1.0",["10",495,387,332],[310,238,73]],["AP3600 Outdoor 1.0",["20",460,337,450],[324,107,86]],["AP3600 Wall 1.0",["30",328,220,296],[152,39.5,90]],["AP3600E Wall 1.0",["50",473,312,204],[91,57,89]],["AP6500 1.0",["10",495,387,332],[310,238,73]],["AP11000 1.0",["10",495,387,332],[310,238,73]],["BU530 1.0",null,null],["BU530C 1.0",["300",537,200,385],[58,20,91]],["BU530H 1.0",["150",423,376,433],[80,22,200]],["C200P 1.0",["10",438,428,151],[209,132,81.5]],["C500P 1.0",["5",380,440,265],[367,245,84]],["CH20 1.0",["100",4650,3650,2600],[88.5,34,118]],["CH25 1.0",["100",465,365,260],[88.5,34,118]],["CH30 1.0",["100",465,365,260],[88.5,34,118]],["CH40 1.0",["100",465,365,260],[88.5,34,118]],["CH67 1.0",["100",465,365,260],[88.5,34,118]],["CH70 1.0",["100",465,365,260],[88.5,34,118]],["CS700 1.0",["10",495,238,215],[226,95.5,98.5]],["FS105 3.0",null,[92,88,57]],["FS105D 2.0",null,null],["FS105D 3.0",null,null],["FS105D 4.0",null,null],["FS105D 5.0",["150",432,353,338],[105,80,32]],["FS106P 1.0",null,[151,95,72]],["FS108 3.0",null,[151,90.5,63]],["FS108D 3.0",null,null],["FS108D 4.0",null,null],["FS108D 5.0",["60",353,287,308],[143,89,32]],["FS1006P 2.0",null,[245,190,60]],["FS1006P 3.0",["16",514,429,272],[249,207,60]],["FS1006P 4.0, FS1006P 4.1",["16",514,429,272],[249,207,60]],["FS1010P 2.0",null,null],["FS1010P 3.0",["16",514,429,272],[249,207,60]],["FS1010P 4.0, FS1010P 4.1",["16",514,429,272],[249,207,60]],["FS1010PG 1.0",null,null],["FS1010PG 2.0",["16",514,429,272],[249,207,60]],["FS1010PG 4.0, FS1010PG 4.1",["16",514,429,272],[249,207,60]],["FS1010PG 5.0, FS1010PG 5.1",["16",514,429,272],[249,207,60]],["FS1016 1.0",["10",482,410,221],[230,202,78]],["FS1018PS1 3.0",null,[370,290,85]],["FS1018PS1 4.0",["5",380,440,265],[367,245,84]],["FS1018PS1 5.0",["5",380,440,265],[367,245,84]],["FS1024 1.0",["5",380,440,265],[367,245,84]],["FS1026PS1 2.0",["5",500,440,285],[487,267,84]],["FS1026PS1 4.0",["5",500,440,285],[487,267,84]],["FS1026PS1 5.0",["5",500,440,285],[487,267,84]],["GP10 1.0",["20",459,230,205],[106,89.5,85]],["GP10X 1.0",null,null],["GP1200 1.0",null,[304,268,54]],["GP1200 1.1",null,[304,268,54]],["GP1200 1.2",null,[214,189,40]],["GP1200 2.0",["30",578,426,256],[240,184,39]],["GP1200V 1.0",null,[304,268,54]],["GP1200V 1.1",null,[304,268,54]],["GP1200V 2.0",["30",578,426,256],[240,184,39]],["GP3000 1.0",null,[304,268,54]],["GP3000 2.0",["20",505,496,268],[246.5,235,47.5]],["GP3000 3.0",["20",505,496,268],[246.5,235,47.5]],["GP3000S 1.0",null,null],["GP3000V 1.0",null,[304,268,54]],["GP3000V 2.0",["20",505,496,268],[246.5,235,47.5]],["GP3000V 3.0",["20",505,496,268],[246.5,235,47.5]],["GP3600 1.0",["20",505,496,268],[246.5,235,47.5]],["GP3600S 1.0",null,null],["GP3600T 1.0",null,null],["GP3600V 1.0",["20",505,496,268],[246.5,235,47.5]],["GP7200X 1.0",null,null],["GP7210X 1.0",null,null],["GP19000 1.0",null,null],["GS105 3.0",null,null],["GS105 4.0",null,[92,88,57]],["GS105 5.0",null,[92,88,57]],["GS105D 4.0",null,[92,88,57]],["GS105D 5.0",null,null],["GS105D 7.0",["150",432,353,338],[105,80,32]],["GS105ES1 1.0",["20",376,264,338],[165,123,60]],["GS105P 1.0",["20",376,264,338],[165,123,60]],["GS105U 1.0",["100",483,267,380],[92,89,48]],["GS105U 3.0",["150",432,353,338],[105,80,32]],["GS108 3.0",null,null],["GS108 4.0",null,null],["GS108 5.0",null,null],["GS108D 4.0",null,null],["GS108D 5.0",null,null],["GS108D 7.0",["60",353,287,308],[143,89,32]],["GS108E 1.0",null,[151,90.5,63]],["GS108E 2.0",null,[151,90.5,63]],["GS108ES2 1.0",["10",438,428,151],[209,132,81.5]],["GS108U 2.0",["60",353,287,308],[143,89,32]],["GS1005P 1.0",["20",428,395,261],[186,123,81.5]],["GS1005P 2.0",["20",376,264,338],[165,123,60]],["GS1005PTS1 1.0",null,[245,190,60]],["GS1005PTS1 2.0",["16",514,429,272],[249,207,60]],["GS1005PTS1 4.0, GS1005PTS1 4.1",["16",514,429,272],[249,207,60]],["GS1005PTS1 5.0, GS1005PTS1 5.1",["16",514,429,272],[249,207,60]],["GS1006P 2.0",null,[245,190,60]],["GS1008EPS2 1.0",["16",514,429,272],[249,207,60]],["GS1008P 1.0",["10",430,217,2650],[197,119,81.5]],["GS1008PS2 1.0",null,[315,215,85]],["GS1010P 1.0",["16",514,429,272],[245,190,60]],["GS1010P 2.0",null,null],["GS1010P 3.0",["16",514,429,272],[249,207,60]],["GS1010P 4.0, GS1010P 4.1",["16",514,429,272],[249,207,60]],["GS1010PE 1.0",["10",502,444,330],[303,190,60]],["GS1010PE 2.0",["10",502,444,330],[304,245,84]],["GS1010PS2 1.0",null,[315,215,85]],["GS1010PS2 2.0",["10",502,444,330],[304,245,84]],["GS1010PS2 4.0, GS1010PS2 4.1",["10",502,444,330],[304,245,84]],["GS1016 2.0",["10",482,410,221],[230,202,78]],["GS1016 3.0",["10",482,410,221],[230,202,78]],["GS1016 4.0",["10",482,410,221],[230,202,78]],["GS1016 5.0",["10",482,410,221],[230,202,78]],["GS1016E 1.0",["10",482,410,221],[230,202,78]],["GS1016E 2.0",["10",482,410,221],[230,202,78]],["GS1016EPS2 1.0",["5",510,443,325],[487,307,84]],["GS1016ES2 1.0",["5",500,440,285],[487,267,84]],["GS1016L 1.0",["5",500,440,285],[487,267,84]],["GS1018PS2 1.0",null,[370,290,85]],["GS1018PS2 3.0",["5",500,440,285],[487,267,84]],["GS1018PS2 4.0",null,null],["GS1020PS2 2.0",null,null],["GS1020PS2 3.0",["5",510,443,325],[487,307,84]],["GS1024 2.0",["5",380,440,265],[367,245,84]],["GS1024 3.0",["5",380,440,265],[367,245,84]],["GS1024 4.0",["5",380,440,265],[367,245,84]],["GS1024 5.0",["5",380,440,265],[367,245,84]],["GS1024E 1.0",["5",500,440,285],[487,267,84]],["GS1024E 2.0",["5",500,440,285],[487,267,84]],["GS1024L 1.0",["5",500,440,285],[487,267,84]],["GS1026PS2 1.0",null,[370,290,85]],["GS1026PS2 3.0",["5",500,440,285],[487,267,84]],["GS1026PS2 4.0",null,null],["GS1028EPS2 1.0",["5",510,443,325],[487,307,84]],["GS1028ES2 1.0",["5",500,440,285],[487,267,84]],["GS1028PS2 1.0",null,null],["GS1028PS2 4.0",["5",510,443,325],[487,307,84]],["GS2008PS2 1.0",["10",540,435,332],[312,260,84]],["GS2008S2 1.0",null,[312,262,84]],["GS2018PS2 1.0",["5",520,445,310],[500,290,85]],["GS2024S2 1.0",null,[500,290,85]],["GS2028PS4 1.0",["5",520,445,310],[500,290,85]],["GS2028PS4 2.0",["5",520,445,310],[500,290,85]],["GS2048PS4 1.0",["3",505,275,390],[505,361,86]],["GS5024PS4 1.0",["5",520,445,310],[500,290,85]],["GS5024S4 1.0",["5",520,445,310],[500,290,85]],["GS5048S4 1.0",null,[500,365,85]],["HS105 1.0",["20",376,264,338],[165,123,60]],["HS105 3.0",["20",376,264,338],[165,123,60]],["HS105ES1 1.0",["20",376,264,338],[165,123,60]],["HS105U 1.0",["60",413,357,262],[119,109,37]],["HS108ES1 1.0",["10",438,428,151],[209,132,81.5]],["HS1008EPS1 1.0",["5",444,320,265],[304,245,84]],["IF1005 2.0",["20",388,348,298],[182,137,65]],["IF1005P 2.0",["20",388,348,298],[182,137,65]],["IF1008 2.0",["20",439,405,331],[207,154,75]],["IF1008P 2.0",["20",439,405,331],[207,154,75]],["IG1005 2.0",["20",388,348,298],[182,137,65]],["IG1005EPTS1 1.0",["20",439,405,331],[207,154,75]],["IG1005ES1 1.0",["20",439,405,331],[207,154,75]],["IG1005P 2.0",["20",388,348,298],[182,137,65]],["IG1008 2.0",["20",439,405,331],[207,154,75]],["IG1008EPS2 1.0",["20",439,405,331],[207,154,75]],["IG1008ES2 1.0",["20",439,405,331],[207,154,75]],["IG1008P 2.0",["20",439,405,331],[207,154,75]],["IR02 1.0",["20",425,314,346],[200,162,57]],["IR04 1.0",["10",485,319,224],[220,200,60]],["IR5G 1.0",null,null],["KG041 1.0",null,[456,160,45]],["KG043 1.0",null,[470,190,50]],["KG811M 1.0",null,null],["KG871 1.0",null,[376,160,45]],["LT12 1.0",["10",408,330,525],[393,250,60]],["LT15E 1.0",["20",558,317,363],[270,58,168]],["LT15V 1.0",["20",558,317,363],[270,58,168]],["LT18 1.0",["10",408,330,525],[393,250,60]],["LT300 2.0",["40",600,300,375],[176,140.5,56]],["LT300 3.0, LT300 3.1",["40",415,297,283],[136,128,38]],["LT400 1.0",null,null],["LT400 2.0",null,null],["LT400 2.1",null,null],["LT400 3.0",null,null],["LT400 Outdoor 1.0",["20",460,337,450],[324,107,86]],["LT400 Outdoor 2.0",["20",460,337,450],[324,107,86]],["LT400E 1.0",["20",558,317,363],[270,58,168]],["LT400V 1.0",["20",558,317,363],[270,58,168]],["LT410 1.0",null,null],["LT500 1.0",null,null],["LT500 2.0",null,[340,275,60]],["LT500 3.0",null,[340,275,60]],["LT500 Outdoor 1.0",["20",460,337,450],[324,107,86]],["LT500 Outdoor 2.0",["20",460,337,450],[324,107,86]],["LT500D 2.0",null,[340,275,60]],["LT500D 3.0",null,[340,275,60]],["LT500E 1.0",["20",558,317,363],[270,58,168]],["LT500V 1.0",["20",558,317,363],[270,58,168]],["LT700 1.0",["10",408,330,525],[393,250,60]],["LT700 2.0",["10",408,330,525],[393,250,60]],["LT700 Outdoor 1.0",["20",460,337,450],[324,107,86]],["LT700E 1.0",["20",558,317,363],[270,58,168]],["LT700V 1.0",["20",558,317,363],[270,58,168]],["M1200 1.0",null,null],["M1200 2.0",null,null],["M1300 1.0",null,null],["M1300 2.0",null,null],["M1300 3.0, M1300 3.1",null,null],["M1300S 1.0",null,null],["M1500 1.0",null,null],["M1800 1.0",null,null],["M1800 2.0",null,null],["M3000 1.0",null,null],["M3000 2.0",null,null],["M3000S 1.0",null,null],["M3000S 2.0",null,null],["M3600 1.0",null,null],["M3600 2.0",null,null],["M5000 1.0",null,null],["M6500 1.0",null,null],["M11000 1.0",null,null],["M21000 1.0",null,null],["MAT101 1.0",null,null],["MAT201 1.0",null,null],["MAT202 1.0",null,null],["MC10G 1.0",null,null],["MC10G 2.0",["40",537,303,391],[185,129,56]],["MC100GMA-05 1.0",null,null],["MC100GMA-05 2.0",["40",537,303,391],[185,129,56]],["MC100GSA-20 1.0",null,null],["MC100GSA-20 2.0",["40",537,303,391],[185,129,56]],["MC100GSA-40 1.0",null,null],["MC100GSA-40 2.0",["40",537,303,391],[185,129,56]],["MC100GSA-60 1.0",null,null],["MC100GSA-60 2.0",["40",537,303,391],[185,129,56]],["MC100GSA-80 1.0",null,null],["MC100GSA-80 2.0",["40",537,303,391],[185,129,56]],["MC100GSA-100 1.0",null,null],["MC100GSB-20AB 1.0",null,null],["MC100GSB-20AB 2.0",["40",537,303,391],[185,129,56]],["MC100GSB-40AB 1.0",null,null],["MC100GSB-40AB 2.0",["40",537,303,391],[185,129,56]],["MC100GSB-60AB 1.0",null,null],["MC100GSB-60AB 2.0",["40",537,303,391],[185,129,56]],["MC100MA-2 1.0",null,null],["MC100SA-20 1.0",null,null],["MC100SB-20AB 1.0",null,null],["MC220 1.0",null,null],["MC220 2.0",["40",537,303,391],[185,129,56]],["MC220P 1.0",null,null],["MC220P 2.0",["40",537,303,391],[185,129,56]],["MC1402 1.0",null,null],["MF4 2.0",null,null],["MF5 1.0",["40",355,286,248],[113.1,105.6,32.5]],["MK100 1.0",null,[513,39,150]],["MK200 1.0",null,[520,40,137]],["MS9588 1.0",["60",570,430,355],[110,68,166]],["MS9890 1.0",["60",502,320,309],[96,45,145]],["MS9891 1.0",["60",570,405,355],[110,63,166]],["MS9891 2.0, MS9891 2.1",["60",505,316,311],[96,48,145]],["MS9891 3.0",["60",505,316,311],[96,48,145]],["MS9892 1.2",["60",505,316,311],[96,48,145]],["MS9892 2.0",["60",505,316,311],[96,48,145]],["MS9911 1.0",["100",465,415,276],[78,43,128]],["MS9922 1.0",["100",465,415,250],[78,43,115]],["MS9923 1.0",["100",415,410,260],[78,36,115]],["MS9931 1.0, MS9931 1.1",["100",415,410,260],[78,36,115]],["MS9931 2.0",["100",415,410,260],[78,36,115]],["MS9932 1.0, MS9932 1.1",["100",415,410,260],[78,36,115]],["MS9932 2.0",["100",415,410,260],[78,36,115]],["MS9933 1.0, MS9933 1.1",["100",465,415,250],[78,43,115]],["MS9933 2.0",["100",465,415,250],[78,43,115]],["MS9934 1.0, MS9934 1.1",null,null],["MS9934 2.0",null,null],["MS9945 1.0",["100",465,415,250],[78,43,115]],["OT100 1.0",null,null],["P2 1.0",null,null],["P2 2.0",null,null],["P2 ODU 1.0",null,null],["P4 1.0",null,null],["P5 1.0",["10",408,330,525],[393,250,60]],["P5 2.0",["10",408,330,525],[393,250,60]],["P6 1.0",null,null],["P6 ODU 1.0",null,null],["P7 1.0",null,null],["PE10 2.0",["80",512,320,297],[140,123,29]],["PE10G 1.0",["20",386,305,239],[220,144,35]],["PE25 2.0",["80",512,320,297],[157,128,42]],["POE-DC 1.0",null,null],["POE-USBC 1.0",null,null],["POE-ZH",null,null],["POE10 1.0",["100",470,282,295],[133.6,53.8,45.6]],["POE10 2.0",["100",452,220,294],[106.5,53,40]],["POE15 1.0",null,[152,76,54]],["POE15 2.0",["40",352,324,293],[136,81,61]],["POE20 1.0",["40",281,255,247],[128,56,45]],["POE24-12W 1.0",["40",378,310,280],[175,63,57]],["POE25 1.0",null,[215,92,44]],["POE25 2.0",["20",443,284,279],[210,127,52]],["POE40 1.0",null,null],["POE40 2.0",["40",441,320,217],[151,96,40]],["POE48-18W 1.0",["40",378,310,280],[175,63,57]],["POE52-30W 1.0",["40",378,310,280],[175,63,57]],["POE200 1.0",null,[171,72,72]],["POE200 2.0",["40",352,331,326],[193,135,55]],["POE200H 1.0",["40",352,331,326],[193,135,55]],["POE300 1.0",null,[183,121,55]],["POE300 2.0",["20",410,299,297],[183,121,55]],["POE300 3.0",["20",410,299,297],[183,121,55]],["POE350 1.0",null,null],["POE350 2.0",["20",408,315,295],[193,145,55]],["POE350 3.0",["20",408,315,295],[193,145,55]],["POE400 1.0",["20",410,300,300],[195,138,57]],["POE400 2.0",["20",410,299,297],[183,121,55]],["POE400 3.0",["20",410,299,297],[183,121,55]],["POE400X 1.0",null,null],["POE400X 2.0",["20",410,299,297],[183,121,55]],["R700 1.0",["20",352,310,273],[178,123,63]],["RE300 1.0",["60",401,360,346],[74,84,107]],["RE1200 1.0",["30",504,377,341],[161,120,96]],["RE1200 2.0",["60",401,360,346],[74,84,107]],["RE1200 Outdoor 1.0",["20",460,337,450],[324,107,86]],["RE1500 1.0",["30",504,377,341],[161,120,96]],["RE1500 2.0",["60",401,360,346],[74,84,107]],["RE1800 2.0",["30",504,377,341],[161,120,96]],["RE3000 1.0",["30",504,377,341],[161,120,96]],["RE3000 2.0",["30",504,377,341],[161,120,96]],["RE3600 1.0",["30",504,377,341],[161,120,96]],["RE3600 2.0",["30",504,377,341],[161,120,96]],["SM10GL 1.0",null,null],["SM10GMA-03 1.0",null,null],["SM10GMA-03H 1.0",null,null],["SM10GSA-10 1.0",null,null],["SM10GSA-10H 1.0",null,null],["SM10GSA-100 1.0",null,null],["SM25G 1.0",null,null],["SM25GMA-01 1.0",null,null],["SM25GSA-10 1.0",null,null],["SM25GSA-10S 1.0",null,null],["SM25GSB-10AB 1.0",null,null],["SM100GMA-05 1.0",null,null],["SM100GSA-20 1.0",null,null],["SM100GSA-40 1.0",null,null],["SM100GSB-3AB 1.0",null,null],["SM100GSB-20AB 1.0",null,null],["SM220 1.0",null,null],["SP15W 1.0",null,null],["SP30W 1.0",null,null],["SP30WC 1.0",null,null],["TR30 1.0",null,null],["TR1200 1.0",["40",600,300,375],[176,140.5,56]],["TR3000 1.0",["40",600,300,375],[176,140.5,56]],["TR3000-256MB 1.0",null,null],["TR3600 1.0",["40",600,300,375],[176,140.5,56]],["UC10 1.0",["200",390,300,495],[91,26,91]],["UC18 1.0",["200",390,300,495],[91,26,91]],["UE10A 1.0",["200",440,370,300],[130,70,20]],["UE10C 1.0",["200",440,370,300],[130,70,20]],["UE25A 1.0",["200",440,370,300],[130,70,20]],["UE25C 1.0",["200",440,370,300],[130,70,20]],["UH40A 1.0",["100",520,465,210],[90,225,18]],["UH200 1.0",["100",210,310,145],[58,91,14.5]],["UH401 1.0",["200",440,370,300],[88.5,163.5,20]],["UH405 1.0",["100",520,465,210],[90,225,18]],["UH407 1.0",["100",520,465,210],[90,225,18]],["UH500 1.0",["90",345,285,362],[163.5,88.5,20]],["UH605 1.0",["100",520,465,210],[90,225,18]],["UH606 1.0",["200",440,370,300],[88.5,163.5,20]],["VC300 1.0",["100",575,280,175],[70,130,20]],["WB05 Kit 1.0",["20",506,270,414],[245,195,48]],["WB5K Kit 1.0",["5",550,290,298],[280,105,272]],["WB10K Kit 1.0",["5",550,290,298],[280,105,272]],["WBR1200AC 1.0",null,null],["WBR3000UAX 1.0",null,null],["WE650 1.0",["50",557,390,252],[230,105,35]],["WE1300 1.0",["50",557,390,252],[230,105,35]],["WE3000 1.0",["50",552,380,255],[230,105,35]],["WE3000S 2.0",["60",435,430,480],[232,136,40]],["WE4000 2.0",["30",595,384,255],[237,185,35.5]],["WE9300 1.0",["60",435,430,480],[232,136,40]],["WE9300S 1.0",null,null],["WR300 1.0, WR300 1.1",["40",600,300,375],[176,140.5,56]],["WR300 2.0",["40",415,297,283],[136,128,38]],["WR300S 1.0",["16",538,516,313],[290,250,64]],["WR1200 1.0",null,null],["WR1200 2.0",["16",538,516,313],[290,250,64]],["WR1200 2.1",["16",538,516,313],[290,250,64]],["WR1200 3.0",["20",505,460,360],[342,243,43]],["WR1200E 1.0",["40",600,300,375],[176,140.5,56]],["WR1200E 2.0, WR1200E 2.1",["40",415,297,283],[136,128,38]],["WR1300 1.0",null,null],["WR1300 2.0",null,null],["WR1300 3.0",["20",590,580,303],[280,278,56]],["WR1300 4.0",["20",590,580,303],[280,278,56]],["WR1300 5.0",["20",590,580,303],[280,278,56]],["WR1300E 1.0",["20",495,325,480],[240,230,60]],["WR1300E 2.0",["20",495,325,480],[240,230,60]],["WR1300S 1.0",["10",528,317,347],[330,256,60]],["WR1500 1.0",["20",495,325,480],[240,230,60]],["WR3000 1.0",["20",495,325,480],[240,230,60]],["WR3000 2.0",["20",495,325,480],[240,230,60]],["WR3000 3.0",["20",495,325,480],[240,230,60]],["WR3000E 1.0",["10",528,317,347],[330,256,60]],["WR3000E 2.0",["10",528,317,347],[330,256,60]],["WR3000E 3.0",["10",528,317,347],[330,256,60]],["WR3000E 3.0",["10",528,317,347],[330,256,60]],["WR3000H 1.0",null,[304,268,54]],["WR3000P 1.0",null,[304,268,54]],["WR3000S 1.0",null,[304,268,54]],["WR3000U-256MB 1.0",null,null],["WR3600 1.0",["10",528,317,347],[330,256,60]],["WR3600 2.0",["10",528,317,347],[330,256,60]],["WR3600E 1.0",["20",477,391,470],[221,231.5,73]],["WR3600E 2.0",["20",477,391,470],[221,231.5,73]],["WR3600H 1.0",["10",528,317,347],[330,256,60]],["WR3600H 2.0",["10",528,317,347],[330,256,60]],["WR3600S 1.0",["10",528,317,347],[330,256,60]],["WR5000 1.0",["10",528,317,347],[330,256,60]],["WR6500 1.0",["8",492,445,344],[431,324,58]],["WR6500H 1.0",["8",492,445,344],[431,324,58]],["WR11000 1.0",["8",492,445,344],[431,324,58]],["WR19000 1.0",null,null],["WR21000 1.0",null,null],["WU300 1.0, WU300 1.1",null,null],["WU650 1.0",null,[103,20,103]],["WU650 2.0",null,null],["WU700 1.0",null,null],["WU900 1.0, WU900 1.1",null,null],["WU900C 1.0",["300",537,200,385],[58,20,91]],["WU900H 1.0",["150",423,376,433],[80,22,200]],["WU1300S 1.0",null,[103,20,103]],["WU1300S 2.0",null,null],["WU1400 1.0",null,[90,12,190]],["WU1400 2.0",["150",423,376,433],[80,22,200]],["WU5400 1.0",["200",536,474,322],[90,25,150]],["WU6500 1.0",["200",536,474,322],[90,25,150]],["X6 1.0",null,[340,275,60]],["X6 2.0",null,[340,275,60]],["XS105 1.0",null,null],["XS108 1.0",["10",502,444,330],[304,245,84]]];
+function cartonOptions(products){
+  return products.length?products.map(p=>[p.model,pack(p),retailSize(p)]).sort((a,b)=>a[0].localeCompare(b[0],'en',{numeric:true})):packingIndex;
+}
+const ref=i=>String.fromCharCode(65+i);
+function tailFit(host,parts){
+  const dims=[host.innerX,host.innerY,host.innerZ];
+  if(!dims.every(n=>n>0))return null;
+  // Separate each model into non-overlapping rectangular zones on one axis.
+  for(const axis of [2,0,1]){
+    const zones=[];
+    for(const r of parts){
+      const qty=r.qty%r.pcs;
+      let best;
+      for(const size of [[r.rx,r.ry,r.rz],[r.ry,r.rx,r.rz]]){
+        const grid=size.map((n,i)=>Math.floor(dims[i]/n));
+        if(!grid.every(n=>n>0))continue;
+        const slices=Math.ceil(qty/(grid[(axis+1)%3]*grid[(axis+2)%3]));
+        const used=size[axis]*slices;
+        if(!best||used<best.used){grid[axis]=slices;best={grid,size,used,qty,i:r.index};}
+      }
+      if(!best)return null;
+      zones.push(best);
+    }
+    if(zones.reduce((s,g)=>s+g.used,0)<=dims[axis])return {axis,zones,dims};
+  }
+  return null;
+}
+function planCartons(input,merge){
+  const rows=input.map((r,index)=>({...r,index,original:r.qty}));
+  const before=rows.reduce((s,r)=>s+Math.ceil(r.qty/r.pcs),0);
+  const tails=rows.filter(r=>r.qty%r.pcs);
+  const notes=[],groups=[];
+  if(merge){
+    const candidates=tails.filter(r=>[r.rx,r.ry,r.rz].every(n=>n>0));
+    for(const r of tails)if(!candidates.includes(r))notes.push(ref(r.index)+' 缺彩盒尺寸，保留独立尾箱。');
+    if(candidates.length>1&&!candidates.some(r=>r.innerX&&r.innerY&&r.innerZ))
+      notes.push('缺少外箱可用内尺寸，请至少填写一种候选外箱的内长、内宽和内高。');
+    const free=new Set(candidates);
+    while(free.size>1){
+      let best;
+      for(const host of free){
+        const parts=[host];
+        let fit;
+        for(const r of [...free].sort((a,b)=>(a.qty%a.pcs)*a.rx*a.ry*a.rz-(b.qty%b.pcs)*b.rx*b.ry*b.rz)){
+          if(r===host||r.name.toLowerCase()===host.name.toLowerCase())continue;
+          const attempt=tailFit(host,[...parts,r]);
+          if(attempt){parts.push(r);fit=attempt;}
+        }
+        const vol=host.w*host.h*host.z;
+        if(fit&&(!best||parts.length>best.parts.length||parts.length===best.parts.length&&vol<best.vol))
+          best={host,parts,fit,vol};
+      }
+      if(!best)break;
+      const {host,parts,fit}=best;
+      const contents=parts.map(r=>({i:r.index,qty:r.qty%r.pcs}));
+      const desc=contents.map(c=>ref(c.i)+' '+rows[c.i].name+' × '+c.qty+' 台').join(' + ');
+      const mix={id:'M'+(groups.length+1),host:host.index,contents,desc,fit,extra:0,extraKg:0};
+      for(const r of parts){
+        free.delete(r);
+        if(r!==host){
+          const tail=r.qty%r.pcs;
+          r.qty-=tail;r.sent=mix.id;mix.extra+=tail;mix.extraKg+=r.kg;
+          if(r.cap)host.cap=Math.min(host.cap||Infinity,r.cap);
+        }
+      }
+      host.mix=mix;groups.push(mix);
+    }
+    if(tails.length<2)notes.push('不足两个型号有余数，无需合箱。');
+    else if(free.size)notes.push([...free].map(r=>ref(r.index)).join('、')+' 未找到可合并的余量或合适内尺寸，保留分箱。');
+  }
+  const after=rows.reduce((s,r)=>s+Math.ceil(r.qty/r.pcs),0);
+  const lines=rows.map(r=>{
+    const full=Math.floor(r.original/r.pcs),rem=r.original%r.pcs;
+    return `${ref(r.index)} · ${r.name}　${r.original} 台 = ${full} 整箱 × ${r.pcs} 台${rem?` + ${rem} 台（${r.sent||r.mix?.id||'独立尾箱'}）`:''}，${r.sent?'另装 '+Math.ceil(r.qty/r.pcs)+' 个独立外箱':Math.ceil(r.qty/r.pcs)+' 箱'+(r.mix?'（含混箱）':'')}`;
+  });
+  const detail=groups.map(m=>{
+    const {axis,zones,dims}=m.fit;
+    const display=zones.map(g=>`${ref(g.i)} 按 ${g.size.join('×')} mm，长宽高方向最多排 ${g.grid.join('×')}，实放 ${g.qty} 台`).join('；');
+    return `${m.id} 使用 ${ref(m.host)} 型号外箱 · ${m.desc}\n内尺寸 ${dims.join(' × ')} mm，沿${['长','宽','高'][axis]}分区。${display}。`;
+  });
+  const text=[`${merge?'允许尾箱合并':'各型号分箱'} · 原 ${before} 箱，计划 ${after} 箱，节省 ${before-after} 箱`,...lines,...detail,...notes].join('\n');
+  return {rows,text,groups,before,after};
+}
+function binManifest(p,bin,rows){
+  const byModel=rows.map(()=>0);
+  for(const item of bin.items){
+    byModel[item.i]+=item.qty-(item.mix?.extra||0);
+    for(const part of item.mix?.contents||[])if(part.i!==item.i)byModel[part.i]+=part.qty;
+  }
+  const lines=['本柜实装　'+byModel.map((qty,i)=>qty?ref(i)+' '+rows[i].name+' '+qty+' 台':'').filter(Boolean).join(' / ')];
+  for(const r of mixBreakdown(bin,rows)){
+    const items=bin.items.filter(t=>t.i===r.i),plan=p.plans[r.i];
+    const grouped=new Map();
+    for(const t of items){
+      const top=(t.boxes-1)%plan.n+1,levels=Math.ceil(t.boxes/plan.n);
+      const stack=p.loose?`每列 ${t.boxes} 箱`:`每板 ${t.boxes} 箱（${levels} 层，${top===plan.n?'每层 '+plan.n+' 箱':(levels>1?'下层每层 '+plan.n+' 箱，':'')+'顶层 '+top+' 箱'}）`;
+      const key=`${stack} · ${t.qty} 台 · 高 ${t.height} mm${t.mix?' · 含 '+t.mix.id:''}`;
+      grouped.set(key,(grouped.get(key)||0)+1);
+    }
+    lines.push(`${ref(r.i)} · ${r.name}外箱　${r.boxes} 箱 / 共 ${r.qty} 台${items.some(t=>t.mix)?'（含混箱内其他型号）':''}`);
+    for(const [key,n] of grouped)lines.push('  '+n+(p.loose?' 列':' 板')+' × '+key);
+    for(const t of items)if(t.mix)lines.push('  '+t.mix.id+' 明细　'+t.mix.desc);
+  }
+  return lines.join('\n');
+}
 function mixPlan(rows,v,spec,loose){
   const [name,L,B,Z,door,payload]=spec,items=[],plans=[];
   const weighed=rows.every(r=>r.kg>0)&&(loose||v.tare>0);
   for(const [i,r] of rows.entries()){
     const fail=msg=>{throw Error(r.name+' · '+msg);};
     const cartons=Math.ceil(r.qty/r.pcs);
+    if(!cartons){plans.push(null);continue;}
     const [w,h]=loose?[r.w,r.h]:[v.W,v.H];
     if(Math.min(w,h)>2340||Math.max(w,h)>L)fail('底面超出柜门或柜内尺寸');
     const n=loose?1:layout(v.W,v.H,r.w,r.h).length;
@@ -290,14 +403,16 @@ function mixPlan(rows,v,spec,loose){
     const layers=Math.min(Math.floor((limit-base)/r.z),r.cap||Infinity);
     if(layers<1)fail('限高不足一层');
     const tare=loose?0:v.tare;
-    const per=Math.min(n*layers,r.kg?Math.floor((payload-tare)/r.kg):Infinity);
+    const available=payload-tare-(r.mix?.extraKg||0);
+    const per=available<0?0:Math.min(n*layers,r.kg?Math.floor(available/r.kg):Infinity);
     if(per<1)fail('单件超重');
     const positions=Math.ceil(cartons/per);
     if(items.length+positions>5000)throw Error('超过 5,000 个堆位，请拆分订单后试排');
     plans.push({n,layers,per,cartons,positions});
     for(let k=0;k<positions;k++){
       const boxes=Math.min(per,cartons-k*per),height=base+Math.ceil(boxes/n)*r.z;
-      items.push({i,w,h,boxes,qty:Math.min(boxes*r.pcs,r.qty-k*per*r.pcs),height,kg:boxes*r.kg+tare});
+      const mix=k===positions-1?r.mix:null;
+      items.push({i,w,h,boxes,mix,qty:Math.min(boxes*r.pcs,r.qty-k*per*r.pcs)+(mix?.extra||0),height,kg:boxes*r.kg+tare+(mix?.extraKg||0)});
     }
   }
   let bins;
@@ -345,12 +460,12 @@ function palletViews(panel,p,bin,rows,v){
   }
   const groups=[];
   bin.items.forEach((item,index)=>{
-    let group=groups.find(g=>g.item.i===item.i&&g.item.boxes===item.boxes&&g.item.qty===item.qty);
+    let group=groups.find(g=>g.item.i===item.i&&g.item.boxes===item.boxes&&g.item.qty===item.qty&&g.item.mix===item.mix);
     if(!group){group={item,indices:[]};groups.push(group);}
     group.indices.push(index);
   });
   groups.sort((a,b)=>a.item.i-b.item.i||b.item.boxes-a.item.boxes||b.item.qty-a.item.qty);
-  const mark=t=>String.fromCharCode(65+t.i)+t.boxes;
+  const mark=t=>String.fromCharCode(65+t.i)+t.boxes+(t.mix?'·'+t.mix.id:'');
   const type=t=>t.boxes===p.plans[t.i].per?'满板':'尾板';
   host.innerHTML=`<h3>本柜栈板堆码图</h3><div class="ot-board-tabs">${groups.map(({item:t,indices})=>`<button type="button"><b style="background:${mixColors[t.i]}">${mark(t)}</b>${esc(rows[t.i].name)} · ${type(t)} × ${indices.length}</button>`).join('')}</div><div data-stack></div>`;
   const tabs=host.querySelectorAll('.ot-board-tabs button');
@@ -363,7 +478,7 @@ function palletViews(panel,p,bin,rows,v){
     const partial=last<n&&layers>1;
     tabs.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===j));
     const stack=host.querySelector('[data-stack]');
-    stack.innerHTML=`<p><strong>每板 ${t.boxes} 箱 · ${t.qty} 台 · 含板高 ${t.height} mm</strong><br>${partial?`下方 ${layers-1} 层每层 ${n} 箱，顶层 ${last} 箱`:`共 ${layers} 层，每层 ${last} 箱`} · 空板高 ${v.base} mm</p>
+    stack.innerHTML=`<p><strong>每板 ${t.boxes} 箱 · ${t.qty} 台 · 含板高 ${t.height} mm</strong><br>${partial?`下方 ${layers-1} 层每层 ${n} 箱，顶层 ${last} 箱`:`共 ${layers} 层，每层 ${last} 箱`} · 空板高 ${v.base} mm${t.mix?'<br>'+esc(t.mix.id+' · '+t.mix.desc):''}</p>
       <div class="ot-grid"><div><div class="ot-board-layers"><button type="button">${partial?`下层 · ${n} 箱`:`每层 · ${last} 箱`}</button>${partial?`<button type="button">顶层 · ${last} 箱</button>`:''}</div>
       <div data-layer class="ot-picture"></div><small>灰色为余量，蓝色和绿色表示纸箱方向。以板长为横向。</small></div>
       <div data-iso>${view.html}</div></div>`;
@@ -391,14 +506,15 @@ function palletViews(panel,p,bin,rows,v){
 function mixDrawing(plan,bin,rows){
   const {L,B,Z,loose}=plan;
   const shapes=bin.items.map((t,index)=>{
-    const text=String.fromCharCode(65+t.i)+t.boxes;
+    const text=String.fromCharCode(65+t.i)+t.boxes+(t.mix?'·'+t.mix.id:'');
     const size=Math.min(L*.022,t.h*.55,1.45*t.w/text.length);
     return `<g ${loose?'':`data-slot="${index}" tabindex="0" role="button" aria-label="查看 ${text} 堆码图"`}><title>${esc(rows[t.i].name)} · ${t.boxes} 箱 · ${t.qty} 台 · 高 ${t.height} mm</title><rect x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" stroke="white" stroke-width="${L*.0014}" fill="${mixColors[t.i]}"/><text x="${t.x+t.w/2}" y="${t.y+t.h/2}" dominant-baseline="central" text-anchor="middle" font-size="${size}" fill="#16294b">${text}</text></g>`;
   }).join('');
   const side=bin.items.slice().sort((a,b)=>b.height-a.height).map(t=>`<rect x="${t.x}" y="${Z-t.height}" width="${t.w}" height="${t.height}" stroke="#fff" stroke-width="${L*.0014}" fill="${mixColors[t.i]}"/>`).join('');
   return `<div class="ot-mix-map"><div>俯视 · 左侧柜头，右侧柜门</div><svg viewBox="0 0 ${L} ${B}" role="img" aria-label="混装俯视图">${shapes}</svg><small>字母代表型号，数字为${loose?'该列':'该板'}箱数，灰色为空位。${loose?'':'点击任一栈板可查看码箱方式。'}</small><div>侧视 · 最高 ${Math.max(...bin.items.map(t=>t.height))} mm</div><svg viewBox="0 0 ${L} ${Z}" role="img" aria-label="混装侧视图">${side}</svg></div>`;
 }
-function mixResults(out,rows,v){
+function mixResults(out,input,v,merge){
+  const {rows,text,groups,after}=planCartons(input,merge);
   const results=[];
   for(const loose of [false,true])for(const spec of fleet){
     try{results.push(mixPlan(rows,v,spec,loose));}
@@ -406,7 +522,9 @@ function mixResults(out,rows,v){
   }
   const ranked=results.filter(p=>!p.error).sort((a,b)=>a.bins.length-b.bins.length||a.L*a.B*a.Z-b.L*b.B*b.Z||Number(a.loose)-Number(b.loose));
   const best=ranked[0];
-  out.innerHTML=`<h3>混装方案 · ${rows.reduce((s,r)=>s+r.qty,0)} 台 / ${rows.reduce((s,r)=>s+Math.ceil(r.qty/r.pcs),0)} 箱</h3>
+  out.innerHTML=`<h3>混装方案 · ${input.reduce((s,r)=>s+r.qty,0)} 台 / ${after} 箱</h3>
+    <pre class="ot-manifest">${esc(text)}</pre>
+    ${groups.length?'<small class="ot-warn">混箱计入所用外箱的型号，M 为混箱编号，放在对应标记板或列的顶层。仅验证几何排布，需试装并确认承重、防护和客户要求。混箱重量按各型号整箱重量之和保守估算。</small>':''}
     <small>优先少用柜，同柜数优先较小柜型，同柜型优先带板。按空间试排，未比较运费。</small>
     <div class="ot-mix-tabs">${results.map((p,i)=>`<button data-idx="${i}" ${p.error?'disabled':''}><b>${p.name} · ${p.loose?'散装':'带板'}</b>${p===best?' 推荐':''}<small>${p.error?esc(p.error):p.bins.length+' 柜 · '+p.cbm.toFixed(2)+' CBM'}</small></button>`).join('')}</div><div data-bin></div>`;
   const panel=out.querySelector('[data-bin]');
@@ -418,29 +536,37 @@ function mixResults(out,rows,v){
     const expanded=!!panel.querySelector('details[open]');
     panel.innerHTML=`<div class="ot-actions"><b>${label}</b><select aria-label="选择查看的柜号">${p.bins.map((_,j)=>`<option value="${j}" ${k===j?'selected':''}>第 ${j+1} 柜 / 共 ${p.bins.length} 柜</option>`).join('')}</select></div>
       <small>内尺寸 ${p.L} × ${p.B} × ${p.Z} mm · 门高 ${p.door} mm · ${weight}</small>
-      <div class="ot-mix-key">${mixBreakdown(bin,rows).map(r=>`<div><b style="background:${mixColors[r.i]}">${String.fromCharCode(65+r.i)}</b><strong>${esc(r.name)}</strong>　${r.qty} 台 · ${r.boxes} 箱 · ${r.positions} ${unit} · 最高 ${r.height} mm<small>${p.loose?'每列最多 '+p.plans[r.i].per+' 箱':'每层 '+p.plans[r.i].n+' 箱 · 每板最多 '+p.plans[r.i].per+' 箱'} · 外箱 ${[rows[r.i].w,rows[r.i].h,rows[r.i].z].join(' × ')} mm</small></div>`).join('')}</div>
-      <div data-pallets></div><details class="ot-fold"><summary>本柜摆放图</summary><div data-drawing></div></details><button class="primary">复制所有柜的装箱清单</button>`;
+      <div class="ot-mix-key">${mixBreakdown(bin,rows).map(r=>`<div><b style="background:${mixColors[r.i]}">${String.fromCharCode(65+r.i)}</b><strong>${esc(r.name)}${rows[r.i].mix?' 外箱':''}</strong>　${r.qty} 台${bin.items.some(t=>t.i===r.i&&t.mix)?'（含混箱）':''} · ${r.boxes} 箱 · ${r.positions} ${unit} · 最高 ${r.height} mm<small>${p.loose?'每列最多 '+p.plans[r.i].per+' 箱':'每层 '+p.plans[r.i].n+' 箱 · 每板最多 '+p.plans[r.i].per+' 箱'} · 外箱 ${[rows[r.i].w,rows[r.i].h,rows[r.i].z].join(' × ')} mm</small></div>`).join('')}</div>
+      <pre class="ot-manifest" data-manifest>${esc(binManifest(p,bin,rows))}</pre><div data-pallets></div><details class="ot-fold"><summary>本柜摆放图</summary><div data-drawing></div></details><button class="primary">复制所有柜的装箱清单</button>`;
     palletViews(panel,p,bin,rows,v);
     const fold=panel.querySelector('details'),host=fold.querySelector('[data-drawing]');
     fold.ontoggle=()=>{if(fold.open&&!host.firstChild){host.innerHTML=mixDrawing(p,bin,rows);highlightPallets(panel);}};
     if(expanded){fold.open=true;fold.ontoggle();}
     panel.querySelector('select').onchange=e=>draw(p,+e.target.value);
-    panel.querySelector('button.primary').onclick=e=>copy(e.currentTarget,[label,...p.bins.map((b,j)=>`第 ${j+1} 柜${p.weighed?' · '+b.kg.toFixed(1)+' kg':' · 重量待复核'}\n`+mixBreakdown(b,rows).map(r=>`${r.name}　${r.qty} 台 / ${r.boxes} 箱 / ${r.positions} ${unit} / 最高 ${r.height} mm`).join('\n'))].join('\n'));
+    panel.querySelector('button.primary').onclick=e=>copy(e.currentTarget,[label,text,...p.bins.map((b,j)=>`第 ${j+1} 柜${p.weighed?' · '+b.kg.toFixed(1)+' kg':' · 重量待复核'}\n`+binManifest(p,b,rows)),groups.length?'合箱为尺寸试算，装运前请试装并核实重量。':''].join('\n'));
   }
   out.querySelectorAll('[data-idx]').forEach(b=>b.onclick=()=>draw(results[b.dataset.idx],0));
   if(best)draw(best,0);
 }
 function mixedFreight(el,products,single){
-  const options=products.map(p=>[p.model,pack(p)]).sort((a,b)=>a[0].localeCompare(b[0],'en',{numeric:true}));
+  const options=cartonOptions(products);
   const initial=k=>single.querySelector('[name='+k+']').value;
-  const numeric=(k,label,value)=>`<label>${label}<input type="number" name="${k}" value="${esc(value)}" min="0" step="any" placeholder="${['kg','tare','cap','looseLimit'].includes(k)?'选填':'必填'}"></label>`;
+  const numeric=(k,label,value)=>`<label>${label}<input type="number" name="${k}" value="${esc(value)}" min="0" step="any" placeholder="${['kg','tare','cap','looseLimit'].includes(k)||k.startsWith('inner')?'选填':'必填'}"></label>`;
   el.innerHTML=`<p>每行一种型号。选择型号自动带入箱规，也可直接输入自定义名称和箱规。尺寸单位为 mm。</p>
+    <label class="ot-merge"><input type="checkbox" data-merge> 允许不同型号的尾箱合并</label>
+    <small data-help hidden>只合并整箱之外的余数。核对各型号的单台彩盒尺寸，至少为一个可用外箱填写扣除隔板、缓冲材料后的实测内尺寸。彩盒直立，可水平旋转；缺少数据时保留分箱。</small>
     <div data-lines></div><button data-plus>＋ 添加型号</button>
     <div class="ot-mix-settings">${[['W','板长'],['H','板宽'],['base','空板高'],['limit','含板限高'],['tare','板重 kg'],['looseLimit','散装限高']].map(([k,l])=>numeric(k,l,initial(k))).join('')}</div>
-    <small>每板或每列只放同一型号，允许不同型号同柜。整板按门高和含板限高取低值，散装限高留空时按柜内高。每行的限层同时适用于两种装法。</small>
+    <small>每板或每列按同一外箱规格摆放，不同型号可同柜。整板按门高和含板限高取低值，散装限高留空时按柜内高。每行的限层同时适用于两种装法。</small>
     <button class="primary" data-solve>计算混装方案</button><div data-result aria-live="polite"></div>
     <small>混装为多种摆法试算，不保证全局最优。未考虑加固、重心、叉车间隙和纸箱抗压。末箱按整箱重量估算，出货前请复核柜型及承重。</small>`;
   const lines=el.querySelector('[data-lines]'),out=el.querySelector('[data-result]'),plus=el.querySelector('[data-plus]');
+  const merge=el.querySelector('[data-merge]');
+  merge.onchange=()=>{
+    el.querySelector('[data-help]').hidden=!merge.checked;
+    lines.querySelectorAll('.ot-inner').forEach(d=>d.hidden=!merge.checked);
+    reset();
+  };
   let seq=0;
   function reset(){out.replaceChildren();}
   function relabel(){
@@ -455,11 +581,17 @@ function mixedFreight(el,products,single){
     const line=el.ownerDocument.createElement('div'),id='ot-mix-'+(++seq);
     line.className='ot-mix-row';
     line.innerHTML=`<div class="ot-actions"><b></b><div class="ot-picker"><input role="combobox" aria-label="型号" aria-controls="${id}" aria-expanded="false" autocomplete="off" placeholder="搜索型号或手填名称"><div id="${id}" role="listbox" hidden></div></div><button>移除</button></div>
-      <div class="ot-mix-inputs">${[['qty','数量 / 台'],['pcs','台 / 箱'],['w','箱长'],['h','箱宽'],['z','箱高'],['kg','箱重 kg'],['cap','限层']].map(([k,l])=>numeric(k,l,seed?initial(k):'')).join('')}</div>`;
+      <div class="ot-mix-inputs">${[['qty','数量 / 台'],['pcs','台 / 箱'],['w','箱长'],['h','箱宽'],['z','箱高'],['kg','箱重 kg'],['cap','限层']].map(([k,l])=>numeric(k,l,seed?initial(k):'')).join('')}</div>
+      <div class="ot-inner" ${merge.checked?'':'hidden'}>${[['rx','彩盒长'],['ry','彩盒宽'],['rz','彩盒高'],['innerX','外箱内长'],['innerY','外箱内宽'],['innerZ','外箱内高']].map(([k,l])=>numeric(k,l,'')).join('')}</div>`;
     lines.append(line);
     const search=line.querySelector('[role=combobox]');
     if(seed)search.value=single.querySelector('[role=combobox]').value;
-    const setPack=d=>{
+    function setRetail(size){
+      ['rx','ry','rz','innerX','innerY','innerZ'].forEach((k,i)=>line.querySelector('[name='+k+']').value=size?.[i]??'');
+    }
+    if(seed)setRetail(options.find(o=>o[0]===search.value)?.[2]);
+    const setPack=(d,size)=>{
+      setRetail(size);
       ['pcs','w','h','z','kg'].forEach((k,i)=>line.querySelector('[name='+k+']').value=d?.[i]??'');
       reset();
     };
@@ -482,9 +614,14 @@ function mixedFreight(el,products,single){
         const r=read(line);r.name=line.querySelector('[role=combobox]').value.trim();
         if(!r.name||![r.qty,r.pcs,r.w,r.h,r.z].every(n=>Number.isSafeInteger(n)&&n>0)||Math.max(r.w,r.h,r.z)>20000||r.qty>1e9||r.pcs>1e6||!Number.isSafeInteger(r.cap)||r.cap<0||r.kg<0||r.kg>100000)
           throw Error('请检查第 '+(i+1)+' 行的型号、数量、每箱台数和箱规。');
+        if(merge.checked){
+          const sizes=[r.rx,r.ry,r.rz,r.innerX,r.innerY,r.innerZ];
+          if(sizes.some(x=>x<0||x>20000)||r.innerX>r.w||r.innerY>r.h||r.innerZ>r.z)
+            throw Error('第 '+(i+1)+' 行尺寸有误，外箱内尺寸不能大于对应外尺寸。');
+        }
         return r;
       });
-      mixResults(out,rows,v);
+      mixResults(out,rows,v,merge.checked);
     }catch(e){out.textContent=e.message;}
   };
 }
@@ -499,7 +636,7 @@ function freight(el,products){
   });
 }
 function singleFreight(el,products){
-  const options=products.map(p=>[p.model,pack(p)]).sort((a,b)=>a[0].localeCompare(b[0], 'en', {numeric:true}));
+  const options=cartonOptions(products);
   const fields=[['qty','订单数量 · 台',3000],['pcs','每箱台数',40],['looseLimit','散装限高 mm',''],['w','箱长 mm',415],['h','箱宽 mm',297],['z','箱高 mm',283],['W','板长 mm',1200],['H','板宽 mm',1000],['base','空板高 mm',150],['limit','含板限高 mm',2000],['cap','手动限层（可选）',''],['kg','每箱毛重 kg',''],['tare','空板重 kg','']];
   el.innerHTML=`<div class="ot-grid"><div><div class="ot-picker"><label>从规格库带入外箱数据<input type="search" autocomplete="off" role="combobox" aria-controls="ot-models" aria-expanded="false" aria-autocomplete="list" placeholder="搜索型号，如 LT300、WR3000"></label><div id="ot-models" role="listbox" hidden></div></div><small>选中后自动带入唯一箱规，缺失或多包装时请手填。</small><div class="ot-fields">${fields.map(([k,l,v])=>`<label>${l}<input type="number" name="${k}" min="0" step="any" value="${v}" placeholder="${k==='cap'?'自动':k==='looseLimit'?'按柜内高':'选填'}" ></label>`).join('')}</div><div data-height aria-live="polite"></div></div>
   <div class="ot-box"><div class="ot-actions"><b>栈板堆码</b><button data-view>看堆码</button></div><div data-plan></div></div></div><div data-cabinets></div><small>纸箱保持直立，可水平旋转。散装按柜内逐层堆放，带板按整板过门、柜底单层摆放。散装体积为所有外箱体积之和，含板体积按每板外廓计算。重量按整箱和最重板保守估算。示意图未校验重心、加固、纸箱承压或装卸余量，实际以货代确认为准。</small>`;
@@ -848,7 +985,7 @@ function open(dialog,mode,products,chips,api={}){
     method.textContent=(i===3?'':'本机程序 · 不调用大模型 · ')+notes[i];
     if(panels[i].hasChildNodes())return;
     if(i===3)return roadmap(panels[i],api,resume);
-    if(i!==1&&!products.length&&api.catalog){
+    if(i===2&&!products.length&&api.catalog){
       method.textContent='正在读取产品规格库…';
       products=await api.catalog();
       if(panels[i].hidden||!root.isConnected||panels[i].hasChildNodes())return;
@@ -859,6 +996,6 @@ function open(dialog,mode,products,chips,api={}){
   bindClose();
   buttons[mode].click();dialog.showModal();buttons[mode].focus();
 }
-if(typeof module!=='undefined')module.exports={layout,loadPlan,mixPlan,mixBreakdown,containerPlan,fleet,compare,selectProducts,pack,readFile,open};
+if(typeof module!=='undefined')module.exports={retailSize,planCartons,binManifest,layout,loadPlan,mixPlan,mixBreakdown,containerPlan,fleet,compare,selectProducts,pack,readFile,open};
 else window.ODMTools={open};
 })();

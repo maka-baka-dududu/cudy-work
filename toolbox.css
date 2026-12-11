@@ -145,3 +145,9 @@ dialog:has(.odm-tools){padding:14px}
 [data-stack] strong{font-size:15px;color:#143d76}
 .ot-mix-map [data-slot]{cursor:pointer}
 .ot-mix-map [data-slot]:is(:hover,:focus,.ot-marked) rect{stroke:#164e9b;stroke-width:12px}
+.odm-tools .ot-merge{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#eef5ff;color:#19488c;border-radius:10px;margin-bottom:8px;cursor:pointer}
+.odm-tools .ot-merge input{width:17px;height:17px;margin:0;accent-color:#2359bd}
+.ot-inner{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;padding-top:10px;margin-top:10px;border-top:1px dashed #cad7e9}
+.ot-inner label:nth-child(n+4){color:#08766f}
+.odm-tools .ot-manifest{font:inherit;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f6fd;border-left:3px solid #497ed8;padding:12px 14px;border-radius:5px}
+@media(max-width:740px){.ot-inner{grid-template-columns:repeat(3,minmax(0,1fr))}}
