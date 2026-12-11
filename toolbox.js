@@ -810,19 +810,6 @@ function source(el,title,hint,clear){
   area.oninput=()=>{clear();msg.textContent='';};
   return area;
 }
-const keys=[
-  ['型号','model(?: no\\.?)?|sku|型号|产品型号'],
-  ['数量','quantity|qty\\.?|数量|件数'],
-  ['单价','unit price|price|单价'],
-  ['金额','amount|total amount|grand total|total|总金额|合计金额|金额|总价'],
-  ['币种','currency|币种'],
-  ['付款条件','payment terms?|terms of payment|付款条件|付款方式'],
-  ['贸易条款','incoterms?|trade terms?|贸易条款'],
-  ['收款账号','bank account(?: number| no\\.?)?|account (?:no\\.?|number)|a/c no\\.?|银行账号|收款账号|账号'],
-  ['收款人','beneficiary(?: name)?|收款人|收款户名'],
-  ['箱数','cartons?|ctns|箱数'],
-  ['订单号','p\\.?o\\.?(?: number| no\\.?)?|订单号|采购单号']
-];
 function csvCells(s){
   const fields=[''];
   let quoted=false;
@@ -835,62 +822,218 @@ function csvCells(s){
   }
   return fields;
 }
-function parseDoc(text){
-  const data=new Map(), add=(key,val,loc)=>{
-    if(!val)return;
-    if(!data.has(key))data.set(key,[]);
-    data.get(key).push({val,loc});
-  };
-  let section='',header;
-  text.split(/\r?\n/).forEach((line,i)=>{
-    if(/^【.*】$/.test(line)){section=line;header=null;return;}
-    const loc=section+(line.match(/^\[\d+\]/)?.[0]||'行 '+(i+1));
-    const s=line.replace(/^\[\d+\] /,'').normalize('NFKC').trimEnd();
-    if(!s.trim())return;
-    const cells=(s.includes('\t')?s.split('\t'):s.includes(',')?csvCells(s):s.split(/\s{2,}/)).map(x=>x.trim().replace(/^"|"$/g,''));
-    const cols=cells.map(c=>keys.findIndex(([,r])=>new RegExp('^(?:'+r+')$','i').test(c)));
-    if(cols.includes(0)&&cols.includes(1)){header=cols;return;}
-    if(header && cells[header.indexOf(0)] && /\d/.test(cells[header.indexOf(1)]||'') && !/^(total|合计|总计)/i.test(s.trim())){
-      const name=cells[header.indexOf(0)].toUpperCase();
-      if(cells.length>header.length){add(name+' · 列数异常，请检查',s,loc);return;}
-      header.forEach((k,j)=>{if(k>0)add(name+' · '+keys[k][0],cells[j],loc);});return;
-    }
-    for(const [label,pattern] of keys){
-      const m=s.trim().match(new RegExp('^(?:'+pattern+')(?:\\s*[:,=]\\s*|\\s+)(.+)$','i'));
-      if(m){
-        const val=m[1].trim();
-        if(label==='金额'&&/^amount\s/i.test(val))continue;
-        add(label,val,loc);header=null;break;
-      }
-    }
-  });
-  return data;
+const aliases={
+ 型号:'model|model no|model number|sku|item no|part no|p/n|product code|item code|产品型号|规格型号|货号|料号|产品编码',
+ 数量:'quantity|qty|q ty|件数数量|总数量|数量及单位|pcs|units|total qty|total quantity',
+ 单价:'unit price|price|unit cost|u/price|unit value|申报单价',
+ 金额:'amount|total amount|grand total|total|总金额|合计金额|总价|货值|total value|value|invoice value|invoice total|申报总价',
+ 币种:'currency|币制|curr',付款条件:'payment term|payment terms|terms of payment|付款方式',
+ 贸易条款:'incoterm|incoterms|trade terms|成交方式|价格条款',
+ 收款账号:'bank account|bank account number|bank account no|account no|account number|a/c no|银行账号|账号',
+ 收款人:'beneficiary|beneficiary name|收款户名',
+ 箱数:'carton|cartons|ctn|ctns|no of cartons|total cartons|总箱数|包装件数|件数|packages|pkgs',
+ 订单号:'po|po number|po no|采购单号|order no|合同协议号|合同号|contract no',
+ 发票号:'invoice no|invoice number|inv no|commercial invoice no|发票号码',
+ 毛重:'gw|gross weight|gross wt|总毛重|total gross weight|total gw',
+ 净重:'nw|net weight|net wt|总净重|total net weight|total nw',
+ 体积:'cbm|measurement|volume|总体积|meas|total cbm|立方数',
+ HS编码:'hs|hs code|hscode|海关编码|商品编号|海关商品编号|税则号',
+ 原产国:'country of origin|origin|原产国(地区)|原产地',目的国:'destination country|country of destination|运抵国(地区)|最终目的国(地区)',
+ 收货人:'consignee|ship to|境外收货人',发货人:'shipper|exporter|境内发货人',
+ 装运港:'pol|port of loading|起运港',卸货港:'pod|port of discharge|指运港',
+ 出货日期:'ship date|shipment date|shipping date|出货日',交货日期:'delivery date|交期|交货日',
+ 每箱数量:'pcs/ctn|qty/ctn|units/carton|装箱数|每箱台数',品名:'description|goods description|description of goods|商品名称|产品名称|商品名称及规格型号'
+};
+const tidy=x=>x.normalize('NFKC').trim().toUpperCase();
+const keyOf=x=>tidy(x).replace(/[\s._#：:()/-]/g,'');
+const names=new Map();
+for(const [k,list] of Object.entries(aliases))for(const n of [k,...list.split('|')])names.set(keyOf(n),k);
+const units=/\s*[\[(]?\s*(?:KGS?|千克|公斤|PCS|UNITS|台|个|箱|CTNS?|CBM|M3|立方米|USD|EUR|CNY|RMB|US\$|\$)\s*[\])]?\s*$/i;
+function field(raw,dictionary){
+ const x=tidy(raw),base=x.replace(units,'');
+ const k=dictionary.get(keyOf(x))||dictionary.get(keyOf(base));
+ if(k)return k;
+ const parts=base.split(/[\s/]*([\u4e00-\u9fff]+)[\s/]*/).filter(Boolean);
+ const found=parts.map(v=>dictionary.get(keyOf(v)));
+ if(found.length&&found[0]&&found.every(v=>v===found[0]))return found[0];
+}
+function num(v){
+ const s=tidy(v).replace(/^(?:USD|EUR|CNY|RMB|US\$|\$|€|¥)\s*/,'').replace(units,'').trim();
+ if(!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(s))return null;
+ const n=Number(s.replaceAll(',',''));return Number.isFinite(n)&&Math.abs(n)<1e12?n:null;
 }
 function norm(k,v){
-  let s=v.trim().toUpperCase().replace(/\s+/g,' ');
-  if(/收款账号$/.test(k))return s.replace(/[\s-]/g,'');
-  if(/数量|金额|单价|箱数/.test(k))return s.replace(/(\d),(?=\d{3}(?:\D|$))/g,'$1').replace(/(\.\d*?)0+(?=\D|$)/,'$1').replace(/\.(?=\D|$)/,'').replace(/\s*(PCS?|UNITS?)$/,'').trim();
-  return s;
+ const s=tidy(v).replace(/\s+/g,' ');
+ if(k==='收款账号')return s.replace(/[\s-]/g,'');
+ if(k==='HS编码')return s.replace(/[ .]/g,'');
+ if(k.endsWith('日期'))return s.replace(/^(\d{4})[年./-](\d\d?)[月./-](\d\d?)日?$/,(_,y,m,d)=>y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0'));
+ if(['数量','单价','金额','箱数','毛重','净重','体积','每箱数量'].includes(k))return String(num(s)??s);
+ return s;
 }
-function compare(a,b){
-  const A=parseDoc(a),B=parseDoc(b);
-  return [...new Set([...A.keys(),...B.keys()])].map(k=>{
-    const x=A.get(k)||[],y=B.get(k)||[];
-    const status=k.includes('列数异常')?'复核':!x.length||!y.length?'缺项':x.length>1||y.length>1?'多值复核':norm(k,x[0].val)===norm(k,y[0].val)?'一致':'差异';
-    return {k,x,y,status};
-  }).sort((a,b)=>Number(a.status==='一致')-Number(b.status==='一致'));
+function parseDoc(text,dictionary=names){
+ const data=new Map(),warnings=[],ignored=[],rows=[],money=new Set();
+ let section='',header=null;
+ const add=(key,val,loc)=>{
+  if(!val)return;
+  if(!data.has(key))data.set(key,[]);
+  data.get(key).push({val,loc});
+ };
+ const currency=(s)=>{for(const c of tidy(s).match(/\b(?:USD|EUR|CNY|RMB|GBP|JPY|HKD|CAD|AUD)\b|US\$|€|\$|¥/g)||[])money.add(({RMB:'CNY','US$':'USD','€':'EUR'})[c]||c)};
+ const check=(r,loc)=>{
+  const n=k=>num(r[k]||''),q=n('数量'),u=n('单价'),v=n('金额'),g=n('毛重'),w=n('净重');
+  if(q!==null&&u!==null&&v!==null&&Math.abs(q*u-v)>.005001)warnings.push(loc+' 数量 × 单价为 '+(q*u).toFixed(2)+'，列示金额为 '+v);
+  if(g!==null&&w!==null&&g<w)warnings.push(loc+' 毛重小于净重');
+  if(n('每箱数量')>0&&q>0&&n('箱数')!==null&&Math.ceil(q/n('每箱数量'))!==n('箱数'))warnings.push(loc+' 按每箱数量推算为 '+Math.ceil(q/n('每箱数量'))+' 箱，请核实尾箱或混装');
+ };
+ const lines=text.split(/\r?\n/);
+ lines.forEach((line,i)=>{
+  if(/^【.*】$/.test(line)){section=line;header=null;return}
+  const loc=section+(line.match(/^\[\d+\]/)?.[0]||'行 '+(i+1));
+  const s=line.replace(/^\[\d+\] /,'').normalize('NFKC').trimEnd();if(!s.trim())return;
+  const singlePair=!s.includes('\t')&&s.trim().match(/^(.{1,55}?)\s*[:=]\s*(.+)$/);
+  if(singlePair&&field(singlePair[1],dictionary)){
+   const key=field(singlePair[1],dictionary);
+   add(key,singlePair[2],loc);
+   if(['金额','单价','币种'].includes(key))currency(singlePair[2]);
+   return;
+  }
+  const cells=(s.includes('\t')?s.split('\t'):s.includes(';')?s.split(';'):s.includes(',')?csvCells(s):s.split(/\s{2,}/)).map(x=>x.trim());
+  const cols=cells.map(x=>field(x,dictionary));
+  const isHeader=cols.filter(Boolean).length>=2 &&
+    (cols.includes('数量')||cols.includes('型号')||cols.includes('毛重')&&cols.includes('净重')) &&
+    !cells.some((v,j)=>!cols[j]&&num(v)!==null);
+  if(isHeader){
+   header=cols;
+   const unknown=cells.filter((c,j)=>c&&!cols[j]);
+   if(unknown.length)ignored.push(loc+' 未识别列 '+unknown.join(' / '));
+   if(new Set(cols.filter(Boolean)).size!==cols.filter(Boolean).length){warnings.push(loc+' 同一字段有多列，请调整表头');header=null}
+   cells.forEach((c,j)=>{if(['单价','金额'].includes(cols[j]))currency(c)});
+   return;
+  }
+  const total=/^(?:grand\s*total|total|合计|总计|共计)\s*[:：]?\s*$/i.test(cells.find(Boolean)||'');
+  if(header&&(total||header.some((k,j)=>['数量','金额','毛重','净重','箱数','单价','体积'].includes(k)&&num(cells[j]||'')!==null)&&!cols[0])){
+   if(cells.length>header.length){warnings.push(loc+' 列数超出表头，已跳过');return}
+   const r={};header.forEach((k,j)=>{if(k&&cells[j]&&!/^(?:total|合计|总计|共计|grand total):?$/i.test(cells[j]))r[k]=cells[j]});
+   let id=total?'':tidy(r.型号||'');
+   if(!total&&!id&&r.品名){
+    const model=tidy(r.品名).match(/(?:型号|MODEL(?: NO[.]?)?)[: ]+([A-Z0-9_.-]+)/);
+    if(model)id=model[1];
+   }
+   if(!total&&!id&&!header.some(k=>['型号','品名','HS编码'].includes(k))){
+    for(const [k,v] of Object.entries(r))add(k,v,loc);
+    header=null;return;
+   }
+   if(!total&&!id){
+    warnings.push(loc+' 缺少独立型号，仅参与整单合计，未逐项匹配');
+    ignored.push(loc+' '+s.slice(0,120));rows.push(r);check(r,loc);return;
+   }
+   if(!total&&header.includes('数量')&&num(r.数量||'')===null)warnings.push(loc+' 数量为空或单位无法识别');
+   if(!total&&!r.数量&&header.includes('数量'))ignored.push(loc+' '+s.slice(0,120));
+   if(!total){
+    rows.push(r);
+    if(!Object.keys(r).some(k=>k!=='型号'))warnings.push(loc+' 未读取到该型号的明细');
+   }
+   for(const [k,v] of Object.entries(r)){
+    if(k==='型号')continue;
+    if(['币种','金额','单价'].includes(k))currency(v);
+    add((id?id+' · ':'')+k,v,loc);
+   }
+   check(r,loc);return;
+  }
+  let matched=false;
+  for(let j=0;j<cells.length;j++){
+   let k=cols[j],val='';
+   const pair=cells[j].match(/^(.{1,55}?)\s*[:=]\s*(.+)$/);
+   if(pair){k=field(pair[1],dictionary);val=pair[2]}
+   if(k&&!val){
+    let next=j+1;while(next<cells.length&&!cells[next])next++;
+    if(cells[next]&&!cols[next]){val=cells[next];j=next}
+   }
+   if(cells.length===1){
+    const m=s.trim().match(/^(.{1,55}?)\s*[:=]\s*(.+)$/);
+    if(m){k=field(m[1],dictionary);val=m[2]}
+    else if(!k){const words=s.trim().split(/\s+/);for(let n=Math.min(5,words.length-1);n>0;n--){k=field(words.slice(0,n).join(' '),dictionary);if(k){val=words.slice(n).join(' ');break}}}
+   }
+   if(k&&val){add(k,val.trim(),loc);matched=true;if(['金额','单价','币种'].includes(k))currency(val)}
+  }
+  if(!matched)ignored.push(loc+' '+s.slice(0,120));
+ });
+ if(money.size>1)warnings.push('出现多个币种或货币符号，请核实 '+[...money].join(' / '));
+ if(money.size&&!data.has('币种'))add('币种',[...money].join(' / '),'单价或金额标注');
+ const summary={};
+ for(const k of ['数量','箱数','金额','毛重','净重','体积']){
+  const nums=rows.map(r=>num(r[k]||''));
+  if(!nums.length||nums.every(n=>n===null))continue;
+  if(nums.includes(null)){warnings.push(k+' 明细不完整，未自动合计');continue}
+  const sum=Number(nums.reduce((a,b)=>a+b,0).toFixed(6));
+  if(!data.has(k))add(k,String(sum),'明细合计 · '+rows.length+' 行');
+  else if(data.get(k).length===1&&num(data.get(k)[0].val)!==sum)warnings.push(k+' 明细合计 '+sum+'，与列示合计 '+data.get(k)[0].val+' 不同');
+ }
+ for(const [k,v] of data)if(v.length===1&&!k.includes(' · '))summary[k]=v[0].val;
+ if(!rows.length)check(summary,'整单');
+ else if(num(summary.毛重||'')!==null&&num(summary.净重||'')!==null&&num(summary.毛重)<num(summary.净重))warnings.push('整单毛重小于净重');
+ if(data.get('收款账号')?.length>1)warnings.push('有多个收款账号，请逐一核实');
+ if(!data.size)warnings.push('没有识别出可核对字段，请调整表头或粘贴文字');
+ return {data,warnings,ignored};
 }
+function audit(inputs,dictionary=names){
+ const docs=inputs.map(t=>parseDoc(t,dictionary)),fields=new Set(docs.flatMap(d=>[...d.data.keys()]));
+ const results=[...fields].map(k=>{
+  const values=docs.map(d=>d.data.get(k)||[]),seen=values.filter(v=>v.length);
+  const different=new Set(seen.filter(v=>v.length===1).map(v=>norm(k.split(' · ').at(-1),v[0].val))).size>1;
+  const status=different?'差异':seen.some(v=>v.length>1)?'多值复核':seen.length<docs.length?'缺项':'一致';
+  return {k,values,status,x:values[0],y:values[1]};
+ }).sort((a,b)=>['差异','多值复核','缺项','一致'].indexOf(a.status)-['差异','多值复核','缺项','一致'].indexOf(b.status));
+ return {docs,results};
+}
+function compare(a,b){return audit([a,b]).results}
+
 function docs(el){
-  el.innerHTML=`<p>核对 PO、PI、发票或装箱单。左右各导入一份，或粘贴“字段名 + 值”，商品明细请保留型号和数量表头。</p><div class="ot-grid"><div></div><div></div></div><button class="primary">开始核对</button><div data-result></div><small>仅核对识别出的字段。请对照原件复核，尤其是合并单元格、公式缓存值和长账号。收款信息有变化时，请通过已知联系方式向对方确认。</small>`;
-  const out=el.querySelector('[data-result]');
-  const [a,b]=Array.from(el.querySelectorAll('.ot-grid>div'),(d,i)=>source(d,i?'B · 待核单据':'A · 参考单据','Model: …\nQty: …\nUnit Price: …\nAmount: …',()=>out.replaceChildren()));
-  el.querySelector('button').onclick=()=>{
-    if(!a.value.trim()||!b.value.trim()){out.textContent='请先提供两份单据。';return;}
-    const diff=compare(a.value,b.value);
-    if(!diff.length){out.textContent='未提取到字段，请按示例分行补充，或粘贴含表头的表格。';return;}
-    const cell=arr=>arr.map(d=>esc(d.val)+'<small>'+esc(d.loc)+'</small>').join('')||'未识别';
-    out.innerHTML=`<p>共提取 ${diff.length} 项，${diff.filter(r=>r.status!=='一致').length} 项需复核。未列出的内容未核对。</p><div class="ot-table"><table><thead><tr><th>字段</th><th>参考 A</th><th>待核 B</th><th>结果</th></tr></thead><tbody>${diff.map(r=>`<tr><th>${esc(r.k)}</th><td>${cell(r.x)}</td><td>${cell(r.y)}</td><td class="${r.status==='一致'?'ot-good':'ot-warn'}">${r.status}</td></tr>`).join('')}</tbody></table></div>`;
-  };
+ el.classList.add('audit');
+ el.innerHTML=`<div class="au-lead"><b>装箱单、发票与报关资料联查</b><small>任选两份或三份，顺序不限。可直接从 Excel 复制，保留表头。每栏只放一份，多个工作表请删去无关内容。</small></div>
+ <div class="au-inputs"><div></div><div></div><div></div></div>
+ <details class="au-help"><summary>表头识别不准？在这里指定对应关系</summary>
+ <small>每行写一个对应关系，例如「货品编号=型号」。应用于本次核对的所有单据，不修改原文件。也可以直接编辑上面的文字，按 Tab 分列。</small>
+ <textarea aria-label="自定义表头" placeholder="货品编号=型号&#10;订购量=数量"></textarea><small>可选字段　${Object.keys(aliases).join('、')}</small></details>
+ <div class="ot-actions"><button class="primary">开始核对</button><button data-sample>试用示例</button></div>
+ <div data-result aria-live="polite"></div>
+ <small>仅比较识别出的数据，不判断报关合规性。扫描件需先转文字。合并单元格、公式缓存、长账号、混装和不同计量单位请对照原件。收款信息有变化时，请通过已知联系方式另行确认。</small>`;
+ const out=el.querySelector('[data-result]'),clear=()=>out.replaceChildren();
+ const areas=Array.from(el.querySelectorAll('.au-inputs>div'),(d,i)=>source(d,['A · 装箱单 PL','B · 商业发票 CI','C · 报关资料（可选）'][i],'导入文件或粘贴表格\n型号\t数量\t金额',clear));
+ const mapping=el.querySelector('.au-help textarea');mapping.oninput=clear;
+ el.querySelector('[data-sample]').onclick=()=>{
+  if(areas.some(a=>a.disabled||a.value.trim())||mapping.value.trim()){out.textContent='请先清空已输入的内容，再载入示例。';return}
+  areas[0].value='Model\tQty (pcs)\tCTNS\tG.W. (KGS)\tN.W. (KGS)\nLT400\t3000\t300\t1800\t1500\nTR3000\t500\t25\t220\t190';
+  areas[1].value='Currency: USD\nSKU\tQuantity\tUnit Price\tAmount\nTR3000\t500\t30\t15000\nLT400\t2800\t20\t60000';
+  areas[2].value='币制：USD\n型号\t数量\t总价\t商品编号\nLT400\t3000\t60000\t示例编码A\nTR3000\t500\t15000\t示例编码B\n毛重：2020\n净重：1690';
+  el.querySelector('.primary').click();
+ };
+ el.querySelector('.primary').onclick=()=>{
+  const ids=areas.map((a,i)=>i).filter(i=>areas[i].value.trim()),letters=ids.map(i=>'ABC'[i]);
+  if(areas.some(a=>a.disabled)){out.textContent='请等文件读取完成。';return}
+  if(ids.length<2){out.textContent='请至少提供两份单据。';return}
+  const custom=new Map(names);
+  for(const line of mapping.value.split(/\r?\n/).filter(x=>x.trim())){
+   const [a,b,...rest]=line.split(/[=＝]/).map(x=>x.trim());
+   if(!a||!Object.hasOwn(aliases,b)||rest.length){out.textContent='请检查表头对应关系 '+line;return}
+   custom.set(keyOf(a),b);
+  }
+  const {docs,results}=audit(ids.map(i=>areas[i].value),custom);
+  const issues=docs.flatMap((d,i)=>d.warnings.map(w=>letters[i]+' · '+w));
+  if(results.some(r=>r.k==='收款账号'&&r.status==='差异'))issues.unshift('收款账号不同，请暂停付款并通过已知渠道确认。');
+  if(!results.some(r=>r.values.filter(v=>v.length).length>=2))issues.unshift('没有共同字段，无法判断单据是否一致。请检查各文件的表头。');
+  const diff=results.filter(r=>r.status==='差异'),partial=results.filter(r=>r.status==='缺项'||r.status==='多值复核');
+  const renderRows=rows=>`<div class="ot-table"><table><thead><tr><th>核对字段</th>${letters.map(l=>'<th>单据 '+l+'</th>').join('')}<th>结果</th></tr></thead><tbody>${rows.slice(0,500).map(r=>`<tr><th>${esc(r.k)}</th>${r.values.map(v=>`<td>${v.map(c=>esc(c.val)+'<small>'+esc(c.loc)+'</small>').join('')||'—'}</td>`).join('')}<td class="${r.status==='一致'?'ot-good':r.status==='差异'?'ot-fail':'ot-warn'}">${r.status==='缺项'?'未齐全':r.status}</td></tr>`).join('')}</tbody></table>${rows.length>500?'仅显示前 500 项，请拆分单据核对。':''}</div>`;
+  const same=results.filter(r=>r.status==='一致');
+  out.innerHTML=`<div class="au-summary"><b>${diff.length} 项差异</b><b>${issues.length} 条验算或识别提示</b><span>${partial.length} 项需确认</span></div>
+  <small>${docs.map((d,i)=>letters[i]+' 识别 '+d.data.size+' 项').join('　·　')}。只核对已读取字段，结果不代表整单无误。</small>
+  ${issues.length?`<div class="au-warn">${issues.slice(0,60).map(x=>'<div>'+esc(x)+'</div>').join('')}${issues.length>60?'仅显示前 60 条，请分段核对。':''}</div>`:''}
+  ${diff.length?renderRows(diff):''}
+  ${partial.length?`<details><summary>未齐全或重复的字段（${partial.length}）</summary><small>例如 PL 通常没有单价。重复型号、分批明细请人工核对，不自动合并。</small>${renderRows(partial)}</details>`:''}
+  ${docs.map((d,i)=>d.ignored.length?`<details><summary>${letters[i]} · 未识别的行或列（${d.ignored.length}）</summary><pre>${esc(d.ignored.slice(0,100).join('\n'))}</pre><small>最多展示 100 行。可在上方修正表头或原文，再核对。</small></details>`:'').join('')}
+  ${same.length?`<details><summary>一致的字段（${same.length}）</summary>${renderRows(same)}</details>`:''}`;
+  out.scrollIntoView?.({block:'nearest'});
+ };
 }
 
 function selectProducts(text,products,chips){
@@ -1023,7 +1166,7 @@ function open(dialog,mode,products,chips,api={}){
   const root=dialog.firstElementChild;
   root.querySelector('button').onclick=()=>dialog.close();
   const panels=root.querySelectorAll('section');
-  const notes=['按箱规和限高试排，结果为估算','按字段和表格规则核对，未识别内容需人工复核','按关键词和规格库匹配，未列出的条件需人工确认','团队共享清单 · 编辑后保存到工作台'];
+  const notes=['按箱规和限高试排，结果为估算','按型号匹配明细，验算金额、箱数与重量','按关键词和规格库匹配，未列出的条件需人工确认','团队共享清单 · 编辑后保存到工作台'];
   const method=root.querySelector('[data-method]');
   const showFeedback=feedbackPanel(root,api.feedback);
   function bindClose(){dialog.addEventListener('close',()=>root.remove(),{once:true});}
@@ -1051,6 +1194,6 @@ function open(dialog,mode,products,chips,api={}){
   bindClose();
   show(mode);dialog.showModal();
 }
-if(typeof module!=='undefined')module.exports={retailSize,planCartons,binManifest,layout,loadPlan,mixPlan,mixBreakdown,containerPlan,fleet,compare,selectProducts,pack,readFile,open};
+if(typeof module!=='undefined')module.exports={retailSize,planCartons,binManifest,layout,loadPlan,mixPlan,mixBreakdown,containerPlan,fleet,audit,compare,selectProducts,pack,readFile,open};
 else window.ODMTools={open};
 })();
