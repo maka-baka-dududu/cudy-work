@@ -159,7 +159,14 @@ function timeline(p){
 
 function open(m,guest=false){
  const page=m.id==='planner';
- let selected=0;
+ let selected=0,filter='';
+ const category=p=>p.category||'未分类';
+ const categories=()=>[...new Set([...doc.projects,...(doc.templates||[])].map(category))];
+ const options=names=>names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+ const asTemplate=(p,name)=>({
+   id:crypto.randomUUID(),name,category:p.category||'',week:p.week,auto:p.auto,lead:Number.isInteger(p.lead)?p.lead:45,
+   steps:p.steps.map(({name,from,to,notice,owner})=>({name,from,to,notice,owner}))
+ });
  if(page)window.addEventListener('beforeunload',e=>{if(dirty||pending){e.preventDefault();e.returnValue=''}});
  if(m.open||(!active&&!guest)||(guest&&active))return;
  const startUser=active;
@@ -185,9 +192,12 @@ function open(m,guest=false){
  }
  function list(){
   selected=Math.max(0,Math.min(selected,doc.projects.length-1));
+  const templates=doc.templates||[];
+  if(!doc.projects.some(p=>category(p)===filter))filter='';
   const todo=tasks();
-  shell(title,`<div class="mb-head"><b>${doc.projects.length} 个项目　${todo.length} 个待办提醒</b><button class="primary" data-new>＋ 新建项目</button></div>
+  shell(title,`<div class="mb-head"><b>${doc.projects.length} 个项目　${todo.length} 个待办提醒</b><div class="pl-actions"><select aria-label="筛选项目分类" data-filter><option value="">全部分类</option>${options([...new Set(doc.projects.map(category))])}</select><button class="primary" data-new>＋ 新建项目</button></div></div>
   ${todo.length?`<div class="mb-todo">${todo.map(s=>`<button data-go="${doc.projects.indexOf(s.project)}"><b>${s.status}</b> ${esc(s.project.name)} · ${esc(s.name)} <span>${s.end} 截止</span></button>`).join('')}</div>`:''}
+  ${guest?'':`<div class="pl-actions pl-templates"><b>我的模板</b>${templates.length?`<select data-template aria-label="选择时间轴模板">${templates.map((t,i)=>`<option value="${i}">${esc(category(t))} · ${esc(t.name)}（${t.steps.length} 个节点）</option>`).join('')}</select><button data-use>套用模板新建</button><button data-drop>删除模板</button>`:'<span>编辑排期时勾选「同时保存为模板」，下次可直接套用。</span>'}</div>`}
   <div class="pl-tabs">${doc.projects.map((p,i)=>`<button data-pick="${i}" aria-pressed="${i===selected}">${esc(p.name)} <small>${p.ship}</small></button>`).join('')}</div>
   <div data-chart></div>
   ${guest?'':`<form id="mbNote"><label>私人便签<textarea rows="4" maxlength="20000" placeholder="自己的备忘，不进入团队资料或搜索">${esc(doc.note)}</textarea></label><button>保存便签</button> <span role="status"></span></form>`}`);
@@ -195,10 +205,32 @@ function open(m,guest=false){
    selected=i;
    const p=doc.projects[i],box=m.querySelector('[data-chart]');
    m.querySelectorAll('[data-pick]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.pick===i));
-   box.innerHTML=p?`<div class="mb-head"><h2>${esc(p.name)}</h2><button data-go="${i}">编辑排期 →</button></div>${timeline(p)}`:'<p>新建项目并填写出货日，即可查看订舱、验货、装柜等节点的时间轴。</p>';
+   box.innerHTML=p?`<div class="mb-head"><h2>${esc(p.name)} <small class="mb-sub">${esc(category(p))}</small></h2><div class="pl-actions"><button data-copy>套用此时间轴</button><button data-go="${i}">编辑排期 →</button></div></div>${timeline(p)}`:'<p>新建项目并填写出货日，即可查看订舱、验货、装柜等节点的时间轴。</p>';
+   if(p)box.querySelector('[data-copy]').onclick=()=>{if(ok())edit(p,true)};
    if(p)box.querySelector('[data-go]').onclick=()=>{if(ok())edit(p)};
   }
-  pick(selected);
+  const selector=m.querySelector('[data-filter]');
+  selector.value=filter;
+  function applyFilter(){
+    filter=selector.value;
+    const matches=p=>!filter||category(p)===filter;
+    m.querySelectorAll('[data-pick]').forEach(b=>b.hidden=!matches(doc.projects[+b.dataset.pick]));
+    const reminders=[...m.querySelectorAll('.mb-todo [data-go]')];
+    reminders.forEach(b=>b.hidden=!matches(doc.projects[+b.dataset.go]));
+    const totals=m.querySelector('.mb-head + .mb-sub + .mb-head b');
+    if(totals)totals.textContent=doc.projects.filter(matches).length+' 个项目　'+reminders.filter(b=>!b.hidden).length+' 个待办提醒';
+    pick(doc.projects[selected]&&matches(doc.projects[selected])?selected:doc.projects.findIndex(matches));
+  }
+  selector.onchange=applyFilter;
+  applyFilter();
+  const template=m.querySelector('[data-template]');
+  if(template){
+   m.querySelector('[data-use]').onclick=()=>{if(ok())edit(templates[+template.value],true)};
+   m.querySelector('[data-drop]').onclick=()=>{
+    const t=templates[+template.value];
+    if(ok()&&confirm('删除模板「'+t.name+'」？已有项目不受影响。'))commit({...doc,templates:templates.filter(x=>x.id!==t.id)},list);
+   };
+  }
   m.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>pick(+b.dataset.pick));
   m.querySelector('[data-new]').onclick=()=>{if(ok())edit()};
   m.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{if(ok()){selected=+b.dataset.go;edit(doc.projects[selected])}});
@@ -207,25 +239,37 @@ function open(m,guest=false){
  }
  function edit(source,duplicate=false){
   let p=source?structuredClone(source):{id:crypto.randomUUID(),name:'',ship:shift(today(),45),start:today(),lead:45,week:false,auto:false,steps:defaults(),memo:''};
-  if(duplicate){p.id=crypto.randomUUID();p.name='';p.memo='';p.steps.forEach(s=>s.done=false)}
+  if(!source)p.category=filter;
+  if(duplicate){
+   p=asTemplate(source,'');p.memo='';p.start=today();p.ship=shift(p.start,p.lead,p.week);
+   p.steps.forEach(s=>{s.id=crypto.randomUUID();s.done=false});
+   dirty=true;
+  }
   const exists=source&&!duplicate;
   const row=s=>`<tr><td><input type="checkbox" aria-label="完成" data-field="done" ${s.done?'checked':''}></td><td><input aria-label="节点" required maxlength="80" data-field="name" value="${esc(s.name)}"></td><td><input aria-label="负责人" maxlength="40" data-field="owner" value="${esc(s.owner)}"></td>${['from','to','notice'].map((k,j)=>`<td><input type="number" aria-label="${['开始提前','截止提前','提醒提前'][j]}" required min="${j===2?0:-3650}" max="3650" data-field="${k}" value="${s[k]}"></td>`).join('')}<td data-period></td><td data-status></td><td><button type="button" data-remove aria-label="移除节点">×</button></td></tr>`;
   shell(exists?'项目排期':'新建项目',`<form id="mbProject">
    <div class="mb-head mb-bar"><button type="button" data-back>← 项目列表</button><button class="primary">${guest?'保留本次试算':'保存项目'}</button></div>
    <div class="mb-fields"><label>项目 / 客户 / 订单<input name="project" required maxlength="100" value="${esc(p.name)}" placeholder="输入项目名称"></label>
+   <label>项目分类<input name="category" maxlength="40" list="pl-categories" value="${esc(p.category)}" placeholder="输入或选择，如海运、空运"><datalist id="pl-categories">${options(categories())}</datalist></label>
    <label>计算方式<select name="mode"><option>按出货日倒排</option><option ${p.auto?'selected':''}>下单日 + 交期</option></select></label>
    <label>天数口径<select name="unit"><option>自然日</option><option ${p.week?'selected':''}>工作日（周一至五）</option></select></label>
    <label data-auto>下单日<input type="date" name="start" value="${p.start}"></label><label data-auto>交期（天）<input type="number" name="lead" min="0" max="3650" value="${p.lead}"></label>
    <label>出货日<input type="date" name="ship" required value="${p.ship}"></label></div>
    <p class="mb-sub">下单当天为第 0 天，工作日不扣法定假期。以下为可调整的示例。提前 14 至 10 天表示出货前第 14 天开始、第 10 天截止，负数表示出货后。提醒从节点开始日往前算。</p>
+   ${guest?'':`<div class="pl-actions pl-templates"><label><input type="checkbox" name="keepTemplate"> 同时保存为模板</label><input name="templateName" hidden maxlength="60" aria-label="模板名称" placeholder="模板名称，如日本海运"><span>保留节点、负责人、提前天数和提醒规则，重新计算日期。</span></div>`}
    <div data-preview></div><h3>调整节点</h3><div class="mb-table"><table><thead><tr>${['完成','项目节点','负责人','开始提前','截止提前','提醒提前','计划日期 / 提醒日','状态',''].map(h=>'<th>'+h+'</th>').join('')}</tr></thead><tbody>${p.steps.map(row).join('')}</tbody></table></div>
    <div class="mb-buttons"><button type="button" data-add>＋ 加节点</button><button type="button" data-cal>导出日历提醒</button>${exists?'<button type="button" data-dup>复用为新项目</button><button type="button" data-del>删除项目</button>':''}</div>
    <p class="mb-sub">工作台打开时按日提醒。需离线提醒可导入日历，提醒时间为北京时间 09:00，日程变更后请重新导入。日历通知以设备设置为准。</p>
    <label>项目备注<textarea name="memo" rows="2" maxlength="4000">${esc(p.memo)}</textarea></label></form>`);
   const f=m.querySelector('#mbProject'),body=f.querySelector('tbody'),fields=f.elements;
+  if(fields.keepTemplate)fields.keepTemplate.onchange=()=>{
+    fields.templateName.hidden=!fields.keepTemplate.checked;
+    fields.templateName.required=fields.keepTemplate.checked;
+    if(fields.keepTemplate.checked)fields.templateName.focus();
+  };
   function read(){
    const rows=[...body.rows];
-   p.name=fields.project.value.trim();p.memo=fields.memo.value;p.auto=!!fields.mode.selectedIndex;p.week=!!fields.unit.selectedIndex;
+   p.category=fields.category.value.trim();p.name=fields.project.value.trim();p.memo=fields.memo.value;p.auto=!!fields.mode.selectedIndex;p.week=!!fields.unit.selectedIndex;
    f.querySelectorAll('[data-auto]').forEach(l=>{l.hidden=!p.auto;l.firstElementChild.disabled=!p.auto;l.firstElementChild.required=p.auto});
    fields.ship.readOnly=p.auto;
    p.start=fields.start.value;p.lead=fields.lead.valueAsNumber;
@@ -257,7 +301,19 @@ function open(m,guest=false){
    f.querySelector('[data-dup]').onclick=()=>{if(ok())edit(source,true)};
    f.querySelector('[data-del]').onclick=()=>{if(confirm('确定删除这个项目和所有节点？'))commit({...doc,projects:doc.projects.filter(x=>x.id!==p.id)},list)};
   }
-  f.onsubmit=e=>{e.preventDefault();if(valid())commit({...doc,projects:exists?doc.projects.map(x=>x.id===p.id?p:x):[p,...doc.projects]},()=>{if(!exists)selected=0;list()})};
+  f.onsubmit=e=>{
+   e.preventDefault();if(!valid())return;
+   const next={...doc,projects:exists?doc.projects.map(x=>x.id===p.id?p:x):[p,...doc.projects]};
+   if(fields.keepTemplate?.checked){
+    const name=fields.templateName.value.trim();
+    if(!name)return err('请填写模板名称');
+    const t=asTemplate(p,name),templates=doc.templates||[];
+    const existing=templates.find(x=>x.name===name&&category(x)===category(t));
+    if(existing&&!confirm('更新同分类下的同名模板？已有项目不受影响。'))return;
+    next.templates=[t,...templates.filter(x=>x!==existing)];
+   }
+   commit(next,()=>{selected=next.projects.indexOf(p);if(filter)filter=category(p);list()});
+  };
   calc();
  }
  list();if(!page)m.showModal();
