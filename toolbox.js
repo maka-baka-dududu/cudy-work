@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels = ['智能装柜','单据核对','产品选型'];
+const labels = ['智能装柜','单据核对','产品选型','待开发'];
 function layout(W,H,w,h) {
   let best=[];
   for(const swap of [false,true]){
@@ -402,16 +402,48 @@ function selector(el,products,chips){
     more.onclick();
   };
 }
-function open(dialog,mode,products,chips){
-  dialog.innerHTML=`<div class="odm-tools"><div class="ot-actions"><h2>商务工具箱</h2><button aria-label="关闭工具箱">关闭</button></div><nav>${labels.map(l=>`<button>${l}</button>`).join('')}</nav><small>本机处理 · 关闭后清空输入${products.length?'':' · 规格库未加载，请关闭后重试'}</small>${labels.map(()=>'<section hidden></section>').join('')}</div>`;
+function roadmap(el,api,resume){
+  const plan=api.plan?.();
+  if(!plan){el.textContent='暂未读取到团队开发清单，请刷新工作台重试。';return;}
+  const live=['智能装柜计算器','商务单据核对','AI 产品选型','产品选型'];
+  const rows=plan.table?.rows||[];
+  const pending=rows.filter(r=>!live.includes(r[1])),ready=rows.filter(r=>live.includes(r[1]));
+  const table=items=>`<div class="ot-road-list">${items.map(([priority,name,...info])=>`<article><b>${esc(name==='AI 产品选型'?'产品选型（规则匹配）':name)}</b><span>${esc(info.join(' · '))}</span><em>${live.includes(name)?'已有初版':esc(priority||'待讨论')}</em></article>`).join('')}</div>`;
+  el.innerHTML=`<div class="ot-actions"><h3>待开发 · ${pending.length} 项</h3><div>${plan.table?'<button data-add>＋ 加一行</button> ':''}<button data-copy>复制</button> <button data-edit>编辑</button></div></div>
+    <p>建议尚未排期。添加时请说明遇到的问题、目前的处理方式和期望结果。</p>
+    ${plan.table?table(pending):`<pre>${esc(plan.content)}</pre>`}
+    ${ready.length?`<details><summary>已有初版 · ${ready.length} 项</summary><small>以下保留原始需求供对照，部分功能仍待完善。</small>${table(ready)}</details>`:''}`;
+  el.querySelector('[data-copy]').onclick=e=>copy(e.currentTarget,plan.content);
+  el.querySelectorAll('[data-edit],[data-add]').forEach(btn=>btn.onclick=()=>api.edit(btn.hasAttribute('data-add'),resume));
+}
+function open(dialog,mode,products,chips,api={}){
+  dialog.innerHTML=`<div class="odm-tools"><div class="ot-actions"><h2>ODM工具箱</h2><button aria-label="关闭工具箱">关闭</button></div><nav>${labels.map(l=>`<button>${l}</button>`).join('')}</nav><small data-method></small>${labels.map(()=>'<section hidden></section>').join('')}</div>`;
   const root=dialog.firstElementChild;
   root.querySelector('button').onclick=()=>dialog.close();
   const buttons=root.querySelectorAll('nav button'),panels=root.querySelectorAll('section');
-  buttons.forEach((btn,i)=>btn.onclick=()=>{
+  const notes=['按箱规和限高试排，结果为估算','按字段和表格规则核对，未识别内容需人工复核','按关键词和规格库匹配，未列出的条件需人工确认','团队共享清单 · 编辑后保存到工作台'];
+  const method=root.querySelector('[data-method]');
+  function bindClose(){dialog.addEventListener('close',()=>root.remove(),{once:true});}
+  function resume(){
+    dialog.replaceChildren(root);
+    panels[3].replaceChildren();
+    buttons[3].click();
+    bindClose();dialog.showModal();
+  }
+  buttons.forEach((btn,i)=>btn.onclick=async()=>{
     panels.forEach((p,j)=>{p.hidden=i!==j;buttons[j].setAttribute('aria-pressed',i===j);});
-    if(!panels[i].hasChildNodes())[freight,docs,selector][i](panels[i],products,chips);
+    method.textContent=(i===3?'':'本机程序 · 不调用大模型 · ')+notes[i];
+    if(panels[i].hasChildNodes())return;
+    if(i===3)return roadmap(panels[i],api,resume);
+    if(i!==1&&!products.length&&api.catalog){
+      method.textContent='正在读取产品规格库…';
+      products=await api.catalog();
+      if(panels[i].hidden||!root.isConnected||panels[i].hasChildNodes())return;
+      method.textContent=products.length?'本机程序 · 不调用大模型 · '+notes[i]:'规格库暂未加载，请刷新重试';
+    }
+    [freight,docs,selector][i](panels[i],products,chips);
   });
-  dialog.addEventListener('close',()=>root.remove(),{once:true});
+  bindClose();
   buttons[mode].click();dialog.showModal();buttons[mode].focus();
 }
 if(typeof module!=='undefined')module.exports={layout,loadPlan,compare,selectProducts,pack,readFile,open};

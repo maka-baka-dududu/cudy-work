@@ -523,6 +523,14 @@
     return { status: res.status, ok: res.ok, data };
   }
 
+  const toolboxPlanId = 'rule-odm-business-toolbox-plan';
+  function toolboxPlan() {
+    const row = visibleTeamRules().find(r => r.id === toolboxPlanId);
+    return row && { ...row, table: parseRuleTable(row.content) };
+  }
+  function libraryRules() {
+    return visibleTeamRules().filter(r => r.id !== toolboxPlanId);
+  }
   function visibleTeamRules() {
     const merged = state.vpnGuides.some(r => r.id === 'rule-odm-mail-sop' &&
       r.files?.some(f => f.path === 'files/tf-ai-local-mail-sop.md'));
@@ -1514,7 +1522,7 @@
   }
 
   function renderRulesTab() {
-    const all = visibleTeamRules();
+    const all = libraryRules();
     const term = state.query.trim().toLowerCase();
     const filtered = all
       .filter(r =>
@@ -1649,7 +1657,7 @@
 
   function renderHomeTab() {
     const odms = state.odmCustomers;
-    const rules = visibleTeamRules();
+    const rules = libraryRules();
     const discs = state.teamDiscussions || [];
     const openDiscs = discs.filter(d => !isDiscResolved(d.status)).length;
     const coopCount = odms.filter(r => r.status === '已合作').length;
@@ -1710,10 +1718,11 @@
       </section>
 
       <section class="ot-home">
-        <b>商务工具箱</b>
+        <b>ODM工具箱</b>
         <button onclick="CudyApp.tools(0)">智能装柜</button>
         <button onclick="CudyApp.tools(1)">单据核对</button>
         <button onclick="CudyApp.tools(2)">产品选型</button>
+        <button onclick="CudyApp.tools(3)">待开发</button>
       </section>
       <section class="home-bento">
         <div class="home-bento-modules is-2x2">
@@ -1899,6 +1908,10 @@
         [product._search, catNote(product.id), chips], chips || product.title);
     }
     for (const rule of visibleTeamRules()) {
+      if (rule.id === toolboxPlanId) {
+        add('rules', rule.id, 'ODM工具箱 · 待开发', '功能建议', [rule.title, rule.content], parseRuleTable(rule.content)?.rows.map(r=>r[1]).join(' · ') || rule.title);
+        continue;
+      }
       add('rules', rule.id, rule.title, [isDivisionTable(rule) ? '置顶分工表' : ruleGroup(rule), rule.author].filter(Boolean).join(' · '),
         [normRuleCat(rule.category), rule.content, ...fileNames(rule.files)], fileNames(rule.files).join(' · ') || rule.content);
     }
@@ -1992,6 +2005,11 @@
       const row = matches[index];
       if (!row || !state.token) return;
       modalEl.removeAttribute('aria-labelledby');
+      if (row.type === 'rules' && row.id === toolboxPlanId) {
+        modalEl.addEventListener('close', () => window.CudyApp.tools(3), {once:true});
+        modalEl.close();
+        return;
+      }
       modalEl.close();
       openTeamResult(row);
     };
@@ -2040,12 +2058,17 @@
     async tools(mode) {
       if (!state.token || modalEl.open) return;
       if (!window.ODMTools) return toast('工具箱加载失败，请刷新重试');
-      if (!state.catData) {
-        toast('正在读取产品规格库…');
-        await Promise.race([ensureCatalogLoaded(), new Promise(resolve=>setTimeout(resolve,8000))]);
-      }
-      if (state.token && !modalEl.open && state.tab === 'home')
-        window.ODMTools.open(modalEl,mode,state.catData?.products || [],verifiedCatalogChips);
+      window.ODMTools.open(modalEl,mode,state.catData?.products || [],verifiedCatalogChips,{
+        plan: toolboxPlan,
+        catalog: async () => { await Promise.race([ensureCatalogLoaded(), new Promise(resolve=>setTimeout(resolve,8000))]); return state.catData?.products || []; },
+        edit(addRow, resume) {
+          if (!state.token || !toolboxPlan()) return;
+          window.CudyApp.editRule(toolboxPlanId,{addRow});
+          modalEl.addEventListener('close', () => {
+            if (state.token && !modalEl.open && toolboxPlan()) resume();
+          }, {once:true});
+        }
+      });
     },
     openSearch: openTeamSearch,
     previewMeeting,
@@ -2684,7 +2707,7 @@
             ({ teamRules }) => ({ teamRules: old ? (teamRules || []).map(x => x.id === old.id ? nextRow : x) : [nextRow, ...(teamRules || [])] }),
             `${old ? 'Update' : 'Add'} team rule: ${nextRow.title}`
           );
-          if (ok) { state.tab = 'rules'; modalEl.close(); render(); }
+          if (ok) { if (id !== toolboxPlanId) state.tab = 'rules'; modalEl.close(); render(); }
         } catch (err) { toast(err.message || '保存失败'); }
         finally { if (btn) { btn.disabled = false; btn.textContent = '保存'; } }
       };
