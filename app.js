@@ -85,7 +85,7 @@
     sha: '',
     updatedAt: '',
     busy: false,
-    loaded: false,
+    loaded: false, syncError: '',
   };
 
   const appEl = document.getElementById('app');
@@ -441,7 +441,13 @@
     const session = state.token;
     if(!session||!url.startsWith(`https://api.github.com/repos/${OWNER}/${DATA_REPO}/`))throw Error("无访问权限");
     const res = await window.ODMMember.teamFetch(url,opts);
-    const data = await res.json().catch(() => ({}));
+    let data;
+    try { data = await res.json(); }
+    catch (error) {
+      if (res.ok) throw error;
+      data = {};
+    }
+    if (!res.ok && data?.error && !data.message) data.message = data.error;
     if (session !== state.token) throw new Error('会话已切换');
     if (res.status === 401 || (res.status === 403 && (!opts.method || opts.method === 'GET'))) {
       window.CudyApp.logout();
@@ -548,19 +554,41 @@
     if (!silent) render();
     try {
       const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${DATA_PATH}?ref=main&t=${Date.now()}`;
-      const primary = ghApi(url, { cache: 'no-store', signal: AbortSignal.timeout(20000) });
-      refreshGuides();
-      const { ok, data } = await primary;
-      if (!ok) throw new Error(data.message || '读取私有数据失败');
-      let b64 = data.content || '';
-      if (!b64 && data.git_url) {
-        const blobRes = await ghApi(data.git_url, { cache: 'no-store' });
-        if (!blobRes.ok) throw new Error(blobRes.data?.message || '读取大体积私有数据失败');
-        b64 = blobRes.data?.content || '';
+      let parsed, sha;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (session !== state.token) return;
+        try {
+          const request = ghApi(url, {cache:'no-store', signal:AbortSignal.timeout(15000)});
+          if (!attempt) refreshGuides();
+          const read = async promise => {
+            const {ok, status, data} = await promise;
+            if (!ok) throw Object.assign(new Error(data.message || '读取团队资料失败'), {status});
+            return data;
+          };
+          const data = await read(request);
+          let b64 = data?.content;
+          if (!b64 && data?.git_url) b64 = (await read(ghApi(data.git_url, {signal:AbortSignal.timeout(15000)})))?.content;
+          if (!b64 || !data?.sha) throw new SyntaxError();
+          parsed = JSON.parse(b64ToUtf8(b64));
+          if (!Array.isArray(parsed?.odmCustomers) || !Array.isArray(parsed.teamRules)) throw new SyntaxError();
+          sha = data.sha;
+          break;
+        } catch (error) {
+          if (session !== state.token) return;
+          const incomplete = ['SyntaxError','InvalidCharacterError'].includes(error.name);
+          const timeout = ['TimeoutError','AbortError'].includes(error.name);
+          const network = error.name === 'TypeError';
+          if (attempt < 2 && (incomplete || timeout || network || error.status >= 500)) {
+            await new Promise(resolve => setTimeout(resolve, 600 * (attempt + 1)));
+            continue;
+          }
+          throw new Error(incomplete ? '收到的团队资料不完整' : timeout ? '读取团队资料超时' :
+            network ? '无法连接团队服务' : error.status ? '团队资料读取失败（' + error.status + '）' : '未能读取团队资料');
+        }
       }
       if (session !== state.token) return;
-      const parsed = JSON.parse(b64ToUtf8(b64));
-      state.sha = data.sha || '';
+      state.syncError = '';
+      state.sha = sha;
       state.customers = Array.isArray(parsed.customers) ? parsed.customers : [];
       state.odmCustomers = Array.isArray(parsed.odmCustomers) ? parsed.odmCustomers : [];
       state.catalogNotes = (parsed.catalogNotes && typeof parsed.catalogNotes === 'object' && !Array.isArray(parsed.catalogNotes)) ? parsed.catalogNotes : {};
@@ -571,10 +599,14 @@
       state.loaded = true;
       return true;
     } catch (e) {
-      if (!silent) toast(e.message || '加载失败，请检查网络');
+      if (session !== state.token) return;
+      state.syncError = e.message || '读取团队资料失败';
+      if (!silent) toast(state.syncError);
     } finally {
-      state.busy = false;
-      render();
+      if (session === state.token) {
+        state.busy = false;
+        render();
+      }
     }
   }
 
@@ -1725,7 +1757,7 @@
   function render() {
     if (!state.token && !state.guest) {
       guideVersion++;
-      state.loaded=false;
+      state.loaded=false; state.syncError='';
       state.sha='';
       state.odmCustomers=[]; state.customers=[]; state.teamRules=[]; state.vpnGuides=[];
       state.teamDiscussions=[]; state.catalogNotes={}; state.updatedAt='';
@@ -1761,7 +1793,7 @@
           </div>
           <div class="topbar-right">
             ${state.tab !== 'home' ? '<button type="button" class="ghost-btn" onclick="CudyApp.openSearch()" title="工作台搜索（Ctrl / ⌘ K）">搜索</button>' : ''}
-            <button type="button" class="sync-pill sync-pill-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="点击拉取同事最新修改"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : !state.loaded ? '同步失败，点击重试' : `已同步 ${timeLabel} ↻`}</button>
+            <button type="button" class="sync-pill sync-pill-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="资料最后修改时间 ${esc(timeLabel)} · 点击重新同步"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : state.syncError ? '同步失败，点击重试' : !state.loaded ? '等待同步' : '已同步 ↻'}</button>
             <button class="ghost-btn" onclick="CudyApp.projects()">👤 ${esc(state.editor)} · <span data-my-alerts>我的项目</span></button>
 
             <button type="button" class="ghost-btn" onclick="CudyApp.logout()">退出</button>
@@ -1769,7 +1801,8 @@
         </div>
       </header>
       <main class="container">
-        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'meetings' ? renderMeetingsTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
+        ${state.syncError && !state.busy ? `<div role="alert" class="card" style="padding:14px;color:#92400e;background:#fffbeb">${esc(state.syncError)}。${state.loaded ? '当前展示上次成功读取的数据。' : ''} <button class="ghost-btn" onclick="CudyApp.refresh()">重新同步</button></div>` : ''}
+        ${!state.loaded && ['home','odm','rules','discussions'].includes(state.tab) ? (state.busy ? '<div class="card empty">正在同步团队资料…</div>' : '') : state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'meetings' ? renderMeetingsTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
       </main>`;
     window.ODMMember.refresh();
     }
@@ -3118,7 +3151,13 @@
             note: row.note,
           }),
         });
-        const data = await res.json().catch(() => ({}));
+        let data;
+    try { data = await res.json(); }
+    catch (error) {
+      if (res.ok) throw error;
+      data = {};
+    }
+    if (!res.ok && data?.error && !data.message) data.message = data.error;
         if (!res.ok || !data.summary) {
           if (!auto) toast(data.error || '自动背调暂时不可用');
           return false;
