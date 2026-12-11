@@ -2029,7 +2029,7 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=13';
+      script.src = './toolbox.js?v=14';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);
@@ -2321,8 +2321,7 @@
     projects(){
       if(!state.token&&!state.guest)return;
       const url='./shipment.html'+(state.guest?'?guest':'');
-      const tab=window.open(url,'_blank');
-      if(!tab)location.assign(url);
+      location.assign(url);
     },
     async logout(){
       state.token='';state.guest=false;clearStoredToken();appEl.replaceChildren();modalEl.close();modalEl.replaceChildren();

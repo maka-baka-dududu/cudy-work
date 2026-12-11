@@ -755,23 +755,35 @@ async function readFile(file){
       if(i>500||dv.getUint32(pos,true)!==0x02014b50||(sum+=dv.getUint32(pos+24,true))>32*1024*1024)throw Error('工作簿过大，请精简后再试。');
       pos+=46+dv.getUint16(pos+28,true)+dv.getUint16(pos+30,true)+dv.getUint16(pos+32,true);
     }
-    if(!window.ExcelJS)await (excel ||= new Promise((resolve,reject)=>{
+  }
+  if(/\.xlsx?$/i.test(file.name)){
+    if(!window.XLSX)await (excel ||= new Promise((resolve,reject)=>{
       const script=document.createElement('script');
       script.onload=resolve;script.onerror=()=>{excel=null;reject(Error('Excel 组件加载失败，请重试。'));};
-      script.src='./vendor/exceljs/exceljs.min.js';document.head.append(script);
+      script.src='./vendor/sheetjs/xlsx.full.min.js';document.head.append(script);
     }));
-    const wb=new window.ExcelJS.Workbook();
-    await wb.xlsx.load(buf);
-    wb.eachSheet(sheet=>{
-      if(sheet.state!=='visible')return;
-      lines.push('【工作表 '+sheet.name+'】');
-      sheet.eachRow((row,n)=>{
-        if(row.hidden)return;
-        if(row.cellCount>250||lines.length>5000)throw Error('表格过大，请仅保留需要核对的区域。');
+    const X=window.XLSX,wb=X.read(buf,{type:'array',cellStyles:true,cellFormula:false,cellHTML:false,cellDates:true});
+    let total=0;
+    wb.SheetNames.forEach((name,i)=>{
+      if(wb.Workbook?.Sheets?.[i]?.Hidden)return;
+      const sh=wb.Sheets[name];if(!sh['!ref'])return;
+      const range=X.utils.decode_range(sh['!ref']);
+      if(range.e.c>=250||range.e.r>=10000)throw Error('表格范围过大，请精简后导入。');
+      lines.push('【工作表 '+name+'】');
+      for(let r=range.s.r;r<=range.e.r;r++){
+        if(sh['!rows']?.[r]?.hidden)continue;
         const cells=[];
-        row.eachCell((cell,j)=>{cells[j-1]=cell.text.replace(/[\t\n\r]/g,' ');});
-        lines.push('['+n+'] '+cells.join('\t'));
-      });
+        for(let c=0;c<=range.e.c;c++){
+          const cell=sh[X.utils.encode_cell({r,c})];
+          if(cell?.v==null||cell.t==='z')continue;
+          const v=cell.t==='d'?X.utils.format_cell(cell):cell.t==='e'?'[公式错误]':cell.t==='n'&&/^0{2,}$/.test(cell.z||'')?cell.w:cell.v;
+          cells[c]=String(v).replace(/[\t\r\n]+/g,' ').trim();
+        }
+        if(!cells.some(Boolean))continue;
+        total+=cells.join('\t').length;
+        if(total>300000||lines.length>=5000)throw Error('工作簿内容过多，请分段导入。');
+        lines.push('['+(r+1)+'] '+cells.join('\t'));
+      }
     });
   }else if(/\.pdf$/i.test(file.name)){
     const lib=await import('./vendor/pdfjs/pdf.min.mjs');
@@ -791,11 +803,11 @@ async function readFile(file){
         lines.push('【第 '+i+' 页】',...rows.map(r=>r.sort((a,b)=>a.transform[4]-b.transform[4]).map(t=>t.str).join('\t')));
       }
     }finally{await task.destroy();}
-  }else throw Error('请选择 XLSX、文字 PDF、CSV 或 TXT。');
+  }else throw Error('请选择 XLS/XLSX、文字 PDF、CSV 或 TXT。');
   return lines.join('\n');
 }
 function source(el,title,hint,clear){
-  el.innerHTML=`<label>${title}<input type="file" accept=".txt,.csv,.tsv,.pdf,.xlsx"></label><small>文字 PDF、XLSX、CSV、TXT · 12 MB 以内</small><textarea maxlength="300000" aria-label="${title}" placeholder="${esc(hint)}"></textarea><small role="status"></small>`;
+  el.innerHTML=`<label>${title}<input type="file" accept=".txt,.csv,.tsv,.pdf,.xls,.xlsx"></label><small>文字 PDF、XLS/XLSX、CSV、TXT · 12 MB 以内</small><textarea maxlength="300000" aria-label="${title}" placeholder="${esc(hint)}"></textarea><small role="status"></small>`;
   const input=el.querySelector('input'),area=el.querySelector('textarea'),msg=el.querySelector('[role]');
   input.onchange=async()=>{
     const file=input.files[0];if(!file)return;
@@ -823,8 +835,8 @@ function csvCells(s){
   return fields;
 }
 const aliases={
- 型号:'model|model no|model number|sku|item no|part no|p/n|product code|item code|产品型号|规格型号|货号|料号|产品编码',
- 数量:'quantity|qty|q ty|件数数量|总数量|数量及单位|pcs|units|total qty|total quantity',
+ 型号:'model|model no|model number|sku|item no|part number|part no|p/n|product code|item code|产品型号|规格型号|货号|料号|产品编码',
+ 数量:"q'ty|quantity|qty|q ty|件数数量|总数量|数量及单位|pcs|units|total qty|total quantity",
  单价:'unit price|price|unit cost|u/price|unit value|申报单价',
  金额:'amount|total amount|grand total|total|总金额|合计金额|总价|货值|total value|value|invoice value|invoice total|申报总价',
  币种:'currency|币制|curr',付款条件:'payment term|payment terms|terms of payment|付款方式',
@@ -832,8 +844,9 @@ const aliases={
  收款账号:'bank account|bank account number|bank account no|account no|account number|a/c no|银行账号|账号',
  收款人:'beneficiary|beneficiary name|收款户名',
  箱数:'carton|cartons|ctn|ctns|no of cartons|total cartons|总箱数|包装件数|件数|packages|pkgs',
- 订单号:'po|po number|po no|采购单号|order no|合同协议号|合同号|contract no',
- 发票号:'invoice no|invoice number|inv no|commercial invoice no|发票号码',
+ 订单号:'po|po number|po no|采购单号|order no',
+ 合同号:'合同协议号|contract no|customer order no',形式发票号:'pi no|pi number|proforma invoice no',托数:'pallets|pallet|栈板数',
+ 发票号:'ci no|invoice no|invoice number|inv no|commercial invoice no|发票号码',
  毛重:'gw|gross weight|gross wt|总毛重|total gross weight|total gw',
  净重:'nw|net weight|net wt|总净重|total net weight|total nw',
  体积:'cbm|measurement|volume|总体积|meas|total cbm|立方数',
@@ -842,7 +855,7 @@ const aliases={
  收货人:'consignee|ship to|境外收货人',发货人:'shipper|exporter|境内发货人',
  装运港:'pol|port of loading|起运港',卸货港:'pod|port of discharge|指运港',
  出货日期:'ship date|shipment date|shipping date|出货日',交货日期:'delivery date|交期|交货日',
- 每箱数量:'pcs/ctn|qty/ctn|units/carton|装箱数|每箱台数',品名:'description|goods description|description of goods|商品名称|产品名称|商品名称及规格型号'
+ 每箱数量:'pcs/ctn|qty/ctn|units/carton|装箱数|每箱台数',品名:'description|product description|goods description|description of goods|商品名称|产品名称|商品名称及规格型号'
 };
 const tidy=x=>x.normalize('NFKC').trim().toUpperCase();
 const keyOf=x=>tidy(x).replace(/[\s._#：:()/-]/g,'');
@@ -919,6 +932,11 @@ function parseDoc(text,dictionary=names){
     const model=tidy(r.品名).match(/(?:型号|MODEL(?: NO[.]?)?)[: ]+([A-Z0-9_.-]+)/);
     if(model)id=model[1];
    }
+   if(!total&&!id&&header.includes('型号')&&rows.length&&r.数量&&!r.金额&&r.单价&&
+     num(r.数量)===rows.reduce((n,x)=>n+num(x.数量||''),0)&&
+     rows.every(x=>num(x.金额||'')!==null)&&Math.abs(num(r.单价)-rows.reduce((n,x)=>n+num(x.金额),0))<.005){
+    add('数量',r.数量,loc);add('金额',r.单价,loc);header=null;return;
+   }
    if(!total&&!id&&!header.some(k=>['型号','品名','HS编码'].includes(k))){
     for(const [k,v] of Object.entries(r))add(k,v,loc);
     header=null;return;
@@ -988,52 +1006,255 @@ function audit(inputs,dictionary=names){
 }
 function compare(a,b){return audit([a,b]).results}
 
+// Read visible sheets separately. Do not add the same shipment across invoice, contract and packing tabs.
+function extractBatch(text,dictionary=names){
+ const data=new Map(),warnings=[],ignored=[];
+ function put(k,value,loc){
+  if(value==null||!String(value).trim())return;
+  const val=String(value).trim(),list=data.get(k)||[];
+  if(!list.some(x=>norm(k.split(' · ').at(-1),x.val)===norm(k.split(' · ').at(-1),val)))list.push({val,loc});
+  data.set(k,list);
+ }
+ const pages=text.split(/(?=^【工作表 )/m).filter(s=>s.trim());
+ for(const page of pages){
+  const sheet=page.match(/^【工作表 (.+)】/)?.[1]||'';
+  const prefix=sheet?'【'+sheet+'】':'';
+  const records=page.split(/\r?\n/).filter(s=>s&&!s.startsWith('【')).map((line,i)=>{
+   const raw=line.replace(/^\[\d+\] /,'').normalize('NFKC');
+   return {raw,c:raw.split('\t').map(s=>s.trim()),loc:prefix+(line.match(/^\[\d+\]/)?.[0]||'行 '+(i+1))};
+  });
+  const packing=records.find(r=>/pallet/i.test(r.raw)&&/carton/i.test(r.raw)&&/description/i.test(r.raw)&&/q['’]?ty/i.test(r.raw));
+  const declaration=records.some(r=>r.raw.includes('出口货物报关单')||r.raw.includes('进口货物报关单'));
+  const palletSheet=records.find(r=>/PALLETS/i.test(r.raw)&&/UNIT\/CTN/i.test(r.raw)&&/TOTAL QUANTITY/i.test(r.raw));
+  for(const {c,loc,raw} of records){
+   const invoice=raw.match(/(?:^|\t)\s*(?:CI|INV(?:OICE)?)[. ]*(?:NO\.?|NUMBER|#)\s*[:：]?\s*([A-Za-z0-9][\w./-]*)/i);
+   if(invoice)put('发票号',invoice[1],loc);
+   if(raw.includes('[公式错误]'))warnings.push(loc+' 公式错误，请检查原件');
+  }
+  if(packing){
+   const h=packing.c.map(keyOf),col=pattern=>h.findIndex(v=>pattern.test(v));
+   const q=col(/^Q['’]?TY/),n=col(/^NW/),g=col(/^GW/),desc=col(/^DESCRIPTION/),box=col(/^CARTON/);
+   const words='ZERO ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN FIFTEEN SIXTEEN SEVENTEEN EIGHTEEN NINETEEN TWENTY'.split(' ');
+   let pallets,wordCount,wordLoc,per,ctns,volume=0,items=0,qty=0;
+   for(const {c,loc,raw} of records){
+    const count=c[0].match(/^(\d+)\s*PALLETS?\b/i);
+    const written=raw.match(/PACKED IN\s+([A-Z]+)\s+PALLETS?\b/i);
+    if(written){wordCount=words.indexOf(written[1].toUpperCase());wordLoc=loc}
+    if(count){
+     pallets=Number(count[1]);put('托数',pallets,loc);
+     for(const [k,i] of [['数量',q],['毛重',g],['净重',n]])put(k,c[i],loc);
+     put('体积',raw.match(/([\d.]+)\s*CBM/i)?.[1],loc);continue;
+    }
+    if(c[q]?.startsWith('@')){
+     per=num(c[q].slice(1));
+     const range=c[box]?.match(/(\d+)\s*[~–-]\s*(\d+)/);
+     ctns=range?Number(range[2])-Number(range[1])+1:null;
+     if(ctns>0)put('箱数',ctns,loc);
+     const dims=raw.match(/(\d+(?:\.\d+)?)\s*[*×x]\s*(\d+(?:\.\d+)?)\s*[*×x]\s*(\d+(?:\.\d+)?)/i);
+     const pr=c[0].match(/^(\d+)\s*[-~]\s*(\d+)$/);
+     if(dims&&pr&&/[(（]cm[)）]/i.test(page)){
+      put('含板尺寸 cm',dims.slice(1).map(Number).join(' × '),loc);
+      volume+=dims[1]*dims[2]*dims[3]*(+pr[2]-pr[1]+1)/1e6;
+     }
+    }else if(c[desc]&&num(c[q]||'')!==null){
+     const id=tidy(c[desc]);items++;qty+=num(c[q]);
+     put('料号 / 型号',id,loc);put(id+' · 数量',c[q],loc);
+     if(per&&ctns&&per*ctns!==num(c[q]))warnings.push(loc+' 每箱数量 × 箱数与明细不符，请检查尾箱');
+     if(num(c[g]||'')!=null&&num(c[n]||'')>num(c[g]))warnings.push(loc+' 毛重小于净重');
+     per=ctns=null;
+    }
+    if(/^(?:.*? )?PO No/i.test(raw)&&c[1])put('订单号',c[1],loc);
+    if(/^Customer Order No/i.test(raw))put('客户订单号',c[1],loc);
+   }
+   if(!items||!pallets||items>1)warnings.push(prefix+' 多行或不完整的托盘明细，请复核分箱和合计');
+   if(pallets&&wordCount>=0&&wordCount!==pallets)warnings.push(wordLoc+' 英文大写为 '+wordCount+' 托，数字为 '+pallets+' 托，请核实');
+   if(wordCount===-1)ignored.push(wordLoc+' 英文托数未识别');
+   if(items&&data.has('数量')&&num(data.get('数量')[0].val)!==qty)warnings.push(prefix+' 数量合计与明细不符');
+   if(volume&&data.has('体积')&&Math.abs(volume-num(data.get('体积')[0].val))>.005)warnings.push(prefix+' 按托盘尺寸计算为 '+volume.toFixed(3)+' CBM，请核实体积');
+   ignored.push(prefix+' 已检查托盘明细、总量和重量，未逐字段核对地址、条码等其他内容');continue;
+  }
+  if(declaration){
+   records.forEach(({c,loc,raw},i)=>{
+    const next=records[i+1]?.c||[];
+    if(raw.includes('毛重')&&raw.includes('净重')&&raw.includes('包装种类'))c.forEach((v,j)=>{
+     if(v.includes('毛重'))put('毛重',next[j],loc+' 下一行');
+     if(v.includes('净重'))put('净重',next[j],loc+' 下一行');
+     if(v==='件数'&&/托/.test(next[j]))put('托数',next[j].replace(/托/g,''),loc+' 下一行');
+    });
+    if(c[0]==='合同协议号')put('合同号',c.slice(1).find(Boolean),loc);
+    if(raw.includes('商品编号')&&raw.includes('数量及单位')){
+     const at=s=>c.findIndex(x=>x.includes(s));
+     for(const [j,row] of records.entries()){
+      if(j<=i||!/^\d{6,12}$/.test(row.c[at('商品编号')]||''))continue;
+      put('HS编码',row.c[at('商品编号')],row.loc);put('数量',row.c[at('数量及单位')],row.loc);
+      const price=at('单价/总价/币制');
+      if(price>=0){
+       put('单价',row.c[price],row.loc);put('金额',records[j+1]?.c[price],records[j+1]?.loc);
+       put('币种',records[j+2]?.c[price]?.replace(/^美元$/,'USD'),records[j+2]?.loc);
+      }
+      put('最终目的国',row.c[at('最终目的国')],row.loc);
+     }
+    }
+    if(raw.includes('运抵国'))put('运抵国',next[c.findIndex(x=>x.includes('运抵国'))],loc+' 下一行');
+   });
+   if(data.has('运抵国')&&data.has('最终目的国')&&data.get('运抵国')[0].val!==data.get('最终目的国')[0].val)warnings.push(prefix+' 运抵国与最终目的国不同，请按实际运输路线核实');
+   ignored.push(prefix+' 仅提取主要申报字段，监管方式、申报要素等需人工复核');continue;
+  }
+  if(palletSheet){
+   for(const {c,loc} of records){
+    const at=k=>palletSheet.c.findIndex(x=>tidy(x)===k);
+    if(num(c[at('PALLETS')]||'')>0){
+     put('托数',c[at('PALLETS')],loc);put('箱数',c[at('CTNS')],loc);put('数量',c[at('TOTAL QUANTITY')],loc);
+     const dim=palletSheet.c.findIndex(x=>/measurement with pallet.*cm/i.test(x));
+     if(dim>=0&&c[dim])put('含板尺寸 cm',c.slice(dim,dim+3).join(' × '),loc);
+    }
+    if(c.some(x=>/^total:?$/i.test(x))){
+     const ix=c.findIndex(x=>/^kgs?$/i.test(x)),cbm=c.findIndex(x=>/cbm with pallet/i.test(x));
+     if(ix>1){put('毛重',c[ix-1],loc);put('净重',c[ix-2],loc)}
+     if(cbm>0)put('体积',c[cbm-1],loc);
+    }
+   }
+   ignored.push(prefix+' 使用含板汇总，单箱重量及散装体积未参与比较');continue;
+  }
+  if(pages.length>1&&/委托书|申报要素|基础数据|^合同$/.test(sheet)){ignored.push(prefix+' 辅助页未参与主单合计，请人工核对');continue}
+  const parsed=parseDoc(page,dictionary);
+  for(const [k,list] of parsed.data){
+   if(list.length>1)warnings.push(prefix+k+' 出现多次，请核对明细');
+   for(const {val,loc} of list)put(k,val,loc);
+  }
+  const models=[...new Set([...parsed.data.keys()].filter(k=>k.endsWith(' · 数量')).map(k=>k.slice(0,-5)))];
+  if(models.length>1)put('明细型号清单',models.slice().sort().join(' / '),prefix+' 明细');
+  if(models.length===1){
+   if(!/ITEM NO\./i.test(page)||pages.length===1)put('料号 / 型号',models[0],prefix+' 明细');
+   for(const k of ['单价','金额'])for(const entry of parsed.data.get(models[0]+' · '+k)||[])put(k,entry.val,entry.loc);
+  }
+  warnings.push(...parsed.warnings);ignored.push(...parsed.ignored);
+ }
+ for(const [k,v] of data)if(v.length>1)warnings.push(k+' 存在多个值，请检查原文');
+ if(!data.size&&!warnings.length)warnings.push('未识别到可核对字段');
+ const inv=data.get('发票号')||[];
+ return {data,warnings:[...new Set(warnings)],ignored,id:inv.length===1?tidy(inv[0].val):''};
+}
+function batch(inputs,dictionary=names){return inputs.map(text=>extractBatch(text,dictionary))}
+
+function reconcile(items,force=false){
+ const groups=new Map(),ids=[...new Set(items.map(x=>x.id).filter(Boolean))];
+ for(const item of items){
+  const group=force?'全部文件':item.group||item.id||(ids.length===1?ids[0]:ids.length?'待配对':'本次文件');
+  if(!groups.has(group))groups.set(group,[]);
+  groups.get(group).push(item);
+ }
+ return [...groups].map(([name,files])=>{
+  const fields=new Map(),diff=[],review=[],same=[];
+  for(const f of files)for(const [k,v] of f.data){
+   if(!fields.has(k))fields.set(k,[]);
+   fields.get(k).push({f,v});
+  }
+  for(const [k,entries] of fields){
+   const different=new Set(entries.flatMap(e=>e.v.map(x=>norm(k.split(' · ').at(-1),x.val)))).size>1;
+   const target=entries.length<2||entries.some(e=>e.v.length>1)||name==='待配对'?review:different?diff:same;
+   target.push({k,entries});
+  }
+  return {name,files,diff,same,review};
+ });
+}
 function docs(el){
  el.classList.add('audit');
- el.innerHTML=`<div class="au-lead"><b>装箱单、发票与报关资料联查</b><small>任选两份或三份，顺序不限。可直接从 Excel 复制，保留表头。每栏只放一份，多个工作表请删去无关内容。</small></div>
- <div class="au-inputs"><div></div><div></div><div></div></div>
- <details class="au-help"><summary>表头识别不准？在这里指定对应关系</summary>
- <small>每行写一个对应关系，例如「货品编号=型号」。应用于本次核对的所有单据，不修改原文件。也可以直接编辑上面的文字，按 Tab 分列。</small>
- <textarea aria-label="自定义表头" placeholder="货品编号=型号&#10;订购量=数量"></textarea><small>可选字段　${Object.keys(aliases).join('、')}</small></details>
- <div class="ot-actions"><button class="primary">开始核对</button><button data-sample>试用示例</button></div>
+ el.innerHTML=`<label class="au-drop"><strong>拖入单据，或点击选择文件</strong><small>可多选、继续追加，无需指定单据类型。支持 XLS、XLSX、文字 PDF、CSV 和 TXT，每份最大 12 MB。</small><input multiple type="file" accept=".xls,.xlsx,.pdf,.csv,.tsv,.txt"></label>
+ <div class="ot-actions"><button data-paste>＋ 粘贴文字</button><button data-sample>试用示例</button><button data-clear>清空</button></div>
+ <div data-files></div><div role="status" data-status></div>
+ <details class="au-help"><summary>自定义表头</summary><textarea aria-label="自定义表头" placeholder="货品编号=型号&#10;订购量=数量"></textarea><small>每行一条，适用于本次核对。可选字段　${Object.keys(aliases).join('、')}</small></details>
+ <div class="ot-actions"><button class="primary">重新核对</button><select aria-label="比较方式"><option>按发票号自动分组</option><option>全部文件放在一起比较</option></select></div>
  <div data-result aria-live="polite"></div>
- <small>仅比较识别出的数据，不判断报关合规性。扫描件需先转文字。合并单元格、公式缓存、长账号、混装和不同计量单位请对照原件。收款信息有变化时，请通过已知联系方式另行确认。</small>`;
- const out=el.querySelector('[data-result]'),clear=()=>out.replaceChildren();
- const areas=Array.from(el.querySelectorAll('.au-inputs>div'),(d,i)=>source(d,['A · 装箱单 PL','B · 商业发票 CI','C · 报关资料（可选）'][i],'导入文件或粘贴表格\n型号\t数量\t金额',clear));
- const mapping=el.querySelector('.au-help textarea');mapping.oninput=clear;
- el.querySelector('[data-sample]').onclick=()=>{
-  if(areas.some(a=>a.disabled||a.value.trim())||mapping.value.trim()){out.textContent='请先清空已输入的内容，再载入示例。';return}
-  areas[0].value='Model\tQty (pcs)\tCTNS\tG.W. (KGS)\tN.W. (KGS)\nLT400\t3000\t300\t1800\t1500\nTR3000\t500\t25\t220\t190';
-  areas[1].value='Currency: USD\nSKU\tQuantity\tUnit Price\tAmount\nTR3000\t500\t30\t15000\nLT400\t2800\t20\t60000';
-  areas[2].value='币制：USD\n型号\t数量\t总价\t商品编号\nLT400\t3000\t60000\t示例编码A\nTR3000\t500\t15000\t示例编码B\n毛重：2020\n净重：1690';
-  el.querySelector('.primary').click();
- };
- el.querySelector('.primary').onclick=()=>{
-  const ids=areas.map((a,i)=>i).filter(i=>areas[i].value.trim()),letters=ids.map(i=>'ABC'[i]);
-  if(areas.some(a=>a.disabled)){out.textContent='请等文件读取完成。';return}
-  if(ids.length<2){out.textContent='请至少提供两份单据。';return}
-  const custom=new Map(names);
+ <small>仅核对读到的字段。扫描件请先转文字。金额、收款资料及申报信息请对照原件确认。关闭后清空本次文件。</small>`;
+ const $=q=>el.querySelector(q),out=$('[data-result]'),list=$('[data-files]'),status=$('[data-status]'),input=$('input'),drop=$('.au-drop'),mapping=$('.au-help textarea');
+ let files=[],busy=false,timer,seq=0;
+ function draw(){
+  list.innerHTML=files.map((f,i)=>`<div class="au-file"><details><summary>${esc(f.name)}</summary><textarea aria-label="单据文字 ${i+1}" maxlength="300000" placeholder="粘贴单据，保留表头和分列">${esc(f.text)}</textarea></details><small data-meta></small><button aria-label="移除第 ${i+1} 份文件" data-remove>移除</button></div>`).join('');
+  Array.from(list.children).forEach((row,i)=>{
+   row.querySelector('textarea').oninput=e=>{files[i].text=e.target.value;files[i].error='';schedule()};
+   row.querySelector('button').onclick=()=>{files.splice(i,1);draw();run()};
+  });
+ }
+ function schedule(){clearTimeout(timer);out.replaceChildren();timer=setTimeout(run,350)}
+ function run(){
+  clearTimeout(timer);out.replaceChildren();if(busy)return;
+  status.textContent='';if(!files.length)return;
+  const dict=new Map(names);
   for(const line of mapping.value.split(/\r?\n/).filter(x=>x.trim())){
    const [a,b,...rest]=line.split(/[=＝]/).map(x=>x.trim());
-   if(!a||!Object.hasOwn(aliases,b)||rest.length){out.textContent='请检查表头对应关系 '+line;return}
-   custom.set(keyOf(a),b);
+   if(!a||!Object.hasOwn(aliases,b)||rest.length){status.textContent='请检查表头对应关系 '+line;return}
+   dict.set(keyOf(a),b);
   }
-  const {docs,results}=audit(ids.map(i=>areas[i].value),custom);
-  const issues=docs.flatMap((d,i)=>d.warnings.map(w=>letters[i]+' · '+w));
-  if(results.some(r=>r.k==='收款账号'&&r.status==='差异'))issues.unshift('收款账号不同，请暂停付款并通过已知渠道确认。');
-  if(!results.some(r=>r.values.filter(v=>v.length).length>=2))issues.unshift('没有共同字段，无法判断单据是否一致。请检查各文件的表头。');
-  const diff=results.filter(r=>r.status==='差异'),partial=results.filter(r=>r.status==='缺项'||r.status==='多值复核');
-  const renderRows=rows=>`<div class="ot-table"><table><thead><tr><th>核对字段</th>${letters.map(l=>'<th>单据 '+l+'</th>').join('')}<th>结果</th></tr></thead><tbody>${rows.slice(0,500).map(r=>`<tr><th>${esc(r.k)}</th>${r.values.map(v=>`<td>${v.map(c=>esc(c.val)+'<small>'+esc(c.loc)+'</small>').join('')||'—'}</td>`).join('')}<td class="${r.status==='一致'?'ot-good':r.status==='差异'?'ot-fail':'ot-warn'}">${r.status==='缺项'?'未齐全':r.status}</td></tr>`).join('')}</tbody></table>${rows.length>500?'仅显示前 500 项，请拆分单据核对。':''}</div>`;
-  const same=results.filter(r=>r.status==='一致');
-  out.innerHTML=`<div class="au-summary"><b>${diff.length} 项差异</b><b>${issues.length} 条验算或识别提示</b><span>${partial.length} 项需确认</span></div>
-  <small>${docs.map((d,i)=>letters[i]+' 识别 '+d.data.size+' 项').join('　·　')}。只核对已读取字段，结果不代表整单无误。</small>
-  ${issues.length?`<div class="au-warn">${issues.slice(0,60).map(x=>'<div>'+esc(x)+'</div>').join('')}${issues.length>60?'仅显示前 60 条，请分段核对。':''}</div>`:''}
-  ${diff.length?renderRows(diff):''}
-  ${partial.length?`<details><summary>未齐全或重复的字段（${partial.length}）</summary><small>例如 PL 通常没有单价。重复型号、分批明细请人工核对，不自动合并。</small>${renderRows(partial)}</details>`:''}
-  ${docs.map((d,i)=>d.ignored.length?`<details><summary>${letters[i]} · 未识别的行或列（${d.ignored.length}）</summary><pre>${esc(d.ignored.slice(0,100).join('\n'))}</pre><small>最多展示 100 行。可在上方修正表头或原文，再核对。</small></details>`:'').join('')}
-  ${same.length?`<details><summary>一致的字段（${same.length}）</summary>${renderRows(same)}</details>`:''}`;
-  out.scrollIntoView?.({block:'nearest'});
+  const parsed=[];
+  files.forEach((f,i)=>{
+   const meta=list.children[i].querySelector('[data-meta]');
+   if(!f.text.trim()){meta.textContent=f.error||'待粘贴';return}
+   try{
+    const d=extractBatch(f.text,dict);
+    meta.textContent=(d.id?d.id+' · ':'')+d.data.size+' 项';
+    parsed.push({...d,index:i,name:(i+1)+' · '+f.name});
+   }catch{meta.textContent='识别失败，请检查原文'}
+  });
+  const force=$('[aria-label="比较方式"]').selectedIndex===1;
+  const ids=[...new Set(parsed.map(x=>x.id).filter(Boolean))];
+  for(const d of parsed){
+   const file=files[d.index],meta=list.children[d.index].querySelector('[data-meta]');
+   if(!force&&ids.length>1&&!d.id){
+    const choose=document.createElement('select');
+    choose.setAttribute('aria-label','选择对应发票 '+d.name);
+    choose.innerHTML='<option value="">待配对</option>'+ids.map(id=>`<option value="${esc(id)}">${esc(id)}</option>`).join('');
+    if(ids.includes(file.group))choose.value=d.group=file.group;
+    choose.onchange=()=>{file.group=choose.value;run()};
+    meta.append(choose);
+   }
+  }
+  const groups=reconcile(parsed,force);
+  const issues=parsed.flatMap(d=>d.warnings.map(w=>d.name+' · '+w));
+  const count=groups.reduce((n,g)=>n+g.diff.length,0);
+  status.textContent='已读取 '+parsed.length+' / '+files.length+' 份'+(files.length!==parsed.length?'，未读文件不参与比较':'');
+  if(!parsed.length)return;
+  function table(rows){
+   return `<div class="ot-table"><table><thead><tr><th>字段</th><th>识别值</th><th>文件及位置</th></tr></thead><tbody>${rows.slice(0,500).map(({k,entries})=>`<tr><th>${esc(k)}</th><td colspan="2">${entries.flatMap(({f,v})=>v.map(x=>`<div class="au-pair"><b>${esc(x.val)}</b><small>${esc(f.name)} · ${esc(x.loc)}</small></div>`)).join('')}</td></tr>`).join('')}</tbody></table>${rows.length>500?'只展示前 500 项，请按票拆分核对。':''}</div>`;
+  }
+  out.innerHTML=`<div class="au-summary"><b>${count} 项跨文件差异</b><b>${issues.length} 条单据提示</b><span>${parsed.length} 份已读取</span></div>
+  ${groups.some(g=>g.diff.some(x=>x.k==='收款账号'))?'<p class="ot-fail">收款账号不同，请暂停付款并通过已知渠道确认。</p>':''}
+  ${issues.length?`<div class="au-warn">${issues.slice(0,100).map(w=>'<div>'+esc(w)+'</div>').join('')}${issues.length>100?'仅显示前 100 条，请分批核对。':''}</div>`:''}
+  ${groups.map(g=>`<h3>${esc(g.name)} · ${g.files.length} 份</h3><small>${g.files.map(f=>esc(f.name)).join('　')}</small>
+   ${g.name==='待配对'?'<p class="ot-warn">有多张发票，无法确定这些文件对应哪一票。可在文件旁选择对应发票，或切换为全部比较。</p>':g.files.length===1?'<p>本组只有一份，暂未跨文件核对。可继续添加或切换为全部比较。</p>':g.diff.length?table(g.diff):g.same.length?'<p>已匹配的共同字段未见差异。</p>':'<p class="ot-warn">没有可直接比较的共同字段，请检查表头。</p>'}
+   ${g.review.length?`<details><summary>单独出现、未配对或多值的字段（${g.review.length}）</summary>${table(g.review)}</details>`:''}
+   ${g.same.length?`<details><summary>有两份及以上可比且一致（${g.same.length}）</summary>${table(g.same)}</details>`:''}`).join('')}
+   ${parsed.filter(d=>d.ignored.length).map(d=>`<details><summary>${esc(d.name)} · 未核对内容（${d.ignored.length}）</summary><pre>${esc(d.ignored.slice(0,100).join('\n'))}</pre><small>最多显示 100 条</small></details>`).join('')}`;
+ }
+ async function add(selection){
+  if(busy||!selection.length)return;
+  busy=true;input.disabled=true;out.replaceChildren();list.inert=true;
+  const actions=el.querySelectorAll('button');actions.forEach(b=>b.disabled=true);
+  try{
+   for(const file of selection){
+    status.textContent='正在本机读取 '+file.name;
+    const f={name:file.name,text:''};
+    try{
+     const text=await readFile(file);
+     if(!text.trim()||text.length>300000)throw Error('内容为空或过长，请分段粘贴');
+     f.text=text;
+    }catch(e){f.error='读取失败 · '+e.message}
+    files.push(f);
+   }
+  }finally{busy=false;input.disabled=false;input.value='';list.inert=false;actions.forEach(b=>b.disabled=false);draw();run()}
+ }
+ input.onchange=()=>add([...input.files]);
+ drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
+ drop.ondragleave=()=>drop.classList.remove('over');
+ drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');return add([...e.dataTransfer.files])};
+ $('[data-paste]').onclick=()=>{files.push({name:'粘贴单据 '+(++seq),text:''});draw();run();list.lastElementChild.querySelector('details').open=true;list.lastElementChild.querySelector('textarea').focus()};
+ $('[data-clear]').onclick=()=>{files=[];mapping.value='';draw();run()};
+ $('[data-sample]').onclick=()=>{
+  if(files.length){status.textContent='请先清空文件再试用示例';return}
+  files=['Model\tQty\tUnit Price\tAmount\nDEMO1\t3000\t20\t60000','SKU,Quantity,Unit Price,Amount\nDEMO1,2800,20,60000','型号\t数量\t箱数\nDEMO1\t3000\t150'].map((text,i)=>({name:['采购订单','形式发票','装箱单'][i],text}));
+  draw();run();
  };
+ $('.primary').onclick=run;mapping.oninput=schedule;$('select').onchange=run;
 }
 
 function selectProducts(text,products,chips){
@@ -1194,6 +1415,6 @@ function open(dialog,mode,products,chips,api={}){
   bindClose();
   show(mode);dialog.showModal();
 }
-if(typeof module!=='undefined')module.exports={retailSize,planCartons,binManifest,layout,loadPlan,mixPlan,mixBreakdown,containerPlan,fleet,audit,compare,selectProducts,pack,readFile,open};
+if(typeof module!=='undefined')module.exports={retailSize,planCartons,binManifest,layout,loadPlan,mixPlan,mixBreakdown,containerPlan,fleet,reconcile,batch,audit,compare,selectProducts,pack,readFile,open};
 else window.ODMTools={open};
 })();
