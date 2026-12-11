@@ -934,3 +934,15 @@ dialog.modal:has(.tbl-editor-wrap) { width: min(820px, calc(100vw - 28px)); max-
   .home-add-label { display: none; }
   .home-add-icon { display: inline; }
 }
+
+.rule-group { min-width: 0; }
+.rule-group-title { display:flex; align-items:center; gap:10px; margin:12px 0; font-size:17px; }
+.rule-group-title small { font-weight:500; color:var(--muted); font-size:12px; }
+.rule-group-title::after { content:""; flex:1; height:1px; background:var(--line); }
+.module-card.meeting-home { grid-column:1/-1; flex-direction:row; align-items:center; justify-content:flex-start; padding:16px 22px; }
+.meeting-home .module-foot { margin:0 0 0 auto; white-space:nowrap; }
+.meeting-home b { margin:0; }
+.meeting-text { white-space:pre-wrap; overflow-wrap:anywhere; margin-top:12px; line-height:1.85; font-size:14px; }
+.meeting-actions { padding:14px 18px; background:#f1f6ff; border-radius:12px; margin-top:16px; }
+.meeting-actions .meeting-text { margin-top:4px; }
+@media(max-width:520px){.meeting-home .module-foot{display:none}.module-card.meeting-home{padding:15px}}

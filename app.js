@@ -99,6 +99,7 @@
     catalogNotes: {},
     teamRules: [],
     vpnGuides: [],
+    meetings: [], meetingReady: false, meetingError: false,
     teamDiscussions: [],
     sha: '',
     updatedAt: '',
@@ -564,6 +565,7 @@
 
   async function loadData(silent = false) {
     if (!state.token) return;
+    void loadMeetings();
     state.busy = true;
     if (!silent) render();
     try {
@@ -1373,6 +1375,51 @@
       `}`;
   }
 
+  let meetingRequest = 0;
+  async function loadMeetings() {
+    const token = state.token, request = ++meetingRequest;
+    if (!token) return;
+    try {
+      const res = await fetch(ATTACHMENT_ORIGIN + '/api/team-meetings', {
+        headers: { Authorization: 'Bearer ' + token }, cache: 'no-store',
+        redirect: 'error', signal: AbortSignal.timeout(15000)
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.meetings)) throw Error();
+      if (state.token !== token || request !== meetingRequest) return;
+      state.meetings = data.meetings;
+      state.meetingError = false;
+    } catch {
+      if (state.token !== token || request !== meetingRequest) return;
+      state.meetings = [];
+      state.meetingError = true;
+    }
+    state.meetingReady = true;
+    if (state.tab === 'meetings' || state.tab === 'home') render();
+    else modalEl.dispatchEvent(new Event('team-data-updated'));
+  }
+
+  function renderMeetingsTab() {
+    const terms = normalizeTeamSearch(state.query).trim().split(/\s+/);
+    const rows = state.meetings.filter(m => {
+      const text = normalizeTeamSearch([m.date,m.title,m.content,m.actions].join(' '));
+      return terms.every(t => text.includes(t));
+    });
+    const fallback = state.meetingError ? '读取失败，请点击右上角同步重试。' :
+      !state.meetingReady ? '正在读取会议记录…' : state.meetings.length ? '未找到匹配的会议记录。' : '还没有已分享的会议纪要。';
+    return `<div class="team-shell">
+      <div class="filter-bar team-toolbar">
+        <div class="search-box"><input type="search" id="searchInput" aria-label="搜索会议记录" placeholder="搜索日期、项目、负责人或行动项" value="${esc(state.query)}"></div>
+        <span class="muted">每周二 14:00 · 共 ${rows.length} 份</span>
+      </div>
+      <div class="team-list">${rows.map(m=>`<details class="card team-card team-acc" id="team-meeting-${esc(m.id)}" ${state.openRuleIds.has('meeting:'+m.id)?'open':''} ontoggle="CudyApp.ruleToggle(${esc(JSON.stringify('meeting:'+m.id))},this.open)">
+        <summary class="team-card-head"><div class="team-card-meta"><span class="team-chev">▸</span><span class="rule-badge rc-link">${esc(m.date)}</span><h3>${esc(m.title)}</h3></div></summary>
+        <div class="meeting-text">${esc(m.content)}</div>
+        ${m.actions?`<div class="meeting-actions"><b>后续行动</b><div class="meeting-text">${esc(m.actions)}</div></div>`:''}
+      </details>`).join('')||`<section class="card empty">${fallback}</section>`}</div>
+    </div>`;
+  }
+
   function renderRulesTab() {
     const all = visibleTeamRules();
     const term = state.query.trim().toLowerCase();
@@ -1382,12 +1429,12 @@
         (!term || [r.title, normRuleCat(r.category), r.content, r.author, ...(r.files || []).map(f => f.name)].filter(Boolean).join('\n').toLowerCase().includes(term))
       )
       .slice()
-      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN', {numeric:true}));
     const allCats = [...RULE_CATS, ...all.map(x => normRuleCat(x.category)).filter(c => !RULE_CATS.includes(c))].filter((v, i, arr) => arr.indexOf(v) === i);
     const catBtns = `<button type="button" class="seg-btn ${state.ruleCat === 'all' ? 'is-active' : ''}" onclick="CudyApp.ruleFilter('all')">全部 ${all.length}</button>` +
       allCats.map(c => `<button type="button" class="seg-btn ${state.ruleCat === c ? 'is-active' : ''}" onclick="CudyApp.ruleFilter(${esc(JSON.stringify(c))})">${esc(c)} ${all.filter(x => normRuleCat(x.category) === c).length}</button>`).join('');
     const catTone = c => ({ '常用链接': 'rc-link', '商务规范': 'rc-biz', '业务与流程': 'rc-ops', '账号与地址': 'rc-acc', '团队分工': 'rc-area' }[normRuleCat(c)] || 'rc-other');
-    const cards = filtered.map(r => {
+    const card = r => {
       const parsed = parseRuleTable(r.content || '');
       const isTbl = Boolean(parsed);
       const hint = isTbl ? `${parsed.rows.length} 条记录` : `${String(r.content || '').split('\n').filter(Boolean).length} 行`;
@@ -1412,6 +1459,12 @@
         <span>更新人：${esc(r.updatedBy || r.author || '团队成员')} · ${esc(r.updatedAt || r.createdAt || '')}</span>
       </div>
     </details>`;
+    };
+    const cards = allCats.map(cat => {
+      const group = filtered.filter(r => normRuleCat(r.category) === cat);
+      if (!group.length) return '';
+      const heading = state.ruleCat === 'all' ? `<h2 class="rule-group-title">${esc(cat)} <small>${group.length} 项</small></h2>` : '';
+      return `<section class="rule-group">${heading}<div class="team-list">${group.map(card).join('')}</div></section>`;
     }).join('');
     return `<div class="team-shell">
       <div class="filter-bar team-toolbar">
@@ -1616,6 +1669,11 @@
             </div>
             <span class="module-foot">进入讨论区 →</span>
           </button>
+          <button type="button" class="module-card meeting-home" onclick="CudyApp.switchTab('meetings')">
+            <span class="module-icon is-blue" aria-hidden="true">◷</span>
+            <span><b>会议记录</b><span class="desc">周二 14:00 · 部门例会纪要与后续行动</span></span>
+            <span class="module-foot">查看纪要 →</span>
+          </button>
         </div>
 
         <div class="card home-panel home-bento-regions">
@@ -1639,6 +1697,8 @@
 
   function render() {
     if (!state.token) {
+      meetingRequest++;
+      state.meetings = []; state.meetingReady = false; state.meetingError = false;
       if (document.getElementById('teamSearchInput')) {
         modalEl.close();
         modalEl.removeAttribute('aria-labelledby');
@@ -1647,8 +1707,8 @@
       renderLogin();
       return;
     }
-    if (!['home', 'odm', 'catalog', 'rules', 'discussions'].includes(state.tab)) state.tab = 'home';
-    const tabTitle = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', discussions: 'ODM 内部讨论区' }[state.tab] || '';
+    if (!['home', 'odm', 'catalog', 'rules', 'meetings', 'discussions'].includes(state.tab)) state.tab = 'home';
+    const tabTitle = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', meetings: '会议记录', discussions: 'ODM 内部讨论区' }[state.tab] || '';
     const timeLabel = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '已连接';
     appEl.innerHTML = `
       <header class="topbar">
@@ -1666,7 +1726,7 @@
         </div>
       </header>
       <main class="container">
-        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
+        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'meetings' ? renderMeetingsTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
       </main>`;
     modalEl.dispatchEvent(new Event('team-data-updated'));
     const input = document.getElementById('searchInput');
@@ -1712,7 +1772,7 @@
     modalEl.showModal();
   }
 
-  const teamSearchKinds = { odm: 'ODM 客户', catalog: '产品规格', rules: '部门资料', discussions: '内部讨论' };
+  const teamSearchKinds = { odm: 'ODM 客户', catalog: '产品规格', rules: '部门资料', meetings: '会议记录', discussions: '内部讨论' };
   const teamSearchAliases = [
     ['mtk', 'mediatek', '联发科', 'filogic'],
     ['realtek', '瑞昱', '瑞雨', 'ruiyu'],
@@ -1741,6 +1801,7 @@
       add('rules', rule.id, rule.title, [normRuleCat(rule.category), rule.author].filter(Boolean).join(' · '),
         [rule.content, ...fileNames(rule.files)], fileNames(rule.files).join(' · ') || rule.content);
     }
+    for (const m of state.meetings) add('meetings', m.id, m.title, m.date, [m.content, m.actions], m.actions || m.content);
     for (const topic of state.teamDiscussions) {
       const comments = (topic.comments || []).flatMap(comment => [comment.author, comment.text]);
       add('discussions', topic.id, topic.title, [topic.category, topic.author, isDiscResolved(topic.status) ? '已解决' : '未解决'].filter(Boolean).join(' · '),
@@ -1782,7 +1843,7 @@
       window.CudyApp.catOpenProduct(row.id);
       return;
     }
-    const prefix = { odm: 'odm', rules: 'rule', discussions: 'discussion' }[row.type];
+    const prefix = { odm: 'odm', rules: 'rule', meetings: 'meeting', discussions: 'discussion' }[row.type];
     const target = document.getElementById('team-' + prefix + '-' + row.id);
     if (!target) return;
     if (target.tagName === 'DETAILS') target.open = true;
@@ -1906,7 +1967,7 @@
       }
     },
 
-    switchTab(tab) { state.tab = tab; state.customerId = ''; state.query = ''; if (tab === 'catalog') void ensureCatalogLoaded(); render(); },
+    switchTab(tab) { state.tab = tab; state.customerId = ''; state.query = ''; if (tab === 'catalog') void ensureCatalogLoaded(); if (tab === 'meetings') void loadMeetings(); render(); },
     reloadCatalog() { state.catData = null; state.catError = ''; void ensureCatalogLoaded(); render(); },
     catFilter(key, val) {
       state.catLimit = 60;
