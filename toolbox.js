@@ -23,7 +23,7 @@ function layout(W,H,w,h) {
 function loadPlan(v){
   const {qty,pcs,w,h,z,W,H,base,cap,limit,kg,tare}=v;
   if(![qty,pcs,w,h,z,W,H,base,cap,limit].every(n=>Number.isSafeInteger(n)&&n>0) ||
-    Math.max(W,H,w,h,z,base,limit)>20000 || qty>1e9 || cap>100 || pcs>1e6 ||
+    Math.max(W,H,w,h,z,base,limit)>20000 || qty>1e9 || cap>20000 || pcs>1e6 ||
     ![kg,tare].every(n=>Number.isFinite(n)&&n>=0&&n<100000)) throw Error('请检查数量、重量和尺寸，长度用正整数毫米。');
   const boxes=layout(W,H,w,h), n=boxes.length, layers=Math.min(cap,Math.floor((limit-base)/z));
   if(!n || layers<1) throw Error('当前板面或限高放不下一箱，请检查尺寸。');
@@ -35,14 +35,79 @@ function loadPlan(v){
 栈板尺寸 ${W} × ${H} mm，空板高 ${base} mm
 每层 ${n} 箱${full?`，满板 ${layers} 层，每板 ${per} 箱，含板高 ${height} mm，共 ${full} 板`:''}${rest?`\n尾板 ${rest} 箱，堆 ${tail} 层，含板高 ${last} mm，共 1 板`:''}
 合计 ${count} 板，带板约 ${cbm.toFixed(2)} CBM${weight?'，估算毛重 '+weight.toFixed(1)+' kg':''}`;
-  const rows=[['20GP',5900,2280,28000],['40GP',12032,2280,26000],['40HQ',12032,2597,26000]].map(([name,len,door,payload])=>{
-    let slots=layout(len,2352,W,H).length;
-    const maxKg=kg&&tare?kg*(full?per:rest)+tare:0;
-    if(maxKg) slots=Math.min(slots,Math.floor(payload/maxKg));
-    const reason=(full?height:last)>door?'超门高':!slots?'尺寸或重量超限':`${slots} 板/柜 · ${Math.ceil(count/slots)} 柜`;
-    return `<div><strong>${name}</strong>${reason}<small>门高 ${door} mm · 按 ${payload/1000} t</small></div>`;
+  return {boxes,summary,cbm,n,full,rest,layers,tail};
+}
+// Example fleet dimensions (mm) and payloads (kg). Individual equipment varies.
+const fleet=[
+  ['20GP',5900,2352,2395,2292,28130,'20-standard'],
+  ['40GP',12032,2352,2395,2292,28750,'40-standard'],
+  ['40HQ',12032,2350,2700,2597,28600,'40-standard-high-cube']
+];
+function containerPlan(v,p,spec,loose){
+  const [name,L,B,Z,door,payload,link]=spec;
+  const total=Math.ceil(v.qty/v.pcs);
+  const unit=loose?'箱':'板';
+  const base={name,L,B,Z,door,payload,link,unit,loose,z:v.z};
+  const fail=error=>({...base,error});
+  if(!loose&&!p)return fail('请检查板面和含板限高');
+  const [w,h]=loose?[v.w,v.h]:[v.W,v.H];
+  const layers=loose?Math.floor(Math.min(v.looseLimit||Z,Z)/v.z):1;
+  const maxHeight=loose?v.z:v.base+v.z*(p.full?p.layers:p.tail);
+  if(maxHeight>door)return fail(loose?'单箱超过门高':'含板高度超过门高，请降低限高');
+  if(!layers)return fail('散装限高不足一层');
+  if(Math.min(w,h)>2340)return fail('超过柜门宽度');
+  let slots;
+  try{slots=layout(L,B,w,h).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);}
+  catch{return fail('单层位置过多，请检查尺寸');}
+  if(!slots.length)return fail('底面尺寸超限');
+  const weight=loose?v.kg:v.kg&&v.tare?v.kg*(p.full?p.n*p.layers:p.rest)+v.tare:0;
+  const capacity=Math.min(slots.length*layers,weight?Math.floor(payload/weight):Infinity);
+  if(!capacity)return fail('单件超出载重');
+  const units=loose?total:p.full+Number(!!p.rest);
+  const count=Math.ceil(units/capacity),last=units-(count-1)*capacity;
+  return {...base,slots,layers,weight,capacity,units,count,last,tail:!loose&&!!p.rest};
+}
+function floorView(c,last){
+  const {L,B,slots,capacity,units,count,loose,unit}=c;
+  const amount=last?c.last:Math.min(capacity,units);
+  const peak=Math.ceil(amount/slots.length);
+  const stacks=[];
+  const drawn=slots.map(([x,y,w,h],i)=>{
+    const n=Math.max(0,Math.ceil((amount-i)/slots.length));
+    if(n) stacks.push([x,w,n]);
+    const end=c.tail&&(last||count===1)&&i===amount-1;
+    const fill=!n?'#eff3f8':end?'#ffcb78':loose?(n===peak?'#a0e4dc':'#d2f3ed'):(w>h?'#bfd7ff':'#91baff');
+    const label=loose?n:end?'尾':i+1;
+    const size=Math.min(L*.022,Math.min(w,h)*.52,1.25*w/String(label).length);
+    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="white" stroke-width="${L*.0016}"/>${n?`<text x="${x+w/2}" y="${y+h/2}" text-anchor="middle" dominant-baseline="central" font-size="${size}" fill="#153958">${label}</text>`:''}`;
   }).join('');
-  return {boxes,summary,cbm,rows,n,full,rest,layers,tail};
+  const profile=loose?`<svg class="ot-profile" viewBox="0 0 ${L} ${c.Z}" role="img" aria-label="散装侧视图"><rect width="${L}" height="${c.Z}" fill="#f5f8fb"/>
+    ${stacks.sort((a,b)=>a[2]-b[2]).map(([x,w,n])=>`<rect x="${x}" y="${c.Z-n*c.z}" width="${w}" height="${n*c.z}" fill="#79cfc2" stroke="white" stroke-width="${L*.001}"/>`).join('')}
+    ${Array.from({length:Math.min(peak-1,60)},(_,i)=>`<path d="M0 ${c.Z-(i+1)*c.z}H${L}" stroke="white" stroke-width="${L*.0015}"/>`).join('')}</svg>
+    <small>侧视 · 柜顶余量 ${c.Z-peak*c.z} mm</small>`:'';
+  return `<div class="ot-floor"><div><b>${count===1?'本柜':last?'末柜':'首柜'} · ${amount} ${unit}</b><span>${loose?'实际 '+peak+' 层 · 高 '+peak*c.z+' mm':'整板单层摆放'}</span></div>
+    <svg viewBox="0 0 ${L} ${B}" role="img" aria-label="${c.name} ${amount}${unit}装柜俯视图，右侧柜门"><rect width="100%" height="100%" fill="#dce3ec"/>${drawn}</svg>
+    <small>柜头 ←　${loose?'数字为该位置的叠箱数':'数字为板号，橙色为尾板'}　→ 柜门</small>${profile}</div>`;
+}
+function cabinet(el,v,p){
+  const total=Math.ceil(v.qty/v.pcs),cbm=total*v.w*v.h*v.z/1e9;
+  const looseSummary=`散装 ${total} 箱 · ${cbm.toFixed(2)} CBM${v.kg?' · '+(total*v.kg).toFixed(1)+' kg':''}`;
+  const notes=[looseSummary];
+  function card(spec,loose){
+    const c=containerPlan(v,p,spec,loose);
+    const name=loose?'散装':'带板';
+    const line=c.error||`${c.capacity} ${c.unit}/柜 · 需 ${c.count} 柜`;
+    notes.push(c.name+' '+name+' '+line+(c.error?'':`，末柜 ${c.last} ${c.unit}`));
+    if(c.error)return `<div class="ot-warn">${name} · ${c.error}</div>`;
+    const info=loose?`每层 ${c.slots.length} 箱，限高内最多 ${c.layers} 层（${c.layers*v.z} mm）`:`柜底可排 ${c.slots.length} 板`;
+    return `<div class="ot-load"><b>${name} · ${line}</b><small>${info}${!c.weight?' · 未核重量':c.capacity<c.layers*c.slots.length?' · 已按载重下调':''}</small>
+      ${floorView(c,false)}${c.count>1?floorView(c,true):''}</div>`;
+  }
+  el.innerHTML=`<div class="ot-pair"><div>带栈板<strong>${p?p.cbm.toFixed(2)+' CBM':'暂不可用'}</strong>${p?(p.full+Number(!!p.rest))+' 板 · '+total+' 箱':'请检查栈板参数'}</div><div>不带栈板<strong>${cbm.toFixed(2)} CBM</strong>${total} 箱${v.kg?' · '+(total*v.kg).toFixed(1)+' kg':''}</div></div>
+    <div class="ot-actions"><h3>各柜型摆放图</h3><button data-copy-all>复制两套方案</button></div>
+    <small>俯视图按实际订单绘制，灰色为空位。多柜展示首柜和末柜，中间各柜按首柜摆放。</small>
+    ${fleet.map(spec=>`<div class="ot-cabinet"><div class="ot-actions"><b>${spec[0]}</b><a href="https://www.hapag-lloyd.com/en/services-information/cargo-fleet/container/${spec[6]}.html" target="_blank" rel="noopener noreferrer">柜型参考 ↗</a></div><small>内长 × 宽 × 高　${spec.slice(1,4).join(' × ')} mm　·　门高 ${spec[4]} mm　·　载重 ${spec[5]} kg</small><div class="ot-grid">${card(spec,false)}${card(spec,true)}</div></div>`).join('')}`;
+  el.querySelector('[data-copy-all]').onclick=e=>copy(e.currentTarget,[`外箱 ${v.w} × ${v.h} × ${v.z} mm`,p?.summary||'带板不可用',...notes,'估算值，需复核实际柜型、载重和堆码安全。'].join('\n'));
 }
 function sketch(v,p,side){
   let {W,H,z,base}=v;
@@ -150,22 +215,41 @@ function modelPicker(el,options,apply){
 }
 function freight(el,products){
   const options=products.map(p=>[p.model,pack(p)]).sort((a,b)=>a[0].localeCompare(b[0], 'en', {numeric:true}));
-  const fields=[['qty','订单数量 · 台',3000],['pcs','每箱台数',40],['cap','最多堆几层',6],['w','箱长 mm',415],['h','箱宽 mm',297],['z','箱高 mm',283],['W','板长 mm',1200],['H','板宽 mm',1000],['base','空板高 mm',150],['limit','含板限高 mm',2000],['kg','每箱毛重 kg',''],['tare','空板重 kg','']];
-  el.innerHTML=`<div class="ot-grid"><div><div class="ot-picker"><label>从规格库带入外箱数据<input type="search" autocomplete="off" role="combobox" aria-controls="ot-models" aria-expanded="false" aria-autocomplete="list" placeholder="搜索型号，如 LT300、WR3000"></label><div id="ot-models" role="listbox" hidden></div></div><small>选中后自动带入唯一箱规，缺失或多包装时请手填。</small><div class="ot-fields">${fields.map(([k,l,v])=>`<label>${l}<input type="number" name="${k}" min="0" step="any" value="${v}" placeholder="选填"></label>`).join('')}</div></div>
-  <div class="ot-box"><div class="ot-actions"><b>装柜估算</b><button data-view>看堆码</button></div><div data-plan></div></div></div><small>纸箱直立，允许水平转向，按混合行列试排，整板单层装柜。未计装卸预留和纸箱抗压，重量填写完整后按最重板保守估算。柜型参数为示例，出货前请向货代确认。</small>`;
+  const fields=[['qty','订单数量 · 台',3000],['pcs','每箱台数',40],['looseLimit','散装限高 mm',''],['w','箱长 mm',415],['h','箱宽 mm',297],['z','箱高 mm',283],['W','板长 mm',1200],['H','板宽 mm',1000],['base','空板高 mm',150],['limit','含板限高 mm',2000],['cap','手动限层（可选）',''],['kg','每箱毛重 kg',''],['tare','空板重 kg','']];
+  el.innerHTML=`<div class="ot-grid"><div><div class="ot-picker"><label>从规格库带入外箱数据<input type="search" autocomplete="off" role="combobox" aria-controls="ot-models" aria-expanded="false" aria-autocomplete="list" placeholder="搜索型号，如 LT300、WR3000"></label><div id="ot-models" role="listbox" hidden></div></div><small>选中后自动带入唯一箱规，缺失或多包装时请手填。</small><div class="ot-fields">${fields.map(([k,l,v])=>`<label>${l}<input type="number" name="${k}" min="0" step="any" value="${v}" placeholder="${k==='cap'?'自动':k==='looseLimit'?'按柜内高':'选填'}" ></label>`).join('')}</div><div data-height aria-live="polite"></div></div>
+  <div class="ot-box"><div class="ot-actions"><b>栈板堆码</b><button data-view>看堆码</button></div><div data-plan></div></div></div><div data-cabinets></div><small>纸箱保持直立，可水平旋转。散装按柜内逐层堆放，带板按整板过门、柜底单层摆放。散装体积为所有外箱体积之和，含板体积按每板外廓计算。重量按整箱和最重板保守估算。示意图未校验重心、加固、纸箱承压或装卸余量，实际以货代确认为准。</small>`;
   const out=el.querySelector('[data-plan]'), toggle=el.querySelector('[data-view]');
+  const heights=el.querySelector('[data-height]'),cabinets=el.querySelector('[data-cabinets]');
   let side=false,tail=false;
   function run(){
     try{
       const v=Object.fromEntries(Array.from(el.querySelectorAll('input[name]'),x=>[x.name,+x.value]));
-      if(['pcs','w','h','z'].some(k=>!v[k])) throw Error('请补全每箱台数及外箱长、宽、高（mm），再计算装柜结果。');
-      const p=loadPlan(v);
+      if(![v.qty,v.pcs,v.w,v.h,v.z].every(x=>Number.isSafeInteger(x)&&x>0)||v.qty>1e9||v.pcs>1e6||Math.max(v.w,v.h,v.z)>20000)
+        throw Error('请补全正整数订单数量、每箱台数和外箱长宽高（mm）。');
+      if(!Number.isSafeInteger(v.looseLimit)||v.looseLimit<0||v.kg<0||v.kg>=100000)throw Error('请检查散装限高和箱重。');
+      const max=Math.max(0,Math.floor((v.limit-v.base)/v.z));
+      el.querySelector('[name=cap]').placeholder='自动 · '+max+' 层';
+      v.cap=v.cap||max;
+      let p;
+      try{
+        if(max<1)throw Error('含板限高不足一层，至少需要 '+(v.base+v.z)+' mm。');
+        p=loadPlan(v);
+        const used=p.full?p.layers:p.tail,high=v.base+used*v.z;
+        heights.innerHTML=`<strong>限高可堆 ${max} 层 · 满高 ${v.base+max*v.z} mm</strong>
+          <div>本单最高 ${used} 层 · 含板 ${high} mm（${+(high/1000).toFixed(3)} m）</div>
+          <div class="ot-meter"><i style="width:${100*v.base/v.limit}%"></i><i style="width:${100*used*v.z/v.limit}%"></i></div>
+          <small>空板 ${v.base/10} cm ＋ ${used} 层 × ${v.z} mm，剩余 ${v.limit-high} mm</small>
+          ${p.full&&p.rest?`<div>尾板 ${p.tail} 层 · 含板 ${v.base+p.tail*v.z} mm</div>`:''}
+          <small>修改含板限高后自动重算并清除手动限层。散装限高留空时按各柜内高计算。</small>`;
+      }catch(e){heights.textContent=out.textContent=e.message;}
+      cabinet(cabinets,v,p);
+      if(!p)return;
       const both=p.full&&p.rest;
       const view=measured(v,p,side,tail&&both);
-      out.innerHTML=`${both?`<div class="ot-switch"><button aria-pressed="${!tail}">满板 · ${p.layers} 层</button><button aria-pressed="${tail}">尾板 · ${p.tail} 层</button></div>`:''}${view.html}<pre>${p.summary}</pre><div class="ot-stats">${p.rows}</div><small>${v.kg&&v.tare?'按整箱毛重估算':'未校验重量，请填写箱重和板重'}</small><button class="primary">复制装柜结果</button>`;
+      out.innerHTML=`${both?`<div class="ot-switch"><button aria-pressed="${!tail}">满板 · ${p.layers} 层</button><button aria-pressed="${tail}">尾板 · ${p.tail} 层</button></div>`:''}${view.html}<pre>${p.summary}</pre><small>${v.kg&&v.tare?'按整箱毛重估算':'未校验重量，请填写箱重和板重'}</small><button class="primary">复制栈板结果</button>`;
       out.querySelectorAll('.ot-switch button').forEach((btn,i)=>btn.onclick=()=>{tail=!!i;run();});
       out.querySelector('.primary').onclick=e=>copy(e.currentTarget,[p.summary,measured(v,p,false,false).details,...(both?[measured(v,p,false,true).details]:[])].join('\\n'));
-    }catch(e){out.textContent=e.message;}
+    }catch(e){heights.replaceChildren();cabinets.replaceChildren();out.textContent=e.message;}
   }
   const clearModel=modelPicker(el,options,d=>{
     (d||['','','','']).forEach((n,i)=>el.querySelector('[name='+['pcs','w','h','z'][i]+']').value=n);
@@ -173,7 +257,7 @@ function freight(el,products){
     run();
   });
   toggle.onclick=()=>{side=!side;toggle.textContent=side?'看俯视':'看堆码';run();};
-  el.oninput=e=>{if(e.target.type==='number'){if(['pcs','w','h','z'].includes(e.target.name))clearModel();run();}};
+  el.oninput=e=>{if(e.target.type==='number'){if(e.target.name==='limit')el.querySelector('[name=cap]').value='';if(['pcs','w','h','z'].includes(e.target.name))clearModel();run();}};
   run();
 }
 
@@ -490,6 +574,6 @@ function open(dialog,mode,products,chips,api={}){
   bindClose();
   buttons[mode].click();dialog.showModal();buttons[mode].focus();
 }
-if(typeof module!=='undefined')module.exports={layout,loadPlan,compare,selectProducts,pack,readFile,open};
+if(typeof module!=='undefined')module.exports={layout,loadPlan,containerPlan,fleet,compare,selectProducts,pack,readFile,open};
 else window.ODMTools={open};
 })();
