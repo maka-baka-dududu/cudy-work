@@ -93,7 +93,8 @@ function cabinet(el,v,p){
   const total=Math.ceil(v.qty/v.pcs),cbm=total*v.w*v.h*v.z/1e9;
   const looseSummary=`散装 ${total} 箱 · ${cbm.toFixed(2)} CBM${v.kg?' · '+(total*v.kg).toFixed(1)+' kg':''}`;
   const notes=[looseSummary],plans=[];
-  const expanded=!!el.querySelector('details[open]');
+  const diagrams=el.closest('[data-single]').querySelector('[data-diagrams]');
+  const expanded=!!diagrams.querySelector('details[open]');
 
   function card(spec,loose){
     const c=containerPlan(v,p,spec,loose);
@@ -106,14 +107,16 @@ function cabinet(el,v,p){
     return `<div class="ot-load"><b>${name} · ${line}</b><small>${info}${!c.weight?' · 未核重量':c.capacity<c.layers*c.slots.length?' · 已按载重下调':''}</small>
       <div data-floor="${plans.length-1}"></div></div>`;
   }
-  el.innerHTML=`<div class="ot-pair"><div>带栈板<strong>${p?p.cbm.toFixed(2)+' CBM':'暂不可用'}</strong>${p?(p.full+Number(!!p.rest))+' 板 · '+total+' 箱':'请检查栈板参数'}</div><div>不带栈板<strong>${cbm.toFixed(2)} CBM</strong>${total} 箱${v.kg?' · '+(total*v.kg).toFixed(1)+' kg':''}</div></div>
-    <div data-counts class="ot-counts"></div>
-    <button data-copy-all>复制两套方案</button>
-    <details class="ot-fold"><summary>各柜型摆放图</summary>
+  const boards=p?p.full+Number(!!p.rest):0;
+  el.innerHTML=`<div class="ot-actions"><h3>装柜估算</h3><button data-copy-all>复制两套方案</button></div>
+    <div class="ot-pair"><div>带栈板<strong>${p?p.cbm.toFixed(2)+' CBM':'暂不可用'}</strong>${p?mixNum(boards)+' 板 · '+mixNum(total)+' 箱':'请检查栈板参数'}</div><div>散装<strong>${cbm.toFixed(2)} CBM</strong>${mixNum(total)} 箱${v.kg?' · '+(total*v.kg).toFixed(1)+' kg':''}</div></div>
+    <div data-counts></div>
+    <small>${v.kg&&v.tare?'已按整箱和最重板估算载重':'重量未填全，请复核载重'}</small>`;
+  diagrams.innerHTML=`    <details class="ot-fold"><summary>各柜型摆放图</summary>
     <small>俯视图按实际订单绘制，灰色为空位。多柜展示首柜和末柜，中间各柜按首柜摆放。</small>
     ${fleet.map(spec=>`<div class="ot-cabinet"><div class="ot-actions"><b>${spec[0]}</b><a href="https://www.hapag-lloyd.com/en/services-information/cargo-fleet/container/${spec[6]}.html" target="_blank" rel="noopener noreferrer">柜型参考 ↗</a></div><small>内长 × 宽 × 高　${spec.slice(1,4).join(' × ')} mm　·　门高 ${spec[4]} mm　·　载重 ${spec[5]} kg</small><div class="ot-grid">${card(spec,false)}${card(spec,true)}</div></div>`).join('')}</details>`;
-  el.querySelector('[data-counts]').innerHTML=fleet.map(([name],i)=>`<div><b>${name}</b>${plans.slice(i*2,i*2+2).map(c=>`<span>${c.loose?'散装':'带板'} · ${c.error||c.count+' 柜'}</span>`).join('')}</div>`).join('');
-  const fold=el.querySelector('details');
+  el.querySelector('[data-counts]').innerHTML=reportTable('各柜型所需柜数',['柜型','带栈板','散装'],fleet.map(([name],i)=>`<tr><th scope="row">${name}</th>${plans.slice(i*2,i*2+2).map(c=>`<td>${c.error?`<span class="ot-warn">${esc(c.error)}</span>`:`<b>${mixNum(c.count)} 柜</b>`}</td>`).join('')}</tr>`).join(''));
+  const fold=diagrams.querySelector('details');
   function draw(){
     if(!fold.open)return;
     fold.querySelectorAll('[data-floor]:empty').forEach(host=>{
@@ -465,7 +468,7 @@ function palletViews(panel,p,bin,rows,v){
   const groups=stackGroups(bin);
   const mark=t=>String.fromCharCode(65+t.i)+t.boxes+(t.mix?'·'+t.mix.id:'');
   const type=t=>t.boxes===p.plans[t.i].per?'满板':'尾板';
-  host.innerHTML=`<h3>本柜栈板堆码图</h3><div class="ot-board-tabs">${groups.map(({item:t,indices})=>`<button type="button"><b style="background:${mixColors[t.i]}">${mark(t)}</b>${esc(rows[t.i].name)} · ${type(t)} × ${indices.length}</button>`).join('')}</div><div data-stack></div>`;
+  host.innerHTML=`<div class="ot-board-tabs">${groups.map(({item:t,indices})=>`<button type="button"><b style="background:${mixColors[t.i]}">${mark(t)}</b>${esc(rows[t.i].name)} · ${type(t)} × ${indices.length}</button>`).join('')}</div><div data-stack></div>`;
   const tabs=host.querySelectorAll('.ot-board-tabs button');
   function show(j){
     const {item:t,indices}=groups[j],r=rows[t.i],{n}=p.plans[t.i];
@@ -495,7 +498,7 @@ function palletViews(panel,p,bin,rows,v){
     const target=event.target.closest('[data-slot]');
     if(!target)return;
     const j=groups.findIndex(g=>g.indices.includes(+target.dataset.slot));
-    if(j>=0){show(j);host.scrollIntoView({block:'nearest'});}
+    if(j>=0){host.parentElement.open=true;show(j);host.scrollIntoView({block:'nearest'});}
   }
   drawing.onclick=select;
   drawing.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(e);}};
@@ -556,7 +559,7 @@ function mixResults(out,input,v,merge){
     return `<tr><th scope="row">${modelCell(r)}</th><td>${mixNum(r.original)}</td><td>${r.pcs}</td><td>${mixNum(Math.floor(r.original/r.pcs))}</td><td>${rem?rem+' 台 · '+(r.sent||r.mix?.id||'独立'):'—'}</td><td>${mixNum(Math.ceil(r.qty/r.pcs))}</td><td>${[r.w,r.h,r.z].join(' × ')}</td></tr>`;
   }).join('');
   const compare=[0,3].map(start=>`<tr><th scope="row">${start?'散装':'带板'}</th>${results.slice(start,start+3).map((p,j)=>`<td><button type="button" data-idx="${start+j}" aria-label="${p.name} ${start?'散装':'带板'}" ${p.error?'disabled':''}>${p.error?esc(p.error):`<strong>${p.bins.length} 柜</strong> <span>${p.cbm.toFixed(2)} CBM</span>${p===best?'<i>推荐</i>':''}`}</button></td>`).join('')}</tr>`).join('');
-  out.innerHTML=`<div class="ot-report">
+  out.innerHTML=`<div class="ot-report"><div data-highlight aria-live="polite"></div>
     <div class="ot-actions"><h3>装箱清单</h3><div class="ot-totals">${rows.length} 款　<b>${mixNum(total)}</b> 台　<b>${mixNum(after)}</b> 箱</div></div>
     ${reportTable('装箱清单',['型号','订单台数','台 / 箱','整箱数','尾箱分配','实际箱数','外箱尺寸 mm'],order)}
     <div class="ot-caption">${merge?'允许合箱':'各型号分箱'} · 原 ${before} 箱，节省 ${before-after} 箱　${esc(notes.join(' '))}</div>
@@ -567,15 +570,19 @@ function mixResults(out,input,v,merge){
     <div data-bin></div></div>`;
   const panel=out.querySelector('[data-bin]');
   function draw(p,k){
-    const bin=p.bins[k],unit=p.loose?'列':'板';
+    const bin=p.bins[k];
+    const boards=p.plans.reduce((a,r)=>a+(r?.positions||0),0);
+    out.querySelector('[data-highlight]').innerHTML=`<div class="ot-hero"><div><span>${p===best?'推荐方案':'当前方案'} · ${p.loose?'散装':'带栈板'}</span><strong>${p.name} × ${mixNum(p.bins.length)} 柜</strong></div><div><span>总体积</span><strong>${p.cbm.toFixed(2)} CBM</strong></div><div><span>整单合计</span><strong>${mixNum(after)} 箱${p.loose?'':' · '+mixNum(boards)+' 板'}</strong></div></div>`;
     out.querySelectorAll('[data-idx]').forEach(b=>b.setAttribute('aria-pressed',results[b.dataset.idx]===p));
     const label=`${p.name} · ${p.loose?'散装':'带板'} · ${p.bins.length} 柜 · ${p.cbm.toFixed(2)} CBM`;
     const weight=p.weighed?`本柜约 ${bin.kg.toFixed(1)} / ${p.payload} kg`:'重量未填全，仅按已知重量试排';
-    const expanded=!!panel.querySelector('details[open]');
+    const expanded=!!panel.querySelector('details:first-of-type[open]');
+    const boardsOpen=!!panel.querySelector('[data-board-fold][open]');
     panel.innerHTML=`<div class="ot-actions"><h3>本柜明细 <span>${p.name} · ${p.loose?'散装':'带板'}</span></h3><select aria-label="选择查看的柜号" ${p.bins.length===1?'hidden style="display:none"':''}>${p.bins.map((_,j)=>`<option value="${j}" ${k===j?'selected':''}>第 ${j+1} 柜 / 共 ${p.bins.length} 柜</option>`).join('')}</select></div>
       <div data-manifest>${loadSheet(p,bin,rows)}</div>
       <small>柜内 ${p.L} × ${p.B} × ${p.Z} mm · 门高 ${p.door} mm · ${weight}</small>
-      <div data-pallets></div><details class="ot-fold"><summary>本柜摆放图</summary><div data-drawing></div></details><button class="primary">复制所有柜的装箱清单</button>`;
+      <details class="ot-fold"><summary>本柜摆放图</summary><div data-drawing></div></details><details class="ot-fold" data-board-fold ${p.loose?'hidden':''}><summary>栈板堆码图</summary><div data-pallets></div></details><button class="primary">复制所有柜的装箱清单</button>`;
+    if(boardsOpen&&!p.loose)panel.querySelector('[data-board-fold]').open=true;
     palletViews(panel,p,bin,rows,v);
     const fold=panel.querySelector('details'),host=fold.querySelector('[data-drawing]');
     fold.ontoggle=()=>{if(fold.open&&!host.firstChild){host.innerHTML=mixDrawing(p,bin,rows);highlightPallets(panel);}};
@@ -660,6 +667,7 @@ function mixedFreight(el,products,single){
         return r;
       });
       mixResults(out,rows,v,merge.checked);
+      out.scrollIntoView?.({block:"start"});
     }catch(e){out.textContent=e.message;}
   };
 }
@@ -677,11 +685,14 @@ function singleFreight(el,products){
   const options=cartonOptions(products);
   const fields=[['qty','订单数量 · 台',3000],['pcs','每箱台数',40],['looseLimit','散装限高 mm',''],['w','箱长 mm',415],['h','箱宽 mm',297],['z','箱高 mm',283],['W','板长 mm',1200],['H','板宽 mm',1000],['base','空板高 mm',150],['limit','含板限高 mm',2000],['cap','手动限层（可选）',''],['kg','每箱毛重 kg',''],['tare','空板重 kg','']];
   el.innerHTML=`<div class="ot-grid"><div><div class="ot-picker"><label>从规格库带入外箱数据<input type="search" autocomplete="off" role="combobox" aria-controls="ot-models" aria-expanded="false" aria-autocomplete="list" placeholder="搜索型号，如 LT300、WR3000"></label><div id="ot-models" role="listbox" hidden></div></div><small>选中后自动带入唯一箱规，缺失或多包装时请手填。</small><div class="ot-fields">${fields.map(([k,l,v])=>`<label>${l}<input type="number" name="${k}" min="0" step="any" value="${v}" placeholder="${k==='cap'?'自动':k==='looseLimit'?'按柜内高':'选填'}" ></label>`).join('')}</div><div data-height aria-live="polite"></div></div>
-  <div class="ot-box"><div class="ot-actions"><b>栈板堆码</b><button data-view>看堆码</button></div><div data-plan></div></div></div><div data-cabinets></div><small>纸箱保持直立，可水平旋转。散装按柜内逐层堆放，带板按整板过门、柜底单层摆放。散装体积为所有外箱体积之和，含板体积按每板外廓计算。重量按整箱和最重板保守估算。示意图未校验重心、加固、纸箱承压或装卸余量，实际以货代确认为准。</small>`;
+  <div class="ot-answer"><div data-cabinets aria-live="polite"></div><div data-stack-info></div></div></div>
+  <details class="ot-fold ot-preview"><summary>栈板堆码图与尺寸</summary><div class="ot-box"><div class="ot-actions"><b>栈板视图</b><button data-view>看堆码</button></div><div data-plan></div></div></details><div data-diagrams></div><details class="ot-fold"><summary>估算说明</summary><small>纸箱保持直立，可水平旋转。散装按柜内逐层堆放，带板按整板过门、柜底单层摆放。散装体积为所有外箱体积之和，含板体积按每板外廓计算。重量按整箱和最重板保守估算。示意图未校验重心、加固、纸箱承压或装卸余量，实际以货代确认为准。</small></details>`;
   const out=el.querySelector('[data-plan]'), toggle=el.querySelector('[data-view]');
   const heights=el.querySelector('[data-height]'),cabinets=el.querySelector('[data-cabinets]');
+  const info=el.querySelector('[data-stack-info]');
   let side=false,tail=false;
   function run(){
+    info.replaceChildren();
     try{
       const v=Object.fromEntries(Array.from(el.querySelectorAll('input[name]'),x=>[x.name,+x.value]));
       if(![v.qty,v.pcs,v.w,v.h,v.z].every(x=>Number.isSafeInteger(x)&&x>0)||v.qty>1e9||v.pcs>1e6||Math.max(v.w,v.h,v.z)>20000)
@@ -706,10 +717,14 @@ function singleFreight(el,products){
       if(!p)return;
       const both=p.full&&p.rest;
       const view=measured(v,p,side,tail&&both);
-      out.innerHTML=`${both?`<div class="ot-switch"><button aria-pressed="${!tail}">满板 · ${p.layers} 层</button><button aria-pressed="${tail}">尾板 · ${p.tail} 层</button></div>`:''}${view.html}<pre>${p.summary}</pre><small>${v.kg&&v.tare?'按整箱毛重估算':'未校验重量，请填写箱重和板重'}</small><button class="primary">复制栈板结果</button>`;
+      out.innerHTML=`${both?`<div class="ot-switch"><button aria-pressed="${!tail}">满板 · ${p.layers} 层</button><button aria-pressed="${tail}">尾板 · ${p.tail} 层</button></div>`:''}${view.html}`;
+      const stackRow=(name,count,boxes,layers)=>`<tr><th scope="row">${name}</th><td>${mixNum(count)}</td><td>${boxes}</td><td>${layers}</td><td>${mixNum(v.base+layers*v.z)}</td></tr>`;
+      info.innerHTML=`<div class="ot-actions"><h3>堆板明细</h3><button>复制栈板结果</button></div>
+        ${reportTable('堆板明细',['类型','板数','箱/板','层数','含板高 mm'],(p.full?stackRow('满板',p.full,p.n*p.layers,p.layers):'')+(p.rest?stackRow('尾板',1,p.rest,p.tail):''))}
+        <small>每层最多 ${p.n} 箱${v.qty%v.pcs?' · 末箱 '+v.qty%v.pcs+' 台':''}${v.kg&&v.tare?' · 含板毛重 '+(Math.ceil(v.qty/v.pcs)*v.kg+(p.full+Number(!!p.rest))*v.tare).toFixed(1)+' kg':''}</small>`;
       out.querySelectorAll('.ot-switch button').forEach((btn,i)=>btn.onclick=()=>{tail=!!i;run();});
-      out.querySelector('.primary').onclick=e=>copy(e.currentTarget,[p.summary,measured(v,p,false,false).details,...(both?[measured(v,p,false,true).details]:[])].join('\\n'));
-    }catch(e){heights.replaceChildren();cabinets.replaceChildren();out.textContent=e.message;}
+      info.querySelector('button').onclick=e=>copy(e.currentTarget,[p.summary,measured(v,p,false,false).details,...(both?[measured(v,p,false,true).details]:[])].join('\n'));
+    }catch(e){heights.replaceChildren();el.querySelector('[data-diagrams]').replaceChildren();cabinets.textContent=out.textContent=e.message;}
   }
   const clearModel=modelPicker(el,options,d=>{
     (d||['','','','']).forEach((n,i)=>el.querySelector('[name='+['pcs','w','h','z'][i]+']').value=n);
@@ -1004,10 +1019,10 @@ function feedbackPanel(root,api){
   return i=>panels.forEach(({box,draw},j)=>{box.hidden=i!==j;if(i===j)draw();});
 }
 function open(dialog,mode,products,chips,api={}){
-  dialog.innerHTML=`<div class="odm-tools"><div class="ot-actions"><h2>ODM工具箱</h2><button aria-label="关闭工具箱">关闭</button></div><nav>${labels.map(l=>`<button>${l}</button>`).join('')}</nav><small data-method></small>${labels.map(()=>'<section hidden></section>').join('')}</div>`;
+  dialog.innerHTML=`<div class="odm-tools"><div class="ot-actions"><h2>${labels[mode]}</h2><button aria-label="关闭${labels[mode]}">关闭</button></div><small data-method></small>${labels.map(()=>'<section hidden></section>').join('')}</div>`;
   const root=dialog.firstElementChild;
   root.querySelector('button').onclick=()=>dialog.close();
-  const buttons=root.querySelectorAll('nav button'),panels=root.querySelectorAll('section');
+  const panels=root.querySelectorAll('section');
   const notes=['按箱规和限高试排，结果为估算','按字段和表格规则核对，未识别内容需人工复核','按关键词和规格库匹配，未列出的条件需人工确认','团队共享清单 · 编辑后保存到工作台'];
   const method=root.querySelector('[data-method]');
   const showFeedback=feedbackPanel(root,api.feedback);
@@ -1015,12 +1030,13 @@ function open(dialog,mode,products,chips,api={}){
   function resume(){
     dialog.replaceChildren(root);
     panels[3].replaceChildren();
-    buttons[3].click();
+    show(3);
     bindClose();dialog.showModal();
   }
-  buttons.forEach((btn,i)=>btn.onclick=async()=>{
+  async function show(i){
     showFeedback(i);
-    panels.forEach((p,j)=>{p.hidden=i!==j;buttons[j].setAttribute('aria-pressed',i===j);});
+    panels[i].hidden=false;
+    method.hidden=i===0;
     method.textContent=(i===3?'':'本机程序 · 不调用大模型 · ')+notes[i];
     if(panels[i].hasChildNodes())return;
     if(i===3)return roadmap(panels[i],api,resume);
@@ -1031,9 +1047,9 @@ function open(dialog,mode,products,chips,api={}){
       method.textContent=products.length?'本机程序 · 不调用大模型 · '+notes[i]:'规格库暂未加载，请刷新重试';
     }
     [freight,docs,selector][i](panels[i],products,chips);
-  });
+  }
   bindClose();
-  buttons[mode].click();dialog.showModal();buttons[mode].focus();
+  show(mode);dialog.showModal();
 }
 if(typeof module!=='undefined')module.exports={retailSize,planCartons,binManifest,layout,loadPlan,mixPlan,mixBreakdown,containerPlan,fleet,compare,selectProducts,pack,readFile,open};
 else window.ODMTools={open};
