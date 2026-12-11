@@ -502,7 +502,12 @@
   }
 
   function visibleTeamRules() {
-    return [...state.vpnGuides, ...state.teamRules.map(rule =>
+    const merged = state.vpnGuides.some(r => r.id === 'rule-odm-mail-sop' &&
+      r.files?.some(f => f.path === 'files/tf-ai-local-mail-sop.md'));
+    const rules = state.teamRules.filter(r => !(merged && r.category === 'AI' &&
+      r.title === 'AI 控制本地邮箱 SOP 与 Skill 模板' && r.files?.length === 1 &&
+      r.files[0].path === 'files/tf-ai-local-mail-sop.md'));
+    return [...state.vpnGuides, ...rules.map(rule =>
       rule.id === 'rule-cudy-ai-tools' && rule.category === '常用链接' ? { ...rule, category: 'AI' } : rule
     )];
   }
