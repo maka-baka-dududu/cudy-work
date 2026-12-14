@@ -128,7 +128,7 @@ function cabinet(el,v,p){
   if(expanded){fold.open=true;draw();}
   el.querySelector('[data-copy-all]').onclick=e=>copy(e.currentTarget,[`外箱 ${v.w} × ${v.h} × ${v.z} mm`,p?.summary||'带板不可用',...notes,'估算值，需复核实际柜型、载重和堆码安全。'].join('\n'));
 }
-function sketch(v,p,side){
+function sketch(v,p,side,frameHeight){
   let {W,H,z,base}=v;
   const count=p.full?p.layers:p.tail;
   const shapes=[];
@@ -136,6 +136,7 @@ function sketch(v,p,side){
     p.boxes.slice(0,p.full?p.n:p.rest).forEach(([x,y,w,h],i)=>shapes.push(`<rect x="${x+2}" y="${y+2}" width="${Math.max(1,w-4)}" height="${Math.max(1,h-4)}" rx="9" fill="${w===v.w?'#c8dcff':'#a0e4dc'}" stroke="#fff"/><text x="${x+w/2}" y="${y+h/2}" font-size="${Math.min(w,h)/4}" text-anchor="middle" dominant-baseline="middle" fill="#153968">${i+1}</text>`));
     return `<svg viewBox="0 0 ${W} ${H}" aria-label="单层俯视图"><rect width="100%" height="100%" fill="#e3e8ef"/>${shapes.join('')}</svg>`;
   }
+  const frame=frameHeight??z*count;
   const point=(x,y,h)=>[x-y,(x+y)*.44-h].join(',');
   function box(x,y,w,d,b,t,colors){
     const face=(pts,j)=>shapes.push(`<polygon points="${pts.join(' ')}" fill="${colors[j]}" stroke="white" stroke-width="2"/>`);
@@ -149,7 +150,7 @@ function sketch(v,p,side){
     if(!p.full && k*p.n+i>=p.rest) continue;
     box(x,y,w,d,k*z,z,w===v.w?['#d2e4ff','#6996e3','#9abffa']:['#c5f4ee','#44a59e','#84d3c7']);
   }
-  return `<svg viewBox="${-H-10} ${-z*count-10} ${W+H+20} ${(W+H)*.44+base+z*count+20}" aria-label="堆码示意图">${shapes.join('')}</svg>`;
+  return `<svg viewBox="${-H-10} ${-frame-10} ${W+H+20} ${(W+H)*.44+base+frame+20}" aria-label="堆码示意图">${shapes.join('')}</svg>`;
 }
 function pack(p){
   const rows=(p.specs||[]).flatMap(s=>s.rows);
@@ -160,27 +161,28 @@ function pack(p){
   const d=dims[0];
   return [units,...d.slice(1,4).map(n=>Math.ceil(+n*(d[4].toLowerCase()==='cm'?10:1)-1e-7))];
 }
-function measured(v,plan,side,tail){
+function measured(v,plan,side,tail,referenceHeight=plan.layers*v.z){
   const p=tail?{...plan,full:0}:plan;
   const count=p.full?p.layers:p.tail;
   const boxes=p.boxes.slice(0,p.full?p.n:p.rest);
   const L=Math.max(...boxes.map(([x,,a])=>x+a)),B=Math.max(...boxes.map(([,y,,b])=>y+b));
   const {W,H,base,z}=v, h=count*z, total=base+h;
-  const iso=side && count*p.n<=3000;
+  const frameHeight=Math.max(h,referenceHeight);
+  const iso=side && Math.ceil(frameHeight/z)*p.n<=3000;
   const ink='#2456ae',green='#08766f';
   function dim(x,y,len,label,color,angle=0,offset=-7){
     return `<g transform="translate(${x} ${y}) rotate(${angle})" fill="${color}"><path d="M0 -5v10M0 0H${len}M${len} -5v10" fill="none" stroke="currentColor" color="${color}" stroke-width="1.3"/><text x="${len/2}" y="${offset}" text-anchor="middle" font-size="14" font-weight="600">${label}</text></g>`;
   }
-  const a=iso?W+H+20:W,b=iso?(W+H)*.44+total+20:H;
+  const a=iso?W+H+20:W,b=iso?(W+H)*.44+base+frameHeight+20:H;
   const scale=Math.min(280/a,205/b);
   const x=(440-a*scale)/2,y=(288-b*scale)/2;
-  const drawing=sketch(v,p,iso).replace('<svg ',`<svg x="${x}" y="${y}" width="${a*scale}" height="${b*scale}" `);
+  const drawing=sketch(v,p,iso,frameHeight).replace('<svg ',`<svg x="${x}" y="${y}" width="${a*scale}" height="${b*scale}" `);
   let marks;
   if(!iso){
     marks=dim(x,y-12,L*scale,'货长 '+L,green)+dim(x+W*scale+13,y+B*scale,B*scale,'货宽 '+B,green,-90,18)
       +dim(x,y+H*scale+12,W*scale,'板长 '+W,ink,0,18)+dim(x-12,y+H*scale,H*scale,'板宽 '+H,ink,-90);
   }else{
-    const top=y+10*scale,bottom=top+total*scale,origin=x+(H+10)*scale;
+    const bottom=y+(10+frameHeight+base)*scale,top=bottom-total*scale,origin=x+(H+10)*scale;
     const left=x-14,right=x+a*scale+14;
     marks=`<path d="M${left} ${top}H${right}M${left} ${bottom}H${origin}M${origin} ${top+h*scale}H${right}" fill="none" stroke="#8295ad" stroke-dasharray="4 4"/>`
       +dim(left,bottom,total*scale,'含板高 '+total,ink,-90)
@@ -192,7 +194,7 @@ function measured(v,plan,side,tail){
   const rows=[['含栈板',W,H,total],['不含栈板',L,B,h],['空栈板',W,H,base],['单个外箱',v.w,v.h,v.z]];
   const details=rows.map(([name,...d])=>name+' '+d.join(' × ')+' mm').join('\n');
   const title=p.full?'满板':'尾板';
-  return {details:title+'（长 × 宽 × 高）\n'+details,html:`<div class="ot-picture"><svg viewBox="0 0 440 288" role="img" aria-label="${title}尺寸，单位毫米"><title>${details}</title>${drawing}${marks}</svg></div><small>${title} · ${count} 层 · ${iso?'堆码图':'底层俯视，灰色为余量'} · mm</small><div class="ot-dim"><b>尺寸 / mm</b><b>长</b><b>宽</b><b>高</b>${rows.flat().map(t=>`<span>${t}</span>`).join('')}</div>`};
+  return {details:title+'（长 × 宽 × 高）\n'+details,html:`<div class="ot-picture"><svg viewBox="0 0 440 288" role="img" aria-label="${title}尺寸，单位毫米"><title>${details}</title>${drawing}${marks}</svg></div><small>${title} · ${count} 层 · ${iso?'同一比例，底部对齐':'底层俯视，灰色为余量'} · mm</small><div class="ot-dim"><b>尺寸 / mm</b><b>长</b><b>宽</b><b>高</b>${rows.flat().map(t=>`<span>${t}</span>`).join('')}</div>`};
 }
 function modelPicker(el,options,apply,custom=false){
   const input=el.querySelector('[role=combobox]'),list=el.querySelector('[role=listbox]');
@@ -470,12 +472,13 @@ function palletViews(panel,p,bin,rows,v){
   const type=t=>t.boxes===p.plans[t.i].per?'满板':'尾板';
   host.innerHTML=`<div class="ot-board-tabs">${groups.map(({item:t,indices})=>`<button type="button"><b style="background:${mixColors[t.i]}">${mark(t)}</b>${esc(rows[t.i].name)} · ${type(t)} × ${indices.length}</button>`).join('')}</div><div data-stack></div>`;
   const tabs=host.querySelectorAll('.ot-board-tabs button');
+  const referenceHeight=Math.max(...groups.map(({item})=>item.height-v.base));
   function show(j){
     const {item:t,indices}=groups[j],r=rows[t.i],{n}=p.plans[t.i];
     const layers=Math.ceil(t.boxes/n),last=t.boxes-(layers-1)*n;
     const boxes=layout(v.W,v.H,r.w,r.h),dims={...v,...r};
     const plan={boxes,n,layers,full:Number(t.boxes===p.plans[t.i].per),rest:t.boxes,tail:layers};
-    const view=measured(dims,plan,true,false);
+    const view=measured(dims,plan,true,false,referenceHeight);
     const partial=last<n&&layers>1;
     tabs.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===j));
     const stack=host.querySelector('[data-stack]');

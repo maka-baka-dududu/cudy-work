@@ -1377,7 +1377,7 @@
     if (!state.token || modalEl.open) return;
     openModal(`<form class="minute-demo">
       <div class="modal-head"><h2 id="demoTitle">生成会议纪要</h2><button type="button" aria-label="关闭" data-close>×</button></div>
-      <p class="minute-hint"><b>本机演示</b> 每周二 14:00 · 北京时间。录音仅供试听，不上传、不调用 AI。</p>
+      <p class="minute-hint"><b>本机演示</b> 每周二 14:00 · 北京时间。录音可在这里试听。转写后到个人站选择 AI 处理方式。</p>
       <div class="formgrid">
         <label>会议日期<input type="date" name="day" value="${localMeetingTuesday()}" required></label>
         <label>开始时间<input type="time" name="start" value="14:00" required></label>
@@ -1395,7 +1395,7 @@
         <p>后续行动 · 负责人 / 任务 / 截止日期</p>
         <small>此处仅展示格式。正式纪要由负责人在个人站整理并分享后显示。</small>
       </section>
-      <div class="modal-foot"><button type="button" data-close>关闭</button><button type="submit" class="primary" disabled>生成会议纪要</button></div>
+      <div class="modal-foot"><button type="button" data-close>关闭</button><button type="submit" disabled>预览纪要格式</button><button type="button" class="primary" data-personal>去个人站整理</button></div>
     </form>`);
     modalEl.setAttribute('aria-labelledby', 'demoTitle');
     const form = modalEl.querySelector('.minute-demo');
@@ -1424,6 +1424,7 @@
       }
     }, { once: true });
     find('[data-pick]').onclick = () => picker.click();
+    find('[data-personal]').onclick = () => window.CudyApp.openAiTool('meeting', form.elements.day.value);
     find('[data-clear]').onclick = reset;
     form.oninput = () => { preview.hidden = true; };
     picker.onchange = () => {
@@ -1673,6 +1674,7 @@
         <button onclick="CudyApp.tools(1)">单据核对</button>
         <button onclick="CudyApp.tools(2)">产品选型</button>
         <button onclick="CudyApp.tools(4)">汇率换算</button>
+        <button onclick="CudyApp.openAiTool('translate')">AI 翻译</button>
         <button onclick="CudyApp.projects()">出货排期</button><button onclick="CudyApp.tools(3)">待开发</button>
       </section>
       <section class="home-bento">
@@ -2031,7 +2033,7 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=23';
+      script.src = './toolbox.js?v=24';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);
@@ -2045,6 +2047,13 @@
   }
   let toolClick=0;
   window.CudyApp = {
+    openAiTool(mode, date='') {
+      if(!state.token || !['translate','meeting','tools'].includes(mode))return;
+      const url=new URL(ATTACHMENT_ORIGIN);
+      url.searchParams.set('ai',mode);
+      if(/^\d{4}-\d{2}-\d{2}$/.test(date))url.searchParams.set('date',date);
+      window.open(url.href,'_blank','noopener,noreferrer');
+    },
     async tools(mode) {
       if (modalEl.open||(!state.token&&!(state.guest&&[0,1,2,4].includes(mode))))return;
       const click=++toolClick, session=state.token;
