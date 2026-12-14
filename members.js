@@ -5,7 +5,7 @@ const encode=new TextEncoder(),cache='odm.member.v1';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let active,doc={projects:[],note:''},revision=0;
 async function call(user,action,body={},sid=''){
- const r=await fetch(endpoint+'/'+encodeURIComponent(user)+'/'+action,{method:'POST',headers:{'Content-Type':'application/json',...(sid?{Authorization:'Bearer '+sid}:{})},cache:'no-store',body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+ const r=await fetch(endpoint+'/'+encodeURIComponent(user)+'/'+action,{method:'POST',headers:{'Content-Type':'application/json',...(sid?{Authorization:'Bearer '+sid}:{})},cache:'no-store',body:JSON.stringify(body),signal:AbortSignal.timeout(action==='translate'?52000:20000)});
  const result=await r.json();
  if(!r.ok){if(r.status===401&&sid&&active?.sid===sid){forget();location.reload()}throw Error(result.error||'服务暂不可用')}
  return result;
@@ -332,5 +332,12 @@ function checkSession(){
 }
 setInterval(checkSession,60000);
 document.addEventListener('visibilitychange',checkSession);
-window.ODMMember={teamFetch,login,restore,logout,open,refresh};
+async function translate(input){
+ if(!active)throw Error('请登录团队账号后再使用 DeepSeek。');
+ const {user,sid}=active;
+ const result=await call(user,'translate',input,sid);
+ if(typeof result.translation!=='string'||!result.translation.trim())throw Error('没有收到译文。');
+ return result.translation;
+}
+window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh};
 })();

@@ -461,7 +461,7 @@
 
   const toolPriorities = ['紧急','优先','常规','候选','暂缓'];
   const toolboxPlanId = 'rule-odm-business-toolbox-plan';
-  const toolTopics = ['freight','documents','selector','roadmap','exchange'];
+  const toolTopics = ['freight','documents','selector','roadmap','exchange','translation'];
   function toolFeedback(index) {
     const id = 'odm-tool-' + toolTopics[index];
     return state.teamDiscussions.find(topic => topic.id === id)?.comments || [];
@@ -1674,7 +1674,7 @@
         <button onclick="CudyApp.tools(1)">单据核对</button>
         <button onclick="CudyApp.tools(2)">产品选型</button>
         <button onclick="CudyApp.tools(4)">汇率换算</button>
-        <button type="button" class="ot-translation" onclick="CudyApp.openAiTool('translate')">AI 翻译</button>
+        <button type="button" class="ot-translation" onclick="CudyApp.tools(5)">AI 翻译</button>
         <button onclick="CudyApp.projects()">出货排期</button><button onclick="CudyApp.tools(3)">待开发</button>
       </section>
       <section class="home-bento">
@@ -1781,7 +1781,7 @@
         <main class="container"><section class="ot-home"><b>ODM工具箱</b>
         <button onclick="CudyApp.tools(0)">智能装柜</button><button onclick="CudyApp.tools(1)">单据核对</button>
         <button onclick="CudyApp.tools(2)">产品选型</button>
-        <button onclick="CudyApp.tools(4)">汇率换算</button><button onclick="CudyApp.projects()">出货倒排试算</button></section>
+        <button onclick="CudyApp.tools(4)">汇率换算</button><button type="button" class="ot-translation" onclick="CudyApp.tools(5)">AI 翻译</button><button onclick="CudyApp.projects()">出货倒排试算</button></section>
         ${renderCatalogTab().replaceAll('官网 + 备注','官网').replaceAll('内部备注','')}</main>`;
       appEl.querySelectorAll('[onclick]').forEach(b=>{const h=b.getAttribute('onclick');if(h.includes('catOpenNote')||h.includes('catFilter(')&&h.includes('noted'))b.remove()});
     }else{
@@ -2033,7 +2033,7 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=24';
+      script.src = './toolbox.js?v=25';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);
@@ -2048,14 +2048,14 @@
   let toolClick=0;
   window.CudyApp = {
     openAiTool(mode, date='') {
-      if(!state.token || !['translate','meeting','tools'].includes(mode))return;
+      if(!state.token || mode!=='meeting')return;
       const url=new URL(ATTACHMENT_ORIGIN);
       url.searchParams.set('ai',mode);
       if(/^\d{4}-\d{2}-\d{2}$/.test(date))url.searchParams.set('date',date);
       window.open(url.href,'_blank','noopener,noreferrer');
     },
     async tools(mode) {
-      if (modalEl.open||(!state.token&&!(state.guest&&[0,1,2,4].includes(mode))))return;
+      if (modalEl.open||(!state.token&&!(state.guest&&[0,1,2,4,5].includes(mode))))return;
       const click=++toolClick, session=state.token;
       const indicator=setTimeout(()=>{if(click===toolClick) toast('正在加载工具箱…');},500);
       try {
@@ -2065,6 +2065,7 @@
       if (click!==toolClick || session!==state.token || modalEl.open) return;
       window.ODMTools.open(modalEl,mode,state.catData?.products || [],verifiedCatalogChips,{
         plan: toolboxPlan, priorities: toolPriorities,
+        translate: state.guest?null:window.ODMMember.translate,
         feedback: state.guest?null:{ read:toolFeedback, post:postToolFeedback, author:state.editor || '团队成员',
           uid:()=>uid('cm'), refresh:async()=>{
             if (!state.token || state.busy) return false;

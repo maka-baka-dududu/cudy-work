@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels = ['智能装柜','单据核对','产品选型','待开发','汇率换算'];
+const labels = ['智能装柜','单据核对','产品选型','待开发','汇率换算','AI 翻译'];
 function layout(W,H,w,h) {
   let best=[];
   for(const swap of [false,true]){
@@ -1876,6 +1876,106 @@ function exchange(el){
 }
 
 
+const translationLanguages={
+  'zh':'简体中文','zh-Hant':'繁體中文','en':'英语','ja':'日语','ko':'韩语','ru':'俄语','fr':'法语',
+  'de':'德语','es':'西班牙语','pt':'葡萄牙语','ar':'阿拉伯语','it':'意大利语','hi':'印地语',
+  'id':'印度尼西亚语','th':'泰语','vi':'越南语','tr':'土耳其语','pl':'波兰语','nl':'荷兰语'
+};
+function translation(el,api){
+  const browserTranslator=typeof globalThis.Translator?.create==='function';
+  const suggestions=Object.values(translationLanguages).map(name=>`<option value="${name}"></option>`).join('');
+  const sourceOptions=Object.entries(translationLanguages).map(([code,name])=>`<option value="${code}">${name}</option>`).join('');
+  el.innerHTML=`<form data-team-translation>
+    <div class="ot-grid">
+      <label>目标语言 <input name="target" list="teamTranslationLanguages" value="英语" maxlength="48" required></label>
+      <datalist id="teamTranslationLanguages">${suggestions}</datalist>
+      <label>处理方式 <select name="method">
+        ${api.translate?'<option value="deepseek">团队 DeepSeek</option>':''}
+        ${browserTranslator?'<option value="browser">浏览器本机翻译</option>':''}
+        <option value="copy">复制翻译任务</option>
+      </select></label>
+    </div>
+    <label data-source-language hidden>原文语言 <select name="source">${sourceOptions}</select></label>
+    <label data-tone>语气 <select name="tone"><option value="business">商务自然</option><option value="plain">忠实原文</option><option value="formal">正式技术</option><option value="casual">自然口语</option></select></label>
+    ${api.translate?'<details data-key><summary>API Key 设置</summary><label>DeepSeek API Key <input name="apiKey" type="password" maxlength="180" autocomplete="off" placeholder="团队已配置时可留空"></label><small>自己填入的 Key 仅用于当前弹窗发起的请求。</small></details>':''}
+    <label>原文 <textarea name="sourceText" rows="6" maxlength="10000" required placeholder="输入或粘贴原文"></textarea></label>
+    <div class="ot-actions"><small data-helper></small><button class="primary" type="submit">翻译</button></div>
+    <div role="status" aria-live="polite"></div>
+    <div data-result hidden>
+      <label><span data-result-label>译文</span> <textarea name="translation" rows="6" readonly></textarea></label>
+      <button type="button" data-copy>复制译文</button>
+    </div>
+  </form>`;
+  const form=el.querySelector('form'),fields=form.elements;
+  const status=form.querySelector('[role=status]'),result=form.querySelector('[data-result]');
+  const button=form.querySelector('[type=submit]');
+  const hints={
+    deepseek:'原文会提交到 DeepSeek，由 ODM 团队服务处理。',
+    browser:'原文在浏览器内处理，首次可能需要下载语言模型。',
+    copy:'复制后，可粘贴到你选用的 AI。'
+  };
+  let busy=false;
+  function draw(){
+    const mode=fields.method.value;
+    form.querySelector('[data-source-language]').hidden=mode!=='browser';
+    form.querySelector('[data-tone]').hidden=mode==='browser';
+    const keyPanel=form.querySelector('[data-key]');
+    if(keyPanel)keyPanel.hidden=mode!=='deepseek';
+    form.querySelector('[data-helper]').textContent=hints[mode];
+    button.textContent=mode==='copy'?'复制翻译任务':'翻译';
+  }
+  fields.method.onchange=()=>{status.textContent='';result.hidden=true;draw();};
+  form.oninput=()=>{result.hidden=true;};
+  form.querySelector('[data-copy]').onclick=e=>copy(e.currentTarget,fields.translation.value);
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(busy)return;
+    const text=fields.sourceText.value.trim(),target=fields.target.value.trim(),mode=fields.method.value;
+    const tone=fields.tone.value;
+    if(!text||!target){status.textContent='请填写目标语言和原文。';return;}
+    busy=true;
+    const controls=[fields.sourceText,fields.target,fields.method,fields.source,fields.tone,fields.apiKey,button].filter(Boolean);
+    for(const control of controls)control.disabled=true;
+    result.hidden=true;
+    let model;
+    try{
+      if(mode==='copy'){
+        const task=`请翻译成 ${target}，语气采用${fields.tone.selectedOptions[0].textContent}。只输出译文。保留原文格式、型号、金额、数字和日期。\n\n${text}`;
+        try{await navigator.clipboard.writeText(task);status.textContent='翻译任务已复制。';}
+        catch{fields.translation.value=task;form.querySelector('[data-result-label]').textContent='翻译任务';form.querySelector('[data-copy]').textContent='复制任务';result.hidden=false;status.textContent='自动复制失败，可手动复制下方任务。';}
+        return;
+      }
+      status.textContent='正在翻译…';
+      if(mode==='deepseek'){
+        fields.translation.value=await api.translate({text,target,tone,apiKey:fields.apiKey.value.trim()});
+      }else{
+        const targetLanguage=Object.keys(translationLanguages).find(code=>code.toLowerCase()===target.toLowerCase()||translationLanguages[code]===target);
+        if(!targetLanguage)throw Error('浏览器翻译请选择列表中的语言。');
+        const sourceLanguage=fields.source.value;
+        if(sourceLanguage===targetLanguage)fields.translation.value=text;
+        else{
+          const config={sourceLanguage,targetLanguage};
+          model=await globalThis.Translator.create({...config,monitor(monitor){
+            monitor.addEventListener('downloadprogress',e=>{status.textContent=`语言模型下载中 ${Math.round(e.loaded*100)}%…`;});
+          }}).catch(()=>{throw Error('浏览器暂不支持这组语言或模型未能下载。');});
+          fields.translation.value=await model.translate(text);
+        }
+      }
+      result.hidden=false;
+      form.querySelector('[data-result-label]').textContent='译文';
+      form.querySelector('[data-copy]').textContent='复制译文';
+      status.textContent='';
+    }catch(error){status.textContent=error.message||'翻译失败，请重试。';}
+    finally{
+      model?.destroy();
+      busy=false;
+      for(const control of controls)control.disabled=false;
+    }
+  };
+  draw();
+}
+
+
 function open(dialog,mode,products,chips,api={}){
   dialog.innerHTML=`<div class="odm-tools"><div class="ot-actions"><h2>${labels[mode]}</h2><button aria-label="关闭${labels[mode]}">关闭</button></div><small data-method></small>${labels.map(()=>'<section hidden></section>').join('')}</div>`;
   const root=dialog.firstElementChild;
@@ -1894,10 +1994,11 @@ function open(dialog,mode,products,chips,api={}){
   async function show(i){
     showFeedback(i);
     panels[i].hidden=false;
-    method.hidden=i===0||i===4;
+    method.hidden=i===0||i===4||i===5;
     method.textContent=(i===3?'':'本机程序 · 不调用大模型 · ')+notes[i];
     if(panels[i].hasChildNodes())return;
     if(i===4)return exchange(panels[i]);
+    if(i===5)return translation(panels[i],api);
     if(i===3)return roadmap(panels[i],api,resume);
     if(i===2&&!products.length&&api.catalog){
       method.textContent='正在读取产品规格库…';
