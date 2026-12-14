@@ -24,12 +24,44 @@
     { id: 'rose', name: '玫瑰粉', color: '#e11d48' },
     { id: 'slate', name: '极简黑', color: '#1e293b' },
   ];
+  const COLOR_MODE_KEY = 'cudy_color_mode_v1';
   const isAdminAccount = (name = state.editor) => !state.guest && name === 'Louie';
   const availableThemes = (name = state.editor) => isAdminAccount(name) ? WORK_THEMES : WORK_THEMES.filter(t => !t.adminOnly);
   const validTheme = (id, name = state.editor) => {
     const list = availableThemes(name);
     return list.some(t => t.id === id) ? id : (isAdminAccount(name) ? 'gold' : 'blue');
   };
+  function getColorMode() {
+    try { return localStorage.getItem(COLOR_MODE_KEY) === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
+  }
+  function modeToggleSvg(dark) {
+    return dark
+      ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.93 4.93l1.56 1.56M17.51 17.51l1.56 1.56M2.5 12h2.2M19.3 12h2.2M4.93 19.07l1.56-1.56M17.51 6.49l1.56-1.56"/></svg>'
+      : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
+  }
+  function renderModeToggleBtn() {
+    const dark = state.colorMode === 'dark';
+    return `<button type="button" class="mode-toggle-btn" onclick="CudyApp.toggleDarkMode()" aria-pressed="${dark ? 'true' : 'false'}" aria-label="${dark ? '切换为浅色模式' : '切换为暗夜模式'}" title="${dark ? '切换为浅色模式' : '切换为暗夜模式'}">${modeToggleSvg(dark)}</button>`;
+  }
+  function applyColorMode(mode) {
+    const next = mode === 'dark' ? 'dark' : 'light';
+    state.colorMode = next;
+    if (next === 'dark') document.documentElement.dataset.mode = 'dark';
+    else delete document.documentElement.dataset.mode;
+    try { localStorage.setItem(COLOR_MODE_KEY, next); } catch {}
+    document.querySelectorAll('.mode-toggle-btn').forEach(btn => {
+      const dark = next === 'dark';
+      btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+      btn.setAttribute('aria-label', dark ? '切换为浅色模式' : '切换为暗夜模式');
+      btn.title = dark ? '切换为浅色模式' : '切换为暗夜模式';
+      btn.innerHTML = modeToggleSvg(dark);
+    });
+    document.querySelectorAll('.ud-mode-btn[data-mode-val]').forEach(btn => {
+      const on = btn.dataset.modeVal === next;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
   function themeCacheKey(name = state.editor) {
     return `cudy_theme_v1_${String(name || 'guest').toLowerCase()}`;
   }
@@ -155,7 +187,7 @@
   }
 
   const state = {
-    token: "", guest:false, guestName: '', theme: 'blue',
+    token: "", guest:false, guestName: '', theme: 'blue', colorMode: getColorMode(),
     editor: "",
     tab: 'home',
     customerId: '',
@@ -2254,6 +2286,13 @@
         </div>
         <div class="ud-section ud-theme-sec">
           <div class="ud-sec-head">
+            <span>🌓 显示外观</span>
+            <div class="ud-mode-switch" role="group" aria-label="切换浅色或暗夜模式">
+              <button type="button" class="ud-mode-btn ${state.colorMode !== 'dark' ? 'is-active' : ''}" data-mode-val="light" aria-pressed="${state.colorMode !== 'dark' ? 'true' : 'false'}" onclick="event.stopPropagation();CudyApp.setColorMode('light')">浅色</button>
+              <button type="button" class="ud-mode-btn ${state.colorMode === 'dark' ? 'is-active' : ''}" data-mode-val="dark" aria-pressed="${state.colorMode === 'dark' ? 'true' : 'false'}" onclick="event.stopPropagation();CudyApp.setColorMode('dark')">暗夜</button>
+            </div>
+          </div>
+          <div class="ud-sec-head" style="margin-top:10px">
             <span>🎨 个人主题色</span>
             <small class="muted" style="font-weight:400">${isAdmin ? '含管理员专属金' : '自动记住'}</small>
           </div>
@@ -2347,7 +2386,7 @@
       appEl.innerHTML=`<header class="topbar"><div class="topbar-inner">
         <div class="brand"><span class="brand-title">Cudy 工作台 · 访客${state.guestName ? `（${esc(state.guestName)}）` : ''}</span>
         ${state.tab !== 'home' ? `<button type="button" class="ghost-btn" onclick="CudyApp.switchTab('home')">← 返回主页</button><span class="brand-crumb">${esc(tabTitles[state.tab])}</span>` : ''}</div>
-        <div class="topbar-right"><button type="button" class="primary" onclick="CudyApp.openGuestFeedback()">💬 提建议 / 反馈</button><button type="button" class="ghost-btn" onclick="CudyApp.logout()">返回登录</button></div>
+        <div class="topbar-right">${renderModeToggleBtn()}<button type="button" class="primary" onclick="CudyApp.openGuestFeedback()">💬 提建议 / 反馈</button><button type="button" class="ghost-btn" onclick="CudyApp.logout()">返回登录</button></div>
         </div></header><main class="container">
         ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab().replaceAll('官网 + 备注','官网').replaceAll('内部备注','') : renderGuestTab()}</main>${renderSiteFooter(true)}`;
       appEl.querySelectorAll('[onclick]').forEach(b=>{const h=b.getAttribute('onclick');if(h.includes('catOpenNote')||h.includes('catFilter(')&&h.includes('noted'))b.remove()});
@@ -2364,6 +2403,7 @@
           </div>
           <div class="topbar-right">
             ${state.tab !== 'home' ? '<button type="button" class="ghost-btn" onclick="CudyApp.openSearch()" title="工作台搜索（Ctrl / ⌘ K）">搜索</button>' : ''}
+            ${renderModeToggleBtn()}
             <button type="button" class="sync-pill sync-pill-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="资料最后修改时间 ${esc(timeLabel)} · 点击重新同步"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : state.syncError ? '同步失败，点击重试' : !state.loaded ? '等待同步' : '已同步 ↻'}</button>
             ${renderUserMenuHtml()}
           </div>
@@ -2652,6 +2692,14 @@
           }, {once:true});
         }
       });
+    },
+    setColorMode(mode) {
+      applyColorMode(mode);
+      toast(state.colorMode === 'dark' ? '已切换为暗夜模式' : '已切换为浅色模式');
+    },
+    toggleDarkMode() {
+      applyColorMode(state.colorMode === 'dark' ? 'light' : 'dark');
+      toast(state.colorMode === 'dark' ? '已切换为暗夜模式' : '已切换为浅色模式');
     },
     setTheme(id) {
       const t = availableThemes().find(x => x.id === id);

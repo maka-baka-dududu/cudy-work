@@ -47,3 +47,17 @@
 #planner [hidden]{display:none!important}
 #planner .pl-templates label{display:flex;align-items:center;gap:6px}
 #planner .pl-templates input[type=checkbox]{margin:0}
+:root[data-mode="dark"] [data-chart],:root[data-mode="dark"] #mbProject,:root[data-mode="dark"] #mbNote,:root[data-mode="dark"] .pl-templates{background:var(--card);border-color:var(--line);color:var(--ink)}
+:root[data-mode="dark"] .pl-top{background:rgba(59,130,246,.12);color:var(--muted)}
+:root[data-mode="dark"] .pl-top strong{color:var(--accent-strong)}
+:root[data-mode="dark"] .pl-top small,:root[data-mode="dark"] .pl-row small,:root[data-mode="dark"] .pl-title span,:root[data-mode="dark"] .pl-key,:root[data-mode="dark"] .pl-templates span{color:var(--muted)}
+:root[data-mode="dark"] .pl-scroll{border-color:var(--line)}
+:root[data-mode="dark"] .pl-row{border-bottom-color:var(--line);--ink:#cbd5e1;--fill:rgba(148,163,184,.16)}
+:root[data-mode="dark"] .pl-row>div:first-child{background:var(--card)}
+:root[data-mode="dark"] .pl-axis,:root[data-mode="dark"] .pl-axis>div:first-child{background:#182030;color:var(--muted)}
+:root[data-mode="dark"] .pl-track,:root[data-mode="dark"] .pl-lines i{border-left-color:var(--line)}
+:root[data-mode="dark"] .pl-row[data-phase=完成]{--ink:#6ee7b7;--fill:rgba(16,185,129,.18)}
+:root[data-mode="dark"] .pl-row[data-phase=进行中]{--ink:#93c5fd;--fill:rgba(59,130,246,.2)}
+:root[data-mode="dark"] .pl-row:is([data-phase=即将开始],[data-phase=今天截止]){--ink:#fcd34d;--fill:rgba(245,158,11,.2)}
+:root[data-mode="dark"] .pl-row[data-phase=逾期]{--ink:#fda4af;--fill:rgba(244,63,94,.2)}
+:root[data-mode="dark"] .pl-templates [data-use],:root[data-mode="dark"] .pl-templates [data-copy]{background:var(--accent-soft);color:var(--accent-strong);border-color:var(--line)}

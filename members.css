@@ -32,3 +32,23 @@ dialog:has(.mb-wrap){width:min(1140px,97vw);max-width:97vw;max-height:92dvh;padd
 .ot-home button[onclick*="projects"]{color:#116b54;background:#e2f7ef;border:1px solid #b0e4d6}
 .ot-home button[onclick*="tools(3)"]{color:#915405;background:#fff4de;border:1px solid #f5d7a2}
 @media(max-width:840px){.mb-fields{grid-template-columns:1fr 1fr}.mb-fields label:first-child{grid-column:1/-1}.mb-table td:nth-child(2),.mb-table th:nth-child(2){position:sticky;left:0;background:#f6f9ff;min-width:128px}.mb-table td:nth-child(2) input{width:126px!important}.ot-home{flex-wrap:wrap}}
+:root[data-mode="dark"] .mb-wrap{color:var(--ink)}
+:root[data-mode="dark"] .mb-sub,:root[data-mode="dark"] .mb-table small,:root[data-mode="dark"] .mb-wrap label{color:var(--muted)}
+:root[data-mode="dark"] .mb-links button{color:var(--accent)}
+:root[data-mode="dark"] .mb-wrap :is(input:not([type=checkbox]),select,textarea){background:#0c111a;border-color:var(--line);color:var(--ink)}
+:root[data-mode="dark"] .mb-wrap input[readonly]{background:rgba(59,130,246,.14);color:#93c5fd}
+:root[data-mode="dark"] .mb-list button{background:rgba(255,255,255,.04);border-color:var(--line);color:var(--muted)}
+:root[data-mode="dark"] .mb-list b{color:var(--ink)}
+:root[data-mode="dark"] .mb-todo{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.22)}
+:root[data-mode="dark"] .mb-todo button{border-bottom-color:rgba(245,158,11,.18);color:var(--ink)}
+:root[data-mode="dark"] .mb-todo b,:root[data-mode="dark"] .mb-msg,:root[data-mode="dark"] .mb-urgent{color:#fbbf24}
+:root[data-mode="dark"] .mb-todo span{color:var(--muted)}
+:root[data-mode="dark"] .mb-table{border-color:var(--line)}
+:root[data-mode="dark"] .mb-table :is(td,th){border-bottom-color:var(--line)}
+:root[data-mode="dark"] .mb-table th,:root[data-mode="dark"] .mb-bar{background:#131924;color:var(--muted);border-bottom-color:var(--line)}
+:root[data-mode="dark"] .mb-table tr[data-state=完成]{background:rgba(16,185,129,.12);color:#6ee7b7}
+:root[data-mode="dark"] .mb-table tr:is([data-state=今天截止],[data-state=逾期]){background:rgba(245,158,11,.12);color:#fcd34d}
+:root[data-mode="dark"] .mb-table tr:is([data-state=进行中],[data-state=即将开始]){background:rgba(59,130,246,.12);color:#93c5fd}
+:root[data-mode="dark"] .ot-home button[onclick*="projects"]{color:#7dd3fc;background:rgba(14,165,233,.14);border-color:rgba(56,189,248,.28)}
+:root[data-mode="dark"] .ot-home button[onclick*="tools(3)"]{color:#fcd34d;background:rgba(245,158,11,.14);border-color:rgba(251,191,36,.28)}
+@media(max-width:840px){:root[data-mode="dark"] .mb-table td:nth-child(2),:root[data-mode="dark"] .mb-table th:nth-child(2){background:#131924}}
