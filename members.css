@@ -49,6 +49,5 @@ dialog:has(.mb-wrap){width:min(1140px,97vw);max-width:97vw;max-height:92dvh;padd
 :root[data-mode="dark"] .mb-table tr[data-state=完成]{background:rgba(16,185,129,.12);color:#6ee7b7}
 :root[data-mode="dark"] .mb-table tr:is([data-state=今天截止],[data-state=逾期]){background:rgba(245,158,11,.12);color:#fcd34d}
 :root[data-mode="dark"] .mb-table tr:is([data-state=进行中],[data-state=即将开始]){background:rgba(59,130,246,.12);color:#93c5fd}
-:root[data-mode="dark"] .ot-home button[onclick*="projects"]{color:#7dd3fc;background:rgba(14,165,233,.14);border-color:rgba(56,189,248,.28)}
-:root[data-mode="dark"] .ot-home button[onclick*="tools(3)"]{color:#fcd34d;background:rgba(245,158,11,.14);border-color:rgba(251,191,36,.28)}
+:root[data-mode="dark"] .ot-home button[onclick*="projects"],:root[data-mode="dark"] .ot-home button[onclick*="tools(3)"]{color:#ffffff;background:#212834;border-color:rgba(255,255,255,.2)}
 @media(max-width:840px){:root[data-mode="dark"] .mb-table td:nth-child(2),:root[data-mode="dark"] .mb-table th:nth-child(2){background:#131924}}
