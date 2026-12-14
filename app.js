@@ -11,6 +11,9 @@
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
   const ODM_OWNERS = ['Louie', 'Michael', 'Daniel'];
+  const tabTitles = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', meetings: '会议记录', discussions: 'ODM 内部讨论区' };
+  const guestSections = ['odm', 'rules', 'discussions', 'meetings'];
+  const guestFileLimit = 2 * 1024 * 1024;
   const RULE_CATS = ['常用链接', 'AI', '业务与流程', '商务规范', '账号与地址'];
   const normRuleCat = c => ({
     '常用链接与模板': '常用链接',
@@ -82,6 +85,7 @@
     vpnGuides: [],
     meetings: [], meetingReady: false, meetingError: false,
     teamDiscussions: [],
+    guestRecords: [], guestStatus: '',
     sha: '',
     updatedAt: '',
     busy: false,
@@ -426,7 +430,9 @@
     return out;
   }
   function utf8ToB64(str) {
-    const bytes = new TextEncoder().encode(str);
+    return bytesToB64(new TextEncoder().encode(str));
+  }
+  function bytesToB64(bytes) {
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) {
       bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -798,7 +804,7 @@
   }
   function renderLogin(){
     window.ODMMember.login(appEl,enterAccount,()=>{
-      state.guest=true;state.tab='catalog';state.query='';render();
+      state.guest=true;state.tab='home';state.query='';state.catOnlyNoted=false;render();
     });
   }
 
@@ -1067,7 +1073,7 @@
   }
 
   function catNote(id) {
-    return String((state.catalogNotes || {})[id] || '');
+    return state.guest ? '' : String((state.catalogNotes || {})[id] || '');
   }
 
   function matchCatChip(p, val, noteText) {
@@ -1276,7 +1282,7 @@
       filtered.sort((a, b) => score(b) - score(a));
     }
     const featOpts = ['TR-069', 'PoE', '室外防水', 'Mesh', 'VPN', 'OpenWrt', '工业级'];
-    const notedCount = Object.values(state.catalogNotes || {}).filter(Boolean).length;
+    const notedCount = state.guest ? 0 : Object.values(state.catalogNotes || {}).filter(Boolean).length;
     const subDefs = CAT_SUB_FILTERS[state.catCategory] || [];
     const hasFilter = state.catCategory !== 'all' || state.catWifi !== 'all' || state.catCell !== 'all' || state.catPort !== 'all' || state.catRam !== 'all' || state.catFlash !== 'all' || state.catCert !== 'all' || state.catChip !== 'all' || state.catOnlyNoted || state.catFeats.size > 0 || state.catSubFeats.size > 0 || !!state.query.trim();
     const sel = (label, key, val, optsHtml) => `<label class="cat-field"><span>${label}</span><select class="cat-sel ${val !== 'all' ? 'is-selected' : ''}" aria-label="${label}" onchange="CudyApp.catFilter('${key}',this.value)">${optsHtml}</select></label>`;
@@ -1607,9 +1613,10 @@
   }
 
   function renderHomeTab() {
-    const odms = state.odmCustomers;
-    const rules = libraryRules();
-    const discs = state.teamDiscussions || [];
+    const guest = state.guest;
+    const odms = guest ? [] : state.odmCustomers;
+    const rules = guest ? [] : libraryRules();
+    const discs = guest ? [] : state.teamDiscussions || [];
     const openDiscs = discs.filter(d => !isDiscResolved(d.status)).length;
     const coopCount = odms.filter(r => r.status === '已合作').length;
     const followCount = odms.filter(r => r.status === '跟进中').length;
@@ -1639,7 +1646,7 @@
             <span class="team-home-search-label">搜索工作台</span>
             <kbd>Ctrl / ⌘ K</kbd>
           </button>
-          <button type="button" class="primary home-add-odm" onclick="CudyApp.editOdm('')" aria-label="新增 ODM 客户">
+          <button type="button" class="primary home-add-odm" onclick="${guest ? "CudyApp.guestLocked('新增 ODM 客户')" : "CudyApp.editOdm('')"}" aria-label="新增 ODM 客户">
             <span class="home-add-label">＋ 新增 ODM 客户</span><span class="home-add-icon" aria-hidden="true">＋</span>
           </button>
         </div>
@@ -1648,22 +1655,22 @@
       <section class="kpi-grid">
         <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','all')">
           <span class="kpi-label">ODM 客户总数</span>
-          <div class="kpi-num">${odms.length}</div>
-          <div class="kpi-sub">覆盖 ${regionStats.length} 个全球大区</div>
+          <div class="kpi-num">${guest ? '—' : odms.length}</div>
+          <div class="kpi-sub">${guest ? '仅团队可见' : `覆盖 ${regionStats.length} 个全球大区`}</div>
         </button>
         <button type="button" class="kpi-card is-won" onclick="CudyApp.openOdmPreset('all','已合作')">
           <span class="kpi-label"><span class="seg-dot d-已合作"></span>已合作</span>
-          <div class="kpi-num">${coopCount}</div>
-          <div class="kpi-sub">占客户池 ${coopPct}%</div>
+          <div class="kpi-num">${guest ? '—' : coopCount}</div>
+          <div class="kpi-sub">${guest ? '仅团队可见' : `占客户池 ${coopPct}%`}</div>
         </button>
         <button type="button" class="kpi-card is-follow" onclick="CudyApp.openOdmPreset('all','跟进中')">
           <span class="kpi-label"><span class="seg-dot d-跟进中"></span>跟进中</span>
-          <div class="kpi-num">${followCount}</div>
+          <div class="kpi-num">${guest ? '—' : followCount}</div>
           <div class="kpi-sub">活跃推进中项目</div>
         </button>
         <button type="button" class="kpi-card is-todo" onclick="CudyApp.openOdmPreset('all','待开发')">
           <span class="kpi-label"><span class="seg-dot d-待开发"></span>待开发</span>
-          <div class="kpi-num">${todoCount}</div>
+          <div class="kpi-num">${guest ? '—' : todoCount}</div>
           <div class="kpi-sub">潜力客户储备池</div>
         </button>
       </section>
@@ -1683,7 +1690,7 @@
             <div>
               <div class="module-head">
                 <span class="module-icon is-blue">▦</span>
-                <span class="stage-badge st-won">${odms.length} 家</span>
+                <span class="stage-badge st-won">${guest ? '仅开放资料' : `${odms.length} 家`}</span>
               </div>
               <div class="module-body">
                 <b>ODM 客户表</b>
@@ -1709,7 +1716,7 @@
             <div>
               <div class="module-head">
                 <span class="module-icon is-amber">§</span>
-                <span class="stage-badge st-quote">${rules.length} 条</span>
+                <span class="stage-badge st-quote">${guest ? '仅开放资料' : `${rules.length} 条`}</span>
               </div>
               <div class="module-body">
                 <b>部门资料与规范库</b>
@@ -1722,7 +1729,7 @@
             <div>
               <div class="module-head">
                 <span class="module-icon is-purple">◈</span>
-                <span class="stage-badge st-replied">${openDiscs ? `${openDiscs} 讨论中` : `${discs.length} 条`}</span>
+                <span class="stage-badge st-replied">${guest ? '仅开放资料' : openDiscs ? `${openDiscs} 讨论中` : `${discs.length} 条`}</span>
               </div>
               <div class="module-body">
                 <b>ODM 内部讨论区</b>
@@ -1747,7 +1754,7 @@
             <button type="button" class="ghost-btn" onclick="CudyApp.openOdmPreset('all','all')">查看总表 →</button>
           </div>
           <div class="region-bars">
-            ${regionStats.map(([rg, info]) => `<button type="button" class="region-bar-row" onclick="CudyApp.openOdmPreset(${esc(JSON.stringify(rg))},'all')">
+            ${guest ? '<p class="muted">客户分布仅团队可见。</p>' : regionStats.map(([rg, info]) => `<button type="button" class="region-bar-row" onclick="CudyApp.openOdmPreset(${esc(JSON.stringify(rg))},'all')">
               <span class="region-bar-name">${esc(rg)}</span>
               <span class="region-bar-track"><span class="region-bar-fill" style="width:${Math.max(8, Math.round((info.total / maxRegion) * 100))}%"></span></span>
               <span class="region-bar-val"><b>${info.total}</b> 家${info.coop ? `<em> · ${info.coop} 合作</em>` : ''}</span>
@@ -1755,6 +1762,184 @@
           </div>
         </div>
       </section>`;
+  }
+
+  let guestRequest = 0;
+  async function loadGuestMaterials() {
+    const request = ++guestRequest;
+    state.guestStatus = 'loading';
+    try {
+      const records = await window.ODMMember.guestMaterials();
+      if (!state.guest || request !== guestRequest) return;
+      state.guestRecords = records;
+      state.guestStatus = 'ready';
+    } catch {
+      if (!state.guest || request !== guestRequest) return;
+      state.guestRecords = [];
+      state.guestStatus = 'error';
+    }
+    render();
+  }
+  function renderGuestTab() {
+    const records = state.guestRecords.filter(r => r.section === state.tab &&
+      r.title.toLowerCase().includes(state.query.trim().toLowerCase()));
+    return `<div class="page-head"><div><h1>${esc(tabTitles[state.tab])}</h1><p class="muted">团队内容仅登录成员可见。你可以查看已开放的资料。</p></div></div>
+      <section class="card guest-panel">
+        <label>搜索开放资料<input type="search" id="searchInput" value="${esc(state.query)}"></label>
+        ${state.guestStatus === 'loading' ? '<p role="status">正在读取开放资料…</p>' :
+          state.guestStatus === 'error' ? '<p role="status">暂时无法读取开放资料。</p><button type="button" onclick="CudyApp.refresh()">重试</button>' :
+          records.length ? `<div class="guest-records">${guestRecordButtons(records)}</div>` :
+          `<p class="muted">${state.query ? '没有符合条件的开放资料。' : '这个栏目的资料暂未对访客开放。'}</p>`}
+      </section>`;
+  }
+
+  function guestDialog(title, body) {
+    openModal(`<div class="modal-head"><h2>${esc(title)}</h2><button type="button" onclick="this.closest('dialog').close()" aria-label="关闭">×</button></div>${body}`);
+  }
+
+  function guestRecordButtons(records) {
+    return records.map(record => `<button type="button" class="ghost-btn" onclick="CudyApp.openGuestMaterial(${esc(JSON.stringify(record.id))})">${esc(record.title)}</button>`).join('');
+  }
+
+  async function openGuestRecord(id) {
+    if (!state.guest) return;
+    guestDialog('开放资料', '<p id="guestRecordLoading" role="status">正在读取…</p>');
+    const pending = document.getElementById('guestRecordLoading');
+    try {
+      const records = await window.ODMMember.guestMaterials();
+      if (!state.guest || !pending.isConnected || !modalEl.open) return;
+      const record = records.find(item => item.id === id);
+      if (!record) {
+        guestDialog('资料未开放', '<p>该资料可能已撤回。</p>');
+        if (guestSections.includes(state.tab)) void loadGuestMaterials();
+        return;
+      }
+      guestDialog(record.title, `<div class="guest-copy">${esc(record.text)}</div>${record.file ?
+        `<a class="ghost-btn" href="${esc(window.ODMMember.guestFileUrl(record.id))}">下载 ${esc(record.file.name)}</a>` : ''}`);
+    } catch {
+      if (pending.isConnected && modalEl.open) pending.textContent = '访客资料暂不可用，请重试。';
+    }
+  }
+
+  function openGuestSearch() {
+    if (modalEl.open || !state.guest) return;
+    guestDialog('搜索工作台', '<div class="guest-panel"><label>搜索开放资料<input type="search" id="guestSearch"></label><p class="muted">产品型号也可以在产品规格库中搜索。</p><div id="guestSearchResults" class="guest-records" role="status">正在读取开放资料…</div></div>');
+    const input = document.getElementById('guestSearch');
+    const results = document.getElementById('guestSearchResults');
+    input.focus();
+    window.ODMMember.guestMaterials().then(records => {
+      if (!results.isConnected || !modalEl.open) return;
+      const update = () => {
+        const query = input.value.trim().toLowerCase();
+        const matches = records.filter(r => r.title.toLowerCase().includes(query));
+        results.innerHTML = guestRecordButtons(matches) || '<p class="muted">没有符合条件的开放资料。</p>';
+      };
+      input.addEventListener('input', update);
+      update();
+    }).catch(() => { results.textContent = '访客资料暂不可用，请重试。'; });
+  }
+
+  async function manageGuestMaterials() {
+    if (state.editor !== 'Louie' || !state.token) return;
+    guestDialog('访客可见资料', '<p id="guestManagerLoading" role="status">正在读取…</p>');
+    const pending = document.getElementById('guestManagerLoading');
+    const session = state.token;
+    try {
+      const [records] = await Promise.all([
+        window.ODMMember.guestMaterials(),
+        !state.meetingReady ? loadMeetings() : null,
+      ]);
+      if (session !== state.token || !pending.isConnected || !modalEl.open) return;
+      const list = records.map((record, index) => `<li><div><b>${esc(record.title)}</b><small>${esc(tabTitles[record.section])}</small></div>
+        <button type="button" data-edit-guest="${index}">编辑或撤回</button></li>`).join('');
+      guestDialog('访客可见资料', `<p class="muted">访客只会收到你确认开放的副本。团队原件单独保存。</p>
+        <button type="button" class="primary" id="newGuestMaterial">＋ 开放一项资料</button>
+        ${list ? `<ul class="guest-admin-list">${list}</ul>` : '<p>还没有对访客开放的资料。</p>'}`);
+      document.getElementById('newGuestMaterial').onclick = () => editGuestMaterial();
+      modalEl.querySelectorAll('[data-edit-guest]').forEach(button => {
+        button.onclick = () => editGuestMaterial(records[Number(button.dataset.editGuest)]);
+      });
+    } catch (error) {
+      if (pending.isConnected && modalEl.open) pending.textContent = error.message;
+    }
+  }
+
+  function editGuestMaterial(record = null) {
+    const sources = [
+      ...libraryRules().map(r => ({ section: 'rules', title: r.title, text: r.content, files: r.files })),
+      ...state.teamDiscussions.map(r => ({ section: 'discussions', title: r.title, text: r.content, files: r.files })),
+      ...state.meetings.map(r => ({ section: 'meetings', title: r.title, text: r.content })),
+      ...state.odmCustomers.map(r => ({ section: 'odm', title: r.name || r.company })),
+    ].filter(r => r.title);
+    guestDialog(record ? '编辑访客资料' : '开放一项资料', `<form class="form-stack guest-editor" id="guestEditor">
+      ${record ? '' : `<label>从现有资料选取（可选）<select name="source"><option value="">新建访客副本</option>
+        ${sources.map((r, i) => `<option value="${i}">${esc(tabTitles[r.section])}：${esc(r.title)}</option>`).join('')}</select></label>`}
+      <label>访客栏目<select name="section">${guestSections.map(key =>
+        `<option value="${key}" ${(record?.section ?? 'rules') === key ? 'selected' : ''}>${esc(tabTitles[key])}</option>`).join('')}</select></label>
+      <label>开放标题<input name="title" maxlength="140" required value="${esc(record?.title)}"></label>
+      <label>开放正文<textarea name="text" rows="5" maxlength="8000">${esc(record?.text)}</textarea></label>
+      ${record?.file ? `<label class="guest-check"><input type="checkbox" name="keepFile" checked> 保留已开放附件 ${esc(record.file.name)}</label>` : ''}
+      <label>从选中的资料取一个附件<select name="existing" disabled><option value="">不开放原附件</option></select></label>
+      <label>或选择一个本地文件（最多 2 MiB）<input name="file" type="file" accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.png,.jpeg,.jpg,.webp"></label>
+      <label class="guest-check"><input name="confirmed" type="checkbox" required> 我已核对标题、正文和附件，允许无需登录的访客查看或下载。</label>
+      <p role="status" class="muted"></p>
+      <div class="modal-foot"><div>${record ? '<button type="button" class="danger" id="withdrawGuest">撤回访客访问</button>' : ''}</div>
+        <div class="actions"><button type="button" id="backGuestManager">返回</button><button class="primary" type="submit">开放给访客</button></div></div>
+    </form>`);
+    const form = document.getElementById('guestEditor');
+    const fields = form.elements;
+    const status = form.querySelector('[role=status]');
+    let files = [];
+    if (fields.source) fields.source.onchange = () => {
+      const source = fields.source.value === '' ? null : sources[Number(fields.source.value)];
+      if (source) {
+        fields.section.value = source.section;
+        fields.title.value = source.title.slice(0, 140);
+        fields.text.value = typeof source.text === 'string' ? source.text.slice(0, 8000) : '';
+      }
+      files = (Array.isArray(source?.files) ? source.files : []).filter(f => f.path && f.name && f.size <= guestFileLimit);
+      fields.existing.replaceChildren(new Option('不开放原附件', ''), ...files.map((file, i) => new Option(file.name, String(i))));
+      fields.existing.disabled = !files.length;
+      fields.confirmed.checked = false;
+    };
+    document.getElementById('backGuestManager').onclick = manageGuestMaterials;
+    const submit = form.querySelector('[type=submit]');
+    const withdraw = document.getElementById('withdrawGuest');
+    const save = async remove => {
+      const session = state.token;
+      if (!session || state.editor !== 'Louie' || submit.disabled) return;
+      submit.disabled = true;
+      if (withdraw) withdraw.disabled = true;
+      try {
+        status.textContent = remove ? '正在撤回…' : '正在保存…';
+        const input = { id: record?.id ?? crypto.randomUUID(), version: record?.version ?? null };
+        if (remove) input.remove = true;
+        else {
+          Object.assign(input, { title: fields.title.value, section: fields.section.value, text: fields.text.value,
+            keepFile: fields.keepFile?.checked === true, confirmed: fields.confirmed.checked });
+          const chosen = fields.file.files[0];
+          const existing = fields.existing.value === '' ? null : files[Number(fields.existing.value)];
+          if (chosen && existing) throw Error('请在原附件和本地文件中只选择一个。');
+          const blob = chosen || (existing && await fetchTeamFileBlob(existing.path, existing.mime, existing.name, existing.parts || 1, existing.size));
+          if (blob) {
+            if (blob.size > guestFileLimit) throw Error('单个附件最大 2 MiB。');
+            input.file = { name: chosen?.name || existing.name, content: bytesToB64(new Uint8Array(await blob.arrayBuffer())) };
+          }
+        }
+        if (session !== state.token || !form.isConnected || !modalEl.open) return;
+        await window.ODMMember.changeGuestMaterial(input);
+        if (session !== state.token || !form.isConnected || !modalEl.open) return;
+        toast(remove ? '已撤回访客访问' : '已开放给访客');
+        void manageGuestMaterials();
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        submit.disabled = false;
+        if (withdraw) withdraw.disabled = false;
+      }
+    };
+    form.onsubmit = event => { event.preventDefault(); void save(false); };
+    if (withdraw) withdraw.onclick = () => { if (confirm('确认撤回访客对这项资料的访问？')) void save(true); };
   }
 
   function render() {
@@ -1776,17 +1961,17 @@
       return;
     }
     if(state.guest){
-      state.tab='catalog';
-      appEl.innerHTML=`<header class="topbar"><div class="topbar-inner"><b>Cudy · 访客</b><button onclick="CudyApp.logout()">返回登录</button></div></header>
-        <main class="container"><section class="ot-home"><b>ODM工具箱</b>
-        <button onclick="CudyApp.tools(0)">智能装柜</button><button onclick="CudyApp.tools(1)">单据核对</button>
-        <button onclick="CudyApp.tools(2)">产品选型</button>
-        <button onclick="CudyApp.tools(4)">汇率换算</button><button type="button" class="ot-translation" onclick="CudyApp.tools(5)">AI 翻译</button><button onclick="CudyApp.projects()">出货倒排试算</button></section>
-        ${renderCatalogTab().replaceAll('官网 + 备注','官网').replaceAll('内部备注','')}</main>`;
+      if (state.tab !== 'home' && !Object.hasOwn(tabTitles, state.tab)) state.tab = 'home';
+      appEl.innerHTML=`<header class="topbar"><div class="topbar-inner">
+        <div class="brand"><span class="brand-title">Cudy 工作台 · 访客</span>
+        ${state.tab !== 'home' ? `<button type="button" class="ghost-btn" onclick="CudyApp.switchTab('home')">← 返回主页</button><span class="brand-crumb">${esc(tabTitles[state.tab])}</span>` : ''}</div>
+        <div class="topbar-right"><button type="button" class="ghost-btn" onclick="CudyApp.logout()">返回登录</button></div>
+        </div></header><main class="container">
+        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab().replaceAll('官网 + 备注','官网').replaceAll('内部备注','') : renderGuestTab()}</main>`;
       appEl.querySelectorAll('[onclick]').forEach(b=>{const h=b.getAttribute('onclick');if(h.includes('catOpenNote')||h.includes('catFilter(')&&h.includes('noted'))b.remove()});
     }else{
     if (!['home', 'odm', 'catalog', 'rules', 'meetings', 'discussions'].includes(state.tab)) state.tab = 'home';
-    const tabTitle = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', meetings: '会议记录', discussions: 'ODM 内部讨论区' }[state.tab] || '';
+    const tabTitle = Object.hasOwn(tabTitles, state.tab) ? tabTitles[state.tab] : '';
     const timeLabel = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '已连接';
     appEl.innerHTML = `
       <header class="topbar">
@@ -1799,6 +1984,7 @@
             ${state.tab !== 'home' ? '<button type="button" class="ghost-btn" onclick="CudyApp.openSearch()" title="工作台搜索（Ctrl / ⌘ K）">搜索</button>' : ''}
             <button type="button" class="sync-pill sync-pill-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="资料最后修改时间 ${esc(timeLabel)} · 点击重新同步"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : state.syncError ? '同步失败，点击重试' : !state.loaded ? '等待同步' : '已同步 ↻'}</button>
             <button class="ghost-btn" onclick="CudyApp.projects()">👤 ${esc(state.editor)} · <span data-my-alerts>我的项目</span></button>
+            ${state.editor === 'Louie' ? '<button type="button" class="ghost-btn" onclick="CudyApp.manageGuestMaterials()">访客可见资料</button>' : ''}
 
             <button type="button" class="ghost-btn" onclick="CudyApp.logout()">退出</button>
           </div>
@@ -2023,9 +2209,9 @@
   }
 
   document.addEventListener('keydown', event => {
-    if (!state.token || modalEl.open || event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
+    if ((!state.token && !state.guest) || modalEl.open || event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
     event.preventDefault();
-    openTeamSearch();
+    window.CudyApp.openSearch();
   });
 
   let toolboxRequest;
@@ -2047,6 +2233,11 @@
   }
   let toolClick=0;
   window.CudyApp = {
+    openGuestMaterial: openGuestRecord,
+    manageGuestMaterials,
+    guestLocked(title) {
+      if (state.guest) guestDialog(title, '<p>此功能仅登录成员可操作。</p>');
+    },
     openAiTool(mode, date='') {
       if(!state.token || mode!=='meeting')return;
       const url=new URL(ATTACHMENT_ORIGIN);
@@ -2055,7 +2246,8 @@
       window.open(url.href,'_blank','noopener,noreferrer');
     },
     async tools(mode) {
-      if (modalEl.open||(!state.token&&!(state.guest&&[0,1,2,4,5].includes(mode))))return;
+      if (state.guest && [3, 5].includes(mode)) return window.CudyApp.guestLocked(mode === 5 ? 'AI 翻译' : '待开发');
+      if (modalEl.open||(!state.token&&!(state.guest&&[0,1,2,4].includes(mode))))return;
       const click=++toolClick, session=state.token;
       const indicator=setTimeout(()=>{if(click===toolClick) toast('正在加载工具箱…');},500);
       try {
@@ -2081,7 +2273,7 @@
         }
       });
     },
-    openSearch: openTeamSearch,
+    openSearch() { if (state.guest) openGuestSearch(); else openTeamSearch(); },
     previewMeeting,
     async downloadMailAttachment(button) {
       if (button.disabled || !state.token) return;
@@ -2113,7 +2305,13 @@
       }
     },
 
-    switchTab(tab) { state.tab = tab; state.customerId = ''; state.query = ''; if (tab === 'catalog') void ensureCatalogLoaded(); if (tab === 'meetings') void loadMeetings(); render(); },
+    switchTab(tab) {
+      state.tab = tab; state.customerId = ''; state.query = '';
+      if (tab === 'catalog') void ensureCatalogLoaded();
+      if (state.guest && guestSections.includes(tab)) void loadGuestMaterials();
+      if (!state.guest && tab === 'meetings') void loadMeetings();
+      render();
+    },
     reloadCatalog() { state.catData = null; state.catError = ''; void ensureCatalogLoaded(); render(); },
     catFilter(key, val) {
       state.catLimit = 60;
@@ -2322,6 +2520,7 @@
     openCustomer(id) { state.customerId = id; render(); },
     jumpCustomer(id) { state.tab = 'customers'; state.customerId = id; state.query = ''; render(); },
     openOdmPreset(region = 'all', status = 'all') {
+      if (state.guest) return window.CudyApp.switchTab('odm');
       state.tab = 'odm';
       state.customerId = '';
       state.query = '';
@@ -2329,13 +2528,18 @@
       state.odmStatus = status;
       render();
     },
-    refresh() { loadData(); },
+    refresh() {
+      if (!state.guest) return void loadData();
+      void loadGuestMaterials();
+      render();
+    },
     projects(){
       if(!state.token&&!state.guest)return;
       const url='./shipment.html'+(state.guest?'?guest':'');
       location.assign(url);
     },
     async logout(){
+      guestRequest++;state.guestRecords=[];state.guestStatus='';
       state.token='';state.guest=false;clearStoredToken();appEl.replaceChildren();modalEl.close();modalEl.replaceChildren();
       const end=window.ODMMember.logout();await Promise.race([end,new Promise(r=>setTimeout(r,1500))]);location.reload();
     },

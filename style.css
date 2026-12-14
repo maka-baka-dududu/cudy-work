@@ -960,3 +960,15 @@ button.minute-picker { display:grid; gap:5px; width:100%; margin:18px 0 12px; pa
 .minute-template h3,.minute-template p { margin:8px 0; }
 .minute-demo [data-msg]:empty { display:none; }
 @media(max-width:480px){dialog:has(.minute-demo){padding:17px}.minute-demo .formgrid{grid-template-columns:1fr}.minute-demo input{font-size:16px}}
+
+.guest-panel { padding:18px; }
+.guest-panel label { display:grid; gap:6px; max-width:420px; }
+.guest-records { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.guest-records button { text-align:left; white-space:normal; overflow-wrap:anywhere; }
+.guest-copy { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.75; margin-bottom:16px; }
+.guest-admin-list { margin:14px 0 0; padding:0; list-style:none; }
+.guest-admin-list li { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid #e2e8f0; }
+.guest-admin-list small { display:block; margin-top:4px; color:var(--muted); }
+.guest-admin-list b { overflow-wrap:anywhere; }
+.guest-editor .guest-check { display:flex; flex-direction:row; align-items:flex-start; gap:8px; }
+.guest-editor .guest-check input { flex:0 0 auto; width:auto; margin-top:3px; }

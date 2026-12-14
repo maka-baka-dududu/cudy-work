@@ -339,5 +339,17 @@ async function translate(input){
  if(typeof result.translation!=='string'||!result.translation.trim())throw Error('没有收到译文。');
  return result.translation;
 }
-window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh};
+async function guestMaterials() {
+ const response=await fetch(endpoint+'/guest-materials',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',cache:'no-store',signal:AbortSignal.timeout(12000)});
+ if(!response.ok)throw Error('访客资料暂不可用，请重试。');
+ const result=await response.json();
+ if(!Array.isArray(result.records))throw Error('访客资料暂不可用，请重试。');
+ return result.records;
+}
+function changeGuestMaterial(input) {
+ if(active?.user!=='Louie')throw Error('仅 Louie 可管理访客资料。');
+ return call(active.user,'guest-materials',input,active.sid);
+}
+function guestFileUrl(id) { return endpoint+'/guest-materials/'+encodeURIComponent(id); }
+window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,guestFileUrl};
 })();
