@@ -1783,10 +1783,11 @@
       r.title.toLowerCase().includes(state.query.trim().toLowerCase()));
     const isDisc = state.tab === 'discussions';
     return `<div class="page-head"><div><h1>${esc(tabTitles[state.tab])}</h1></div></div>
+      <div class="card guest-access"><strong>ODM 内部资料，你无权查看</strong><span>${isDisc ? '团队内部讨论仅登录成员可见；你可以直接在下方匿名给工作台功能提建议，或查看已开放资料。' : '经管理员开放的资料可以在下方查看，也欢迎点右上角匿名提建议。'}</span></div>
       ${isDisc ? `<section class="card guest-panel" style="margin-bottom:16px">
         <h3 style="margin:0 0 10px">💬 匿名功能反馈 / 提建议</h3>
         ${guestFeedbackFormHtml('整体体验', true)}
-      </section>` : `<div class="card guest-access"><strong>ODM 内部资料，你无权查看</strong><span>经管理员开放的资料可以在下方查看，也欢迎点右上角匿名提建议。</span></div>`}
+      </section>` : ''}
       <section class="card guest-panel">
         <label>搜索开放资料<input type="search" id="searchInput" value="${esc(state.query)}"></label>
         ${state.guestStatus === 'loading' ? '<p role="status">正在读取开放资料…</p>' :

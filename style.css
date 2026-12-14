@@ -972,3 +972,12 @@ button.minute-picker { display:grid; gap:5px; width:100%; margin:18px 0 12px; pa
 .guest-admin-list b { overflow-wrap:anywhere; }
 .guest-editor .guest-check { display:flex; flex-direction:row; align-items:flex-start; gap:8px; }
 .guest-editor .guest-check input { flex:0 0 auto; width:auto; margin-top:3px; }
+.guest-access { display:grid; gap:6px; margin-bottom:14px; padding:16px 18px; border-left:3px solid #53719d; }
+.guest-access span { color:var(--muted); }
+dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
+.meeting-tool [hidden] { display:none; }
+.meeting-tool audio { display:block; width:100%; margin-top:8px; }
+.meeting-buttons { flex-wrap:wrap; }
+.meeting-tool .guest-check { display:flex; flex-direction:row; align-items:flex-start; gap:8px; }
+.meeting-tool .guest-check input { flex:0 0 auto; width:auto; margin-top:3px; }
+.meeting-tool [data-status]:empty { display:none; }
