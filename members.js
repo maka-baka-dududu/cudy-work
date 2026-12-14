@@ -6,7 +6,7 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let active,doc={projects:[],note:''},revision=0;
 async function call(user,action,body={},sid=''){
  const r=await fetch(endpoint+'/'+encodeURIComponent(user)+'/'+action,{method:'POST',headers:{'Content-Type':'application/json',...(sid?{Authorization:'Bearer '+sid}:{})},cache:'no-store',body:JSON.stringify(body),signal:AbortSignal.timeout(action==='translate'?52000:20000)});
- const result=await r.json();
+ const result=await r.json().catch(()=>({}));
  if(!r.ok){if(r.status===401&&sid&&active?.sid===sid){forget();location.reload()}throw Error(result.error||'服务暂不可用')}
  return result;
 }
@@ -20,8 +20,10 @@ async function teamFetch(url,opts={}){
  if(!active)throw Error('请重新登录');
  const {user,sid}=active;
  const path=decodeURIComponent(new URL(url).pathname.replace(/^\/repos\/maka-baka-dududu\/cudy-work-data\/|^\//,''));
- const query=new URLSearchParams({path,method:opts.method||'GET'});
- const res=await fetch(endpoint+'/'+user+'/team?'+query,{method:'POST',cache:'no-store',signal:opts.signal,headers:{Authorization:'Bearer '+sid,'Content-Type':'application/json'},body:opts.body||'{}'});
+ const method=opts.method||'GET';
+ const query=new URLSearchParams({path,method});
+ const signal=opts.signal||AbortSignal.timeout(method==='PUT'?45000:25000);
+ const res=await fetch(endpoint+'/'+user+'/team?'+query,{method:'POST',cache:'no-store',signal,headers:{Authorization:'Bearer '+sid,'Content-Type':'application/json'},body:opts.body||'{}'});
  if(res.status===401&&active?.sid===sid){forget();location.reload()}
  return res;
 }

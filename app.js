@@ -627,6 +627,7 @@
     if (state.tab === 'meetings' || document.getElementById('teamSearchInput')) void loadMeetings();
     state.busy = true;
     if (!silent) render();
+    let unchanged = false;
     try {
       const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${DATA_PATH}?ref=main&t=${Date.now()}`;
       let parsed, sha;
@@ -641,6 +642,11 @@
             return data;
           };
           const data = await read(request);
+          if (silent && state.loaded && data?.sha && data.sha === state.sha && !state.syncError) {
+            sha = data.sha;
+            unchanged = true;
+            break;
+          }
           let b64 = data?.content;
           if (!b64 && data?.git_url) b64 = (await read(ghApi(data.git_url, {signal:AbortSignal.timeout(15000)})))?.content;
           if (!b64 || !data?.sha) throw new SyntaxError();
@@ -663,6 +669,11 @@
       }
       if (session !== state.token) return;
       state.syncError = '';
+      lastSync = Date.now();
+      if (unchanged) {
+        void loadGuestFeedbacks();
+        return true;
+      }
       state.sha = sha;
       state.customers = Array.isArray(parsed.customers) ? parsed.customers : [];
       state.odmCustomers = Array.isArray(parsed.odmCustomers) ? parsed.odmCustomers : [];
@@ -670,7 +681,6 @@
       state.teamRules = Array.isArray(parsed.teamRules) ? parsed.teamRules : [];
       state.teamDiscussions = Array.isArray(parsed.teamDiscussions) ? parsed.teamDiscussions : [];
       state.updatedAt = parsed.updatedAt || '';
-      lastSync = Date.now();
       state.loaded = true;
       void loadGuestFeedbacks();
       return true;
@@ -681,7 +691,7 @@
     } finally {
       if (session === state.token) {
         state.busy = false;
-        render();
+        if (!unchanged) render();
       }
     }
   }
@@ -761,7 +771,8 @@
           body: JSON.stringify({ message: msg, content, branch: 'main' }),
         });
       } catch (error) {
-        if (attempt === 2 || !(error instanceof TypeError)) throw error;
+        const retriable = error instanceof TypeError || error?.name === 'TimeoutError' || error?.name === 'AbortError';
+        if (attempt === 2 || !retriable) throw error;
       }
       if (result?.ok) return;
       if (result && ![409, 422, 502, 503, 504].includes(result.status)) {
@@ -1087,7 +1098,7 @@
     state.catLoading = true;
     state.catError = '';
     try {
-      const r = await fetch('./cudy-catalog.json?v=32', { cache: 'no-cache' });
+      const r = await fetch('./cudy-catalog.json?v=32', { cache: 'force-cache', signal: AbortSignal.timeout(20000) });
       if (!r.ok) throw new Error(`产品规格库加载失败（HTTP ${r.status}）`);
       const d = await r.json();
       if (!Array.isArray(d?.products)) throw new Error('产品规格库格式无效');
@@ -1864,8 +1875,10 @@
     try {
       const res = await window.ODMMember.guestFeedback({ action: 'list' });
       if (state.guest || !state.token) return;
-      state.guestFeedbacks = Array.isArray(res?.records) ? res.records : [];
-      if (state.tab === 'discussions' || state.tab === 'home') render();
+      const next = Array.isArray(res?.records) ? res.records : [];
+      const changed = JSON.stringify(next) !== JSON.stringify(state.guestFeedbacks || []);
+      state.guestFeedbacks = next;
+      if (changed && (state.tab === 'discussions' || state.tab === 'home')) render();
     } catch { /* ignore background feedback fetch error */ }
   }
 
@@ -2576,7 +2589,7 @@
       const ext = (full.match(/\.([a-z0-9]+)(?:\?|$)/i)?.[1] || 'png').toLowerCase();
       const fname = `${String(p.model || p.id).replace(/[^a-zA-Z0-9._-]+/g, '_')}.${ext}`;
       try {
-        const res = await fetch(full);
+        const res = await fetch(full, { signal: AbortSignal.timeout(25000) });
         if (!res.ok) throw new Error('http');
         const blob = await res.blob();
         const obj = URL.createObjectURL(blob);
@@ -2645,7 +2658,7 @@
       const fname = rawName.toLowerCase().endsWith('.pdf') ? rawName : `${rawName}.pdf`;
       toast(`正在下载 ${fname}…`);
       try {
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: AbortSignal.timeout(25000) });
         if (!res.ok) throw new Error('http');
         const blob = await res.blob();
         const obj = URL.createObjectURL(blob);
