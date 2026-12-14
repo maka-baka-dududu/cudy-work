@@ -3,14 +3,14 @@
 const endpoint='https://cudy-odm-members.louie-zhuo-lv.workers.dev';
 const encode=new TextEncoder(),cache='odm.member.v1';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let active,doc={projects:[],note:''},revision=0;
+let active,doc={projects:[],note:''},revision=0,userTheme='blue';
 async function call(user,action,body={},sid=''){
  const r=await fetch(endpoint+'/'+encodeURIComponent(user)+'/'+action,{method:'POST',headers:{'Content-Type':'application/json',...(sid?{Authorization:'Bearer '+sid}:{})},cache:'no-store',body:JSON.stringify(body),signal:AbortSignal.timeout(action==='translate'?52000:20000)});
  const result=await r.json().catch(()=>({}));
  if(!r.ok){if(r.status===401&&sid&&active?.sid===sid){forget();location.reload()}throw Error(result.error||'服务暂不可用')}
  return result;
 }
-function forget(){active=null;doc={projects:[],note:''};try{sessionStorage.removeItem(cache)}catch{}}
+function forget(){active=null;doc={projects:[],note:''};userTheme='blue';try{sessionStorage.removeItem(cache)}catch{}}
 async function derive(user,pass){
  const key=await crypto.subtle.importKey('raw',encode.encode(pass),'PBKDF2',false,['deriveBits']);
  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:encode.encode('Cudy-ODM-v1/'+user.toLowerCase()),iterations:600000},key,256));
@@ -31,9 +31,9 @@ async function start(session,enter){
  const {user,sid}=session;
  const result=await call(user,'read',{},sid);
  session={user,sid};
- active=session;doc=result.data;revision=result.revision;
+ active=session;doc=result.data;revision=result.revision;userTheme=result.theme||'blue';
  try{sessionStorage.setItem(cache,JSON.stringify(session))}catch{}
- enter(result.user,sid);
+ enter(result.user,sid,userTheme);
 }
 async function restore(enter){
  let session;try{session=JSON.parse(sessionStorage.getItem(cache))}catch{}
@@ -376,5 +376,11 @@ async function changePassword(oldPass,newPass) {
  }
  return res;
 }
-window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,guestFileUrl,submitGuestFeedback,guestFeedback,changePassword};
+function getTheme(){return userTheme||'blue'}
+async function setTheme(theme){
+ userTheme=theme||'blue';
+ if(!active)return {ok:true,theme:userTheme};
+ return call(active.user,'theme',{theme:userTheme},active.sid);
+}
+window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,guestFileUrl,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
 })();

@@ -15,6 +15,32 @@
   const guestSections = ['odm', 'rules', 'discussions', 'meetings'];
   const guestFileLimit = 2 * 1024 * 1024;
   const GUEST_FB_FEATURES = ['整体体验', '产品选型目录', '实用工具箱', '汇率换算', '装柜 / 托盘计算', '对账工具', 'AI 翻译', '会议纪要', '访客模式', '其他功能'];
+  const WORK_THEMES = [
+    { id: 'blue', name: '经典蓝', color: '#2563eb' },
+    { id: 'emerald', name: '森系绿', color: '#059669' },
+    { id: 'violet', name: '星云紫', color: '#7c3aed' },
+    { id: 'amber', name: '暖阳橙', color: '#d97706' },
+    { id: 'rose', name: '玫瑰粉', color: '#e11d48' },
+    { id: 'slate', name: '极简黑', color: '#1e293b' },
+  ];
+  const validTheme = id => WORK_THEMES.some(t => t.id === id) ? id : 'blue';
+  function themeCacheKey(name = state.editor) {
+    return `cudy_theme_v1_${String(name || 'guest').toLowerCase()}`;
+  }
+  function applyTheme(id, { persistRemote = false } = {}) {
+    const next = validTheme(id);
+    state.theme = next;
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem(themeCacheKey(), next); } catch {}
+    document.querySelectorAll('.ud-swatch[data-theme-id]').forEach(el => {
+      const on = el.dataset.themeId === next;
+      el.classList.toggle('is-active', on);
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (persistRemote && !state.guest && state.token) {
+      window.ODMMember.setTheme(next).catch(() => {});
+    }
+  }
   const CAT_COUNTRIES = [
     { id: 'EU', name: '欧洲（欧盟 EU）', tz: 'Europe/Berlin', city: '中欧', bands4g: 'B1/B3/B7/B8/B20/B28/B38', bands5g: 'n1/n3/n28/n78', plug: '欧规 Type C/F · 230V', cert: 'CE + RoHS + REACH', matchCert: 'CE', matchBands: ['b20', 'b28', 'b3', 'b7'], tip: '4G/5G 机型优先选欧版（含 B20/B28）' },
     { id: 'UK', name: '英国（UK）', tz: 'Europe/London', city: '伦敦', bands4g: 'B1/B3/B7/B8/B20/B28/B32', bands5g: 'n1/n28/n78', plug: '英规 Type G · 230V', cert: 'UKCA / CE', matchCert: 'CE', matchBands: ['b20', 'b28', 'b3'], tip: '需配英规三脚插头，欧版模组通用' },
@@ -123,7 +149,7 @@
   }
 
   const state = {
-    token: "", guest:false, guestName: '',
+    token: "", guest:false, guestName: '', theme: 'blue',
     editor: "",
     tab: 'home',
     customerId: '',
@@ -889,8 +915,11 @@
     return (history || []).reduce((a, b) => (b.date > a ? b.date : a), '');
   }
 
-  function enterAccount(name,token){
+  function enterAccount(name,token,remoteTheme=''){
     state.editor=name;state.guest=false;state.token=token;state.tab='home';
+    let cached = '';
+    try { cached = localStorage.getItem(themeCacheKey(name)) || ''; } catch {}
+    applyTheme(remoteTheme || cached || 'blue');
     void loadData();
   }
   function renderLogin(){
@@ -2201,6 +2230,15 @@
             <small>${esc(roleLabel)}</small>
           </div>
         </div>
+        <div class="ud-section ud-theme-sec">
+          <div class="ud-sec-head">
+            <span>🎨 个人主题色</span>
+            <small class="muted" style="font-weight:400">自动记住</small>
+          </div>
+          <div class="ud-theme-row" role="group" aria-label="选择个人主题色">
+            ${WORK_THEMES.map(t => `<button type="button" class="ud-swatch ${state.theme === t.id ? 'is-active' : ''}" data-theme-id="${t.id}" aria-pressed="${state.theme === t.id ? 'true' : 'false'}" title="${esc(t.name)}" style="--sw:${t.color}" onclick="event.stopPropagation();CudyApp.setTheme(${esc(JSON.stringify(t.id))})"><span class="sr-only">${esc(t.name)}</span></button>`).join('')}
+          </div>
+        </div>
         <div class="ud-section">
           <div class="ud-sec-head">
             <span>🔔 个人消息${unreadCnt ? ` (${unreadCnt})` : ''}</span>
@@ -2593,6 +2631,12 @@
         }
       });
     },
+    setTheme(id) {
+      const t = WORK_THEMES.find(x => x.id === id);
+      if (!t) return;
+      applyTheme(t.id, { persistRemote: true });
+      toast(`已切换为「${t.name}」并同步到你的账号`);
+    },
     toggleUserMenu() {
       const dd = document.getElementById('userMenuDropdown');
       const btn = document.getElementById('userMenuBtn');
@@ -2983,7 +3027,7 @@
     },
     async logout(){
       guestRequest++;state.guestRecords=[];state.guestStatus='';
-      state.token='';state.guest=false;state.guestName='';clearStoredToken();appEl.replaceChildren();modalEl.close();modalEl.replaceChildren();
+      state.token='';state.guest=false;state.guestName='';state.theme='blue';delete document.documentElement.dataset.theme;clearStoredToken();appEl.replaceChildren();modalEl.close();modalEl.replaceChildren();
       const end=window.ODMMember.logout();await Promise.race([end,new Promise(r=>setTimeout(r,1500))]);location.reload();
     },
     custFilter(kind, value) {
