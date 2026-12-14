@@ -4,40 +4,45 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>CudyODM客户工作台</title>
+  <title>Cudy ODM部门工作台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 500'%3E%3Crect width='500' height='500' rx='120' fill='%23008CFF'/%3E%3Cpath fill='%23FFF' fill-rule='evenodd' d='M329.5 178Q299.3 147.8 256.6 147.8T183.8 178Q153.7 208.3 153.7 251t30.1 73q30.2 30.2 72.8 30.2t72.9-30.2L378 372.6Q327.7 423 256.6 423t-121.3-50.4Q85 322.2 85 251t50.3-121.6Q185.5 79 256.6 79t121.4 50.4Z'/%3E%3C/svg%3E">
   <script>try{if(localStorage.getItem('cudy_color_mode_v1')==='dark')document.documentElement.dataset.mode='dark';var t=localStorage.getItem('cudy_last_theme_v1');if(t)document.documentElement.dataset.theme=t;}catch{}</script>
   <link rel="preconnect" href="https://cudy-odm-members.louie-zhuo-lv.workers.dev" crossorigin>
-  <script src="./members.js?v=11" defer></script>
+  <script src="./members.js?v=12" defer></script>
   <script src="./meeting.js?v=1" defer></script>
-  <script src="./app.js?v=122" defer onerror="window.showStartupRetry?.()"></script>
-  <link rel="stylesheet" href="./style.css?v=82">
+  <script src="./app.js?v=123" defer onerror="window.showStartupRetry?.()"></script>
+  <link rel="stylesheet" href="./style.css?v=83">
   <link rel="stylesheet" href="./members.css?v=3">
 </head>
 <body>
   <div id="app">
     <main class="boot-stage" id="bootStage">
+      <canvas class="boot-particles" id="bootParticles" aria-hidden="true"></canvas>
       <div class="boot-grid" aria-hidden="true"></div>
       <div class="boot-aura" aria-hidden="true"></div>
       <div class="boot-core">
-        <div class="boot-emblem" aria-hidden="true">
-          <div class="boot-emblem-sheen"></div>
-          <svg class="boot-svg" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <div class="boot-emblem-wrap" aria-hidden="true">
+          <svg class="boot-orbit" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
-              <linearGradient id="bootArcGrad" x1="10" y1="10" x2="70" y2="70" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="currentColor" stop-opacity="1"/>
-                <stop offset="55%" stop-color="currentColor" stop-opacity=".45"/>
-                <stop offset="100%" stop-color="currentColor" stop-opacity=".06"/>
+              <linearGradient id="bootBlueArc" x1="12" y1="12" x2="116" y2="116" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="1"/>
+                <stop offset="50%" stop-color="#008cff" stop-opacity=".65"/>
+                <stop offset="100%" stop-color="#0066ff" stop-opacity=".05"/>
               </linearGradient>
             </defs>
-            <circle class="boot-ring-bg" cx="40" cy="40" r="30" stroke="currentColor" stroke-opacity=".14" stroke-width="1.2"/>
-            <circle class="boot-ring-outer" cx="40" cy="40" r="30" stroke="url(#bootArcGrad)" stroke-width="2" stroke-linecap="round"/>
-            <circle class="boot-ring-inner" cx="40" cy="40" r="20.5" stroke="currentColor" stroke-opacity=".42" stroke-width="1.35" stroke-dasharray="28 36 14 50" stroke-linecap="round"/>
-            <path class="boot-mark" d="M40 28.5L51.5 40L40 51.5L28.5 40L40 28.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-            <circle class="boot-dot" cx="40" cy="40" r="3.4" fill="currentColor"/>
+            <circle cx="64" cy="64" r="56" stroke="#008cff" stroke-opacity=".18" stroke-width="1.2"/>
+            <circle class="boot-ring-outer" cx="64" cy="64" r="56" stroke="url(#bootBlueArc)" stroke-width="2.2" stroke-linecap="round"/>
+            <circle class="boot-ring-inner" cx="64" cy="64" r="49" stroke="#38bdf8" stroke-opacity=".4" stroke-width="1.2" stroke-dasharray="24 44 12 60" stroke-linecap="round"/>
           </svg>
+          <div class="boot-emblem">
+            <div class="boot-emblem-sheen"></div>
+            <svg class="boot-cudy-logo" viewBox="0 0 500 500" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path fill="#FFFFFF" fill-rule="evenodd" d="M329.454,178.0266Q299.292,147.8,256.635,147.8Q213.979,147.8,183.8167,178.0266Q153.6542,208.253,153.6542,251Q153.6542,293.747,183.8167,323.973Q213.979,354.2,256.635,354.2Q299.292,354.2,329.454,323.973L378,372.622Q327.729,423,256.635,423Q185.542,423,135.2709,372.622Q85,322.245,85,251Q85,179.755,135.2709,129.3776Q185.542,79,256.635,79Q327.729,79,378,129.3776L329.454,178.0266Z"/>
+            </svg>
+          </div>
         </div>
         <div class="boot-eyebrow">CUDY · ODM WORKSPACE</div>
-        <h1 class="boot-title">团队业务工作台</h1>
+        <h1 class="boot-title">Cudy ODM部门工作台</h1>
         <div class="boot-rail" aria-hidden="true"><i></i></div>
         <p class="boot-status" id="boot-status" role="status">正在连接工作台…</p>
         <a href="./" class="boot-retry" id="boot-retry" hidden>重新加载</a>
@@ -48,6 +53,92 @@
   <dialog id="modal"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <script>
+    (function initBootParticles() {
+      const canvas = document.getElementById('bootParticles');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let w = 0, h = 0, dpr = 1, raf = 0, alive = true;
+      const pts = [];
+      const colorsDark = ['#38bdf8', '#008cff', '#60a5fa', '#bae6fd'];
+      const colorsLight = ['#008cff', '#0284c7', '#38bdf8', '#2563eb'];
+      const resize = () => {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = canvas.clientWidth || window.innerWidth;
+        h = canvas.clientHeight || window.innerHeight;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      };
+      resize();
+      const count = Math.max(42, Math.min(72, Math.round((w * h) / 17000)));
+      for (let i = 0; i < count; i++) {
+        pts.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          vx: (Math.random() - .5) * .42,
+          vy: -(0.18 + Math.random() * .55),
+          r: 1.1 + Math.random() * 2.1,
+          a: .28 + Math.random() * .58,
+          c: i % 4,
+          p: Math.random() * Math.PI * 2,
+        });
+      }
+      const draw = (t) => {
+        if (!alive) return;
+        const dark = document.documentElement.dataset.mode === 'dark';
+        const palette = dark ? colorsDark : colorsLight;
+        ctx.clearRect(0, 0, w, h);
+        const cx = w * .5, cy = h * .46;
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          if (!reduced) {
+            p.x += p.vx + Math.sin(t * .0008 + p.p) * .12;
+            p.y += p.vy;
+            if (p.y < -16) { p.y = h + 16; p.x = Math.random() * w; }
+            if (p.x < -16) p.x = w + 16;
+            if (p.x > w + 16) p.x = -16;
+          }
+          const distC = Math.hypot(p.x - cx, p.y - cy);
+          const focusBoost = distC < 260 ? 1.25 : .88;
+          const alpha = Math.min(1, p.a * focusBoost * (dark ? .95 : .78));
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = palette[p.c];
+          ctx.globalAlpha = alpha;
+          ctx.fill();
+          if (p.r > 2.2) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r * 2.6, 0, Math.PI * 2);
+            ctx.globalAlpha = alpha * .18;
+            ctx.fill();
+          }
+          for (let j = i + 1; j < pts.length; j++) {
+            const q = pts[j];
+            const d = Math.hypot(p.x - q.x, p.y - q.y);
+            if (d < 118) {
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(q.x, q.y);
+              ctx.strokeStyle = dark ? '#38bdf8' : '#008cff';
+              ctx.lineWidth = .75;
+              ctx.globalAlpha = (1 - d / 118) * (dark ? .22 : .16);
+              ctx.stroke();
+            }
+          }
+        }
+        ctx.globalAlpha = 1;
+        if (!reduced) raf = requestAnimationFrame(draw);
+      };
+      window.addEventListener('resize', resize);
+      window.stopBootParticles = () => {
+        alive = false;
+        if (raf) cancelAnimationFrame(raf);
+        window.removeEventListener('resize', resize);
+      };
+      raf = requestAnimationFrame(draw);
+    })();
     function showStartupRetry() {
       const status = document.getElementById('boot-status');
       if (!status || status.textContent !== '正在连接工作台…') return;

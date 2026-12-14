@@ -43,7 +43,7 @@ async function restore(enter){
 function login(host,enter,guest,mode='normal',name=''){
  const first=mode==='first',reset=mode==='reset';
  host.innerHTML=`<main class="login-shell"><form id="loginForm" class="login-card">
- <span class="login-badge">Cudy · ODM</span><h1>${reset?'重置成员密码':first?'设置个人密码':'团队业务工作台'}</h1>
+ <span class="login-badge">Cudy · ODM</span><h1>${reset?'重置成员密码':first?'设置个人密码':'Cudy ODM部门工作台'}</h1>
  <p>${reset?'仅限管理员。重置后旧密码和所有会话失效，个人项目保留。':first?'请设置新的个人密码，下次用英文名和新密码登录。':'团队成员请用英文名和密码登录；访客可填写称呼（选填，留空为匿名）后直接点「访客」进入，方便留言时区分是谁的反馈。'}</p>
  <label>${mode==='normal'?'姓名 / 访客称呼':'英文名'}<input name="name" autocomplete="username" maxlength="30" value="${esc(name)}" placeholder="${mode==='normal'?'团队成员填英文名；访客可填昵称或留空':'例如 Louie'}" ${mode==='normal'?'':'required'}></label>
  <label>${reset?'管理员密码':first?'初始密码或临时密码':'个人密码'}<input name="password" type="password" autocomplete="${reset?'off':'current-password'}" ${mode==='normal'?'':'required'}></label>

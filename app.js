@@ -1807,7 +1807,7 @@
       <section class="home-hero">
         <div>
           <span class="eyebrow">Cudy ODM Workspace</span>
-          <h1>团队业务工作台</h1>
+          <h1>Cudy ODM部门工作台</h1>
         </div>
         <div class="actions home-hero-actions">
           <button type="button" class="team-home-search" onclick="CudyApp.openSearch()" aria-label="搜索工作台" title="搜索工作台（Ctrl / ⌘ K）">
@@ -4131,7 +4131,7 @@
   (async () => {
     clearStoredToken();
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const minBeat = reduced ? Promise.resolve() : new Promise(r => setTimeout(r, 780));
+    const minBeat = reduced ? Promise.resolve() : new Promise(r => setTimeout(r, 1050));
     let dataPromise = null;
     const restoreFlow = window.ODMMember.restore((name, token, remoteTheme) => {
       const statusEl = document.getElementById('boot-status');
@@ -4145,8 +4145,9 @@
     const stage = document.getElementById('bootStage');
     if (stage && !reduced) {
       stage.classList.add('is-leaving');
-      await new Promise(r => setTimeout(r, 230));
+      await new Promise(r => setTimeout(r, 240));
     }
+    window.stopBootParticles?.();
     render();
     appEl.classList.add('is-entering');
     setTimeout(() => appEl.classList.remove('is-entering'), 420);

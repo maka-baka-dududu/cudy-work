@@ -1714,7 +1714,7 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
   box-shadow: 0 12px 30px rgba(0, 0, 0, .65);
 }
 
-/* ==================== APP LAUNCH SPLASH (CODEX / ANTIGRAVITY STYLE) ==================== */
+/* ==================== APP LAUNCH SPLASH (CUDY BLUE PARTICLES) ==================== */
 .boot-stage {
   position: relative;
   min-height: 100dvh;
@@ -1722,182 +1722,184 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
   place-items: center;
   padding: 28px;
   overflow: hidden;
-  background: var(--bg);
+  background: radial-gradient(ellipse 85% 70% at 50% 42%, #eef6ff 0%, #f7faff 52%, #ffffff 100%);
   transition: opacity .24s cubic-bezier(.4, 0, .2, 1), transform .24s cubic-bezier(.4, 0, .2, 1), filter .24s ease;
+}
+:root[data-mode="dark"] .boot-stage {
+  background: radial-gradient(ellipse 85% 70% at 50% 42%, #0a1830 0%, #070d18 56%, #05080f 100%);
 }
 .boot-stage.is-leaving {
   opacity: 0;
-  transform: scale(1.028);
+  transform: scale(1.03);
   filter: blur(6px);
   pointer-events: none;
+}
+.boot-particles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
 }
 .boot-grid {
   position: absolute;
   inset: 0;
-  background-image:
-    radial-gradient(circle at 1px 1px, rgba(15, 23, 42, .085) 1px, transparent 0);
+  background-image: radial-gradient(circle at 1px 1px, rgba(0, 140, 255, .13) 1px, transparent 0);
   background-size: 28px 28px;
-  -webkit-mask-image: radial-gradient(ellipse 60% 56% at 50% 48%, #000 10%, transparent 78%);
-  mask-image: radial-gradient(ellipse 60% 56% at 50% 48%, #000 10%, transparent 78%);
-  opacity: .7;
+  -webkit-mask-image: radial-gradient(ellipse 58% 54% at 50% 46%, #000 10%, transparent 76%);
+  mask-image: radial-gradient(ellipse 58% 54% at 50% 46%, #000 10%, transparent 76%);
+  opacity: .55;
   pointer-events: none;
 }
 :root[data-mode="dark"] .boot-grid {
-  background-image:
-    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, .1) 1px, transparent 0);
-  opacity: .55;
+  background-image: radial-gradient(circle at 1px 1px, rgba(56, 189, 248, .16) 1px, transparent 0);
+  opacity: .48;
 }
 .boot-aura {
   position: absolute;
   width: min(560px, 92vw);
   height: min(560px, 92vw);
   border-radius: 50%;
-  background: radial-gradient(circle, var(--accent-ring) 0%, var(--accent-soft) 38%, transparent 70%);
-  filter: blur(36px);
-  opacity: .75;
-  animation: bootAuraBreathe 3.6s ease-in-out infinite;
+  background: radial-gradient(circle, rgba(0, 140, 255, .24) 0%, rgba(56, 189, 248, .1) 40%, transparent 72%);
+  filter: blur(42px);
+  opacity: .82;
+  animation: bootAuraBreathe 3.4s ease-in-out infinite;
   pointer-events: none;
 }
-:root[data-theme="gold"] .boot-aura {
-  background: radial-gradient(circle, rgba(186, 138, 48, .36) 0%, rgba(186, 138, 48, .14) 40%, transparent 72%);
+:root[data-mode="dark"] .boot-aura {
+  background: radial-gradient(circle, rgba(0, 140, 255, .36) 0%, rgba(56, 189, 248, .14) 40%, transparent 72%);
 }
 .boot-core {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  max-width: 360px;
+  max-width: 380px;
+}
+.boot-emblem-wrap {
+  position: relative;
+  width: 124px;
+  height: 124px;
+  display: grid;
+  place-items: center;
+  animation: bootEmblemIn .62s cubic-bezier(.16, 1, .3, 1) both;
+}
+.boot-orbit {
+  position: absolute;
+  inset: 0;
+  width: 124px;
+  height: 124px;
+  pointer-events: none;
 }
 .boot-emblem {
   position: relative;
-  width: 82px;
-  height: 82px;
+  width: 80px;
+  height: 80px;
   border-radius: 24px;
   display: grid;
   place-items: center;
-  color: var(--accent);
-  background: linear-gradient(155deg, rgba(255, 255, 255, .96) 0%, rgba(248, 250, 252, .88) 100%);
-  border: 1px solid rgba(15, 23, 42, .08);
+  background: linear-gradient(145deg, #00a2ff 0%, #008cff 48%, #0062e6 100%);
+  border: 1px solid rgba(255, 255, 255, .45);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .95),
-    0 18px 44px -16px rgba(15, 23, 42, .18),
-    0 0 0 1px rgba(255, 255, 255, .6);
+    inset 0 1px 1px rgba(255, 255, 255, .55),
+    0 18px 44px -10px rgba(0, 140, 255, .52),
+    0 0 0 6px rgba(0, 140, 255, .1);
   overflow: hidden;
-  animation: bootEmblemIn .62s cubic-bezier(.16, 1, .3, 1) both;
-}
-:root[data-theme="gold"] .boot-emblem {
-  background: linear-gradient(155deg, #fffdf8 0%, #f1e1bc 100%);
-  border-color: rgba(154, 110, 34, .42);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 251, 240, .96),
-    0 20px 48px -14px rgba(133, 93, 24, .36),
-    0 0 0 1px rgba(186, 138, 48, .22);
 }
 :root[data-mode="dark"] .boot-emblem {
-  background: linear-gradient(155deg, rgba(26, 33, 48, .94) 0%, rgba(15, 20, 30, .96) 100%);
-  border-color: rgba(148, 163, 184, .2);
+  border-color: rgba(125, 211, 252, .5);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .1),
-    0 24px 56px -14px rgba(0, 0, 0, .7),
-    0 0 38px -12px var(--accent-ring);
+    inset 0 1px 1px rgba(255, 255, 255, .45),
+    0 20px 52px -8px rgba(0, 140, 255, .62),
+    0 0 32px rgba(56, 189, 248, .35);
 }
-:root[data-mode="dark"][data-theme="gold"] .boot-emblem {
-  background: linear-gradient(155deg, #1f1b13 0%, #120f0a 100%);
-  border-color: rgba(214, 178, 106, .34);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 236, 194, .14),
-    0 24px 58px -14px rgba(0, 0, 0, .82),
-    0 0 42px -12px rgba(214, 178, 106, .38);
+.boot-cudy-logo {
+  width: 54px;
+  height: 54px;
+  display: block;
+  filter: drop-shadow(0 2px 6px rgba(0, 45, 120, .28));
+  animation: bootMarkPulse 2.6s ease-in-out infinite;
 }
 .boot-emblem-sheen {
   position: absolute;
   inset: -40%;
-  background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .45) 50%, transparent 62%);
-  transform: translateX(-110%);
+  background: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, .52) 50%, transparent 64%);
+  transform: translateX(-115%);
   animation: bootSheen 2.4s cubic-bezier(.4, 0, .2, 1) .15s infinite;
   pointer-events: none;
 }
-:root[data-mode="dark"] .boot-emblem-sheen {
-  background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .14) 50%, transparent 62%);
-}
-.boot-svg {
-  width: 58px;
-  height: 58px;
-  display: block;
-}
 .boot-ring-outer {
-  stroke-dasharray: 120 75;
-  transform-origin: 40px 40px;
-  animation: bootSpinCW 2.4s linear infinite;
+  stroke-dasharray: 210 150;
+  transform-origin: 64px 64px;
+  animation: bootSpinCW 2.8s linear infinite;
 }
 .boot-ring-inner {
-  transform-origin: 40px 40px;
-  animation: bootSpinCCW 4.2s linear infinite;
-}
-.boot-mark {
-  transform-origin: 40px 40px;
-  animation: bootMarkPulse 2.4s ease-in-out infinite;
-}
-.boot-dot {
-  transform-origin: 40px 40px;
-  animation: bootDotPulse 2.4s ease-in-out infinite;
+  transform-origin: 64px 64px;
+  animation: bootSpinCCW 4.6s linear infinite;
 }
 .boot-eyebrow {
-  margin-top: 22px;
-  font-size: 10.5px;
+  margin-top: 18px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: .26em;
-  color: var(--accent);
+  letter-spacing: .24em;
+  color: #0077e6;
   animation: bootFadeUp .52s cubic-bezier(.16, 1, .3, 1) .08s both;
 }
+:root[data-mode="dark"] .boot-eyebrow { color: #38bdf8; }
 .boot-title {
-  margin: 7px 0 0;
-  font-size: 21px;
-  font-weight: 700;
+  margin: 8px 0 0;
+  font-size: 23px;
+  font-weight: 750;
   letter-spacing: -.02em;
-  color: var(--ink);
-  animation: bootFadeUp .56s cubic-bezier(.16, 1, .3, 1) .15s both;
+  color: #0f172a;
+  animation: bootFadeUp .56s cubic-bezier(.16, 1, .3, 1) .14s both;
 }
+:root[data-mode="dark"] .boot-title { color: #ffffff; }
 .boot-rail {
   position: relative;
-  width: 156px;
-  height: 2px;
+  width: 168px;
+  height: 2.5px;
   margin-top: 22px;
   border-radius: 999px;
-  background: var(--line);
+  background: rgba(0, 140, 255, .16);
   overflow: hidden;
   animation: bootFadeUp .58s cubic-bezier(.16, 1, .3, 1) .2s both;
 }
+:root[data-mode="dark"] .boot-rail { background: rgba(56, 189, 248, .18); }
 .boot-rail i {
   position: absolute;
   inset: 0 auto 0 0;
-  width: 52%;
+  width: 54%;
   border-radius: 999px;
-  background: var(--bar-grad);
-  animation: bootRailGlide 1.35s cubic-bezier(.45, .05, .55, .95) infinite;
+  background: linear-gradient(90deg, #005ce6 0%, #008cff 55%, #38bdf8 100%);
+  box-shadow: 0 0 12px rgba(0, 140, 255, .65);
+  animation: bootRailGlide 1.3s cubic-bezier(.45, .05, .55, .95) infinite;
 }
 .boot-status {
   margin: 14px 0 0;
   font-size: 12.5px;
-  color: var(--muted);
+  color: #475569;
   letter-spacing: .02em;
   animation: bootFadeUp .6s cubic-bezier(.16, 1, .3, 1) .24s both;
 }
+:root[data-mode="dark"] .boot-status { color: #cbd5e1; }
 .boot-retry {
   margin-top: 14px;
   padding: 7px 16px;
   border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--card);
-  color: var(--accent);
+  border: 1px solid rgba(0, 140, 255, .32);
+  background: rgba(255, 255, 255, .92);
+  color: #0077e6;
   font-size: 12.5px;
   font-weight: 600;
   text-decoration: none;
   transition: border-color .15s, transform .15s;
 }
-.boot-retry:hover { border-color: var(--accent); transform: translateY(-1px); }
+:root[data-mode="dark"] .boot-retry { background: #161b22; color: #38bdf8; border-color: rgba(56, 189, 248, .4); }
+.boot-retry:hover { border-color: #008cff; transform: translateY(-1px); }
 
 #app.is-entering > .topbar,
 #app.is-entering > .container,
@@ -1911,7 +1913,7 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
 }
 
 @keyframes bootEmblemIn {
-  0% { opacity: 0; transform: scale(.86) translateY(8px); filter: blur(6px); }
+  0% { opacity: 0; transform: scale(.84) translateY(8px); filter: blur(6px); }
   100% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); }
 }
 @keyframes bootFadeUp {
@@ -1927,20 +1929,16 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
   to { transform: rotate(0deg); }
 }
 @keyframes bootMarkPulse {
-  0%, 100% { opacity: .82; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.06); }
-}
-@keyframes bootDotPulse {
-  0%, 100% { opacity: .75; transform: scale(.92); }
-  50% { opacity: 1; transform: scale(1.18); }
+  0%, 100% { opacity: .94; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.04); }
 }
 @keyframes bootSheen {
-  0% { transform: translateX(-120%); }
-  45%, 100% { transform: translateX(130%); }
+  0% { transform: translateX(-125%); }
+  45%, 100% { transform: translateX(135%); }
 }
 @keyframes bootAuraBreathe {
-  0%, 100% { opacity: .62; transform: scale(.96); }
-  50% { opacity: .9; transform: scale(1.05); }
+  0%, 100% { opacity: .66; transform: scale(.96); }
+  50% { opacity: .95; transform: scale(1.06); }
 }
 @keyframes bootRailGlide {
   0% { transform: translateX(-110%); }
@@ -1951,6 +1949,6 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .boot-aura, .boot-emblem, .boot-emblem-sheen, .boot-ring-outer, .boot-ring-inner, .boot-mark, .boot-dot, .boot-eyebrow, .boot-title, .boot-rail, .boot-rail i, .boot-status { animation: none !important; }
+  .boot-aura, .boot-emblem-wrap, .boot-emblem-sheen, .boot-ring-outer, .boot-ring-inner, .boot-cudy-logo, .boot-eyebrow, .boot-title, .boot-rail, .boot-rail i, .boot-status { animation: none !important; }
   .boot-stage { transition: none !important; }
 }
