@@ -116,17 +116,17 @@
     } catch { return ''; }
   }
 
-  function formatZoneClock(tz, label = '') {
+  function formatZoneClock(tz, label = '', now = new Date()) {
     try {
-      const now = new Date();
       const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: tz, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false,
+        timeZone: tz, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
       }).formatToParts(now);
       const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
-      const h = Number(map.hour || 0);
+      const h = Number(map.hour || 0) % 24;
+      const hh = String(h).padStart(2, '0');
       const isWeekend = map.weekday === 'Sat' || map.weekday === 'Sun';
       const isWork = !isWeekend && h >= 9 && h < 18;
-      return { time: `${map.hour}:${map.minute}`, isWork, isWeekend, label };
+      return { time: `${hh}:${map.minute}`, isWork, isWeekend, label };
     } catch { return null; }
   }
 
@@ -4087,18 +4087,41 @@
     if (e.key === 'Escape') window.CudyApp?.closeUserMenu?.();
   });
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.token && !state.busy && Date.now()-lastSync>30000 && !isEditingActive()) loadData(true);
-  });
-
+  let clockTickTimer = 0;
   function refreshRegionClocks() {
+    const now = new Date();
     document.querySelectorAll('.region-clock[data-tz]').forEach(el => {
-      const info = formatZoneClock(el.dataset.tz, el.dataset.tzLabel || '');
+      const label = el.dataset.tzLabel || '';
+      const info = formatZoneClock(el.dataset.tz, label, now);
       if (!info) return;
+      const key = `${info.time}|${info.isWork ? 1 : 0}`;
+      if (el.dataset.clockKey === key) return;
+      el.dataset.clockKey = key;
       el.classList.toggle('is-work', info.isWork);
-      el.innerHTML = `<i></i>${esc(info.time)} ${esc(el.dataset.tzLabel || '')}`;
+      el.title = info.isWork ? `${label}当地时间 ${info.time}（工作时间，适合联系）` : `${label}当地时间 ${info.time}（${info.isWeekend ? '周末' : '非工作时间'}）`;
+      el.innerHTML = `<i></i>${esc(info.time)} ${esc(label)}`;
     });
   }
+  function scheduleClockTick() {
+    clearTimeout(clockTickTimer);
+    const msToNextMinute = 60000 - (Date.now() % 60000) + 50;
+    clockTickTimer = setTimeout(() => {
+      refreshRegionClocks();
+      scheduleClockTick();
+    }, msToNextMinute);
+  }
+  scheduleClockTick();
+
+  const onTabReturn = () => {
+    refreshRegionClocks();
+    scheduleClockTick();
+    if (document.visibilityState === 'visible' && state.token && !state.busy && Date.now()-lastSync>30000 && !isEditingActive()) loadData(true);
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') onTabReturn();
+  });
+  window.addEventListener('focus', () => { refreshRegionClocks(); scheduleClockTick(); });
+  window.addEventListener('pageshow', () => { refreshRegionClocks(); scheduleClockTick(); });
 
   setInterval(() => {
     refreshRegionClocks();
