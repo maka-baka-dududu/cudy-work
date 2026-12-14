@@ -52,19 +52,19 @@ dialog:has(.odm-tools){padding:14px}
 .ot-dim span:nth-child(-n+8){color:#2456ae;font-weight:600}
 .ot-dim span:nth-child(n+9):nth-child(-n+12){color:#08766f;font-weight:600}
 @media(max-width:480px){.ot-dim>*{padding:5px 4px}.ot-dim{font-size:12px}.ot-picture>svg{width:106%;margin-left:-3%}}
-.ot-home{background:linear-gradient(105deg,#e4efff,#f1f9ff 55%,#f5f2ff);border-color:#c6dbfa;box-shadow:inset 4px 0 #3976dc,0 3px 9px #22457508}
-.ot-home b{display:flex;align-items:center;gap:10px;color:#163970;font-size:18px}
-.ot-home b:before{content:"";width:34px;height:34px;background:#2359bd url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' stroke='white' stroke-width='1.7' fill='none' viewBox='0 0 24 24'%3E%3Crect x='2' y='7' width='20' height='14' rx='3'/%3E%3Cpath d='M8 7V4h8v3M2 12h20M9 12v3h6v-3'/%3E%3C/svg%3E") center/21px no-repeat;border-radius:10px}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+1),.odm-tools section:nth-of-type(1){--tone:#2059bc;--pale:#e2edff;--edge:#bfd5ff}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+2),.odm-tools section:nth-of-type(2){--tone:#087566;--pale:#dcf7f0;--edge:#ace8d8}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+3),.odm-tools section:nth-of-type(3){--tone:#7041b8;--pale:#f0e7ff;--edge:#d7c5fa}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+4),.odm-tools section:nth-of-type(4){--tone:#965209;--pale:#fff2d9;--edge:#f5d7a2}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+5){--tone:#3730a3;--pale:#e6e8ff;--edge:#c3c9fc}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+6){--tone:#be185d;--pale:#fce7f3;--edge:#f9b8db}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+7){--tone:#0369a1;--pale:#e0f4fe;--edge:#a6dcf9}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+8){--tone:#475569;--pale:#f1f5f9;--edge:#cbd5e1}
-:is(.ot-home,.odm-tools nav)>button{color:var(--tone);border-color:var(--edge);background:var(--pale);min-height:38px}
-:is(.ot-home,.odm-tools nav)>button:is(:hover,[aria-pressed=true]),.odm-tools section button.primary{color:white;border-color:var(--tone);background:var(--tone)}
+.ot-home{background:rgba(255,255,255,.95);border:1px solid rgba(15,23,42,.07);border-radius:20px;padding:14px 20px;box-shadow:0 1px 2px rgba(15,23,42,.03),0 8px 22px -12px rgba(15,23,42,.08);gap:8px}
+.ot-home b{display:flex;align-items:center;gap:11px;color:#0f172a;font-size:15.5px;font-weight:700;letter-spacing:-.015em}
+.ot-home b:before{content:"";width:36px;height:36px;background:var(--avatar-grad,linear-gradient(135deg,#1d4ed8,#3b82f6));-webkit-mask:none;border-radius:11px;box-shadow:0 4px 12px -4px rgba(15,23,42,.28);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' stroke='white' stroke-width='1.75' fill='none' viewBox='0 0 24 24'%3E%3Crect x='2' y='7' width='20' height='14' rx='3'/%3E%3Cpath d='M8 7V4h8v3M2 12h20M9 12v3h6v-3'/%3E%3C/svg%3E"),var(--avatar-grad,linear-gradient(135deg,#1d4ed8,#3b82f6));background-position:center;background-size:19px 19px,100% 100%;background-repeat:no-repeat}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+1),.odm-tools section:nth-of-type(1){--tone:#1d4ed8;--pale:#f0f6ff;--edge:#d6e6ff}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+2),.odm-tools section:nth-of-type(2){--tone:#047857;--pale:#eefbf6;--edge:#c8f0e1}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+3),.odm-tools section:nth-of-type(3){--tone:#6d28d9;--pale:#f6f2ff;--edge:#e4d8fe}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+4),.odm-tools section:nth-of-type(4){--tone:#b45309;--pale:#fff9eb;--edge:#fae3b4}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+5){--tone:#4338ca;--pale:#f1f2ff;--edge:#d8dcfe}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+6){--tone:#be185d;--pale:#fdf2f8;--edge:#fbd0e8}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+7){--tone:#0369a1;--pale:#f0f9ff;--edge:#cdeafd}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+8){--tone:#475569;--pale:#f8fafc;--edge:#e2e8f0}
+:is(.ot-home,.odm-tools nav)>button{color:var(--tone);border:1px solid var(--edge);background:var(--pale);min-height:36px;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:600;letter-spacing:-.005em;transition:transform .15s ease,background .15s ease,color .15s ease,border-color .15s ease,box-shadow .15s ease}
+:is(.ot-home,.odm-tools nav)>button:is(:hover,[aria-pressed=true]),.odm-tools section button.primary{color:white;border-color:var(--tone);background:var(--tone);transform:translateY(-1px);box-shadow:0 6px 14px -6px var(--tone)}
 .odm-tools section button.primary:hover{filter:brightness(.9)}
 .odm-tools section :is(input,textarea):focus{border-color:var(--tone);box-shadow:0 0 0 3px var(--pale)}
 .odm-tools section .ot-box{border-color:var(--edge)}
