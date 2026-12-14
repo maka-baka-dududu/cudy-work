@@ -76,8 +76,8 @@
     if (/中东|非|迪拜|mea/i.test(r)) return { tz: 'Asia/Dubai', label: '迪拜' };
     if (/日本|日韩|东亚/i.test(r)) return { tz: 'Asia/Tokyo', label: '东京' };
     if (/澳洲|澳新|大洋洲/i.test(r)) return { tz: 'Australia/Sydney', label: '悉尼' };
+    if (/东南亚|亚太|apac/i.test(r)) return { tz: 'Asia/Singapore', label: '新加坡' };
     if (/南亚|印|巴基斯坦/i.test(r)) return { tz: 'Asia/Kolkata', label: '南亚' };
-    if (/东南亚|亚太|apac/i.test(r)) return { tz: 'Asia/Singapore', label: '亚太' };
     if (/中国|国内|台湾|香港/i.test(r)) return { tz: 'Asia/Shanghai', label: '北京' };
     return null;
   }
@@ -2229,6 +2229,41 @@
     </div>`;
   }
 
+  function renderSiteFooter(guest = false) {
+    return `<footer class="site-footer">
+      <div class="site-footer-inner">
+        <div class="sf-grid">
+          <div class="sf-brand">
+            <div class="sf-logo"><span class="sf-mark" aria-hidden="true">C</span><b>Cudy ODM Workspace</b></div>
+            <p class="sf-desc">多酷科技 · ODM 业务部内部协同与 AI 提效平台。<br>聚焦全球网通 ODM 客户推进、全系硬件选型、商务交付与团队知识沉淀。</p>
+            <div class="sf-tags">
+              <span>全链路权限隔离</span>
+              <span>AI 效率引擎</span>
+              <span>全员实时协同</span>
+            </div>
+          </div>
+          <div class="sf-col">
+            <h4>常用入口</h4>
+            <button type="button" onclick="CudyApp.switchTab('home')">工作台主页</button>
+            <button type="button" onclick="CudyApp.switchTab('catalog')">产品规格库（452 款）</button>
+            <button type="button" onclick="CudyApp.switchTab('rules')">部门资料与规范库</button>
+            <a href="https://www.cudy.com" target="_blank" rel="noopener noreferrer">Cudy 官方网站 ↗</a>
+          </div>
+          <div class="sf-col">
+            <h4>开发与维护</h4>
+            <p class="sf-meta"><b>策划与开发：</b>Louie（吕卓）· Cudy ODM 业务部</p>
+            <p class="sf-meta"><b>技术架构：</b>Cloudflare Workers · 私有云数据仓 · AI 工具链</p>
+            <p class="sf-meta"><b>反馈渠道：</b>${guest ? '<button type="button" class="sf-inline-btn" onclick="CudyApp.openGuestFeedback()">点此给工作台提建议 →</button>' : '<button type="button" class="sf-inline-btn" onclick="CudyApp.switchTab(\'discussions\')">前往 ODM 内部讨论区 →</button>'}</p>
+          </div>
+        </div>
+        <div class="sf-bottom">
+          <span>© 2026 Cudy ODM Workspace · Designed &amp; Built by Louie</span>
+          <span class="sf-status"><i></i>云端协同运行中 · ${guest ? '访客演示模式' : '团队成员模式'}</span>
+        </div>
+      </div>
+    </footer>`;
+  }
+
   function render() {
     if (!state.token && !state.guest) {
       guideVersion++;
@@ -2254,7 +2289,7 @@
         ${state.tab !== 'home' ? `<button type="button" class="ghost-btn" onclick="CudyApp.switchTab('home')">← 返回主页</button><span class="brand-crumb">${esc(tabTitles[state.tab])}</span>` : ''}</div>
         <div class="topbar-right"><button type="button" class="primary" onclick="CudyApp.openGuestFeedback()">💬 提建议 / 反馈</button><button type="button" class="ghost-btn" onclick="CudyApp.logout()">返回登录</button></div>
         </div></header><main class="container">
-        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab().replaceAll('官网 + 备注','官网').replaceAll('内部备注','') : renderGuestTab()}</main>`;
+        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab().replaceAll('官网 + 备注','官网').replaceAll('内部备注','') : renderGuestTab()}</main>${renderSiteFooter(true)}`;
       appEl.querySelectorAll('[onclick]').forEach(b=>{const h=b.getAttribute('onclick');if(h.includes('catOpenNote')||h.includes('catFilter(')&&h.includes('noted'))b.remove()});
     }else{
     if (!['home', 'odm', 'catalog', 'rules', 'meetings', 'discussions'].includes(state.tab)) state.tab = 'home';
@@ -2277,7 +2312,8 @@
       <main class="container">
         ${state.syncError && !state.busy ? `<div role="alert" class="card" style="padding:14px;color:#92400e;background:#fffbeb">${esc(state.syncError)}。${state.loaded ? '当前展示上次成功读取的数据。' : ''} <button class="ghost-btn" onclick="CudyApp.refresh()">重新同步</button></div>` : ''}
         ${!state.loaded && ['home','odm','rules','discussions'].includes(state.tab) ? (state.busy ? '<div class="card empty">正在同步团队资料…</div>' : '') : state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'meetings' ? renderMeetingsTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
-      </main>`;
+      </main>
+      ${renderSiteFooter(false)}`;
     window.ODMMember.refresh();
     }
     modalEl.dispatchEvent(new Event('team-data-updated'));
