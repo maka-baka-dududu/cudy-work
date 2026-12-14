@@ -351,5 +351,15 @@ function changeGuestMaterial(input) {
  return call(active.user,'guest-materials',input,active.sid);
 }
 function guestFileUrl(id) { return endpoint+'/guest-materials/'+encodeURIComponent(id); }
-window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,guestFileUrl};
+async function submitGuestFeedback(input) {
+ const response=await fetch(endpoint+'/guest-feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input||{}),cache:'no-store',signal:AbortSignal.timeout(12000)});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok)throw Error(result.error||'留言提交失败，请重试。');
+ return result;
+}
+function guestFeedback(input={action:'list'}) {
+ if(!active)throw Error('请重新登录');
+ return call(active.user,'guest-feedback',input,active.sid);
+}
+window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,guestFileUrl,submitGuestFeedback,guestFeedback};
 })();

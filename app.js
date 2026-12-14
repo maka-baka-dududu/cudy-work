@@ -14,6 +14,7 @@
   const tabTitles = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', meetings: '会议记录', discussions: 'ODM 内部讨论区' };
   const guestSections = ['odm', 'rules', 'discussions', 'meetings'];
   const guestFileLimit = 2 * 1024 * 1024;
+  const GUEST_FB_FEATURES = ['整体体验', '产品选型目录', '实用工具箱', '汇率换算', '装柜 / 托盘计算', '对账工具', 'AI 翻译', '会议纪要', '访客模式', '其他功能'];
   const RULE_CATS = ['常用链接', 'AI', '业务与流程', '商务规范', '账号与地址'];
   const normRuleCat = c => ({
     '常用链接与模板': '常用链接',
@@ -85,6 +86,7 @@
     vpnGuides: [],
     meetings: [], meetingReady: false, meetingError: false,
     teamDiscussions: [],
+    guestFeedbacks: [],
     guestRecords: [], guestStatus: '',
     sha: '',
     updatedAt: '',
@@ -603,6 +605,7 @@
       state.updatedAt = parsed.updatedAt || '';
       lastSync = Date.now();
       state.loaded = true;
+      void loadGuestFeedbacks();
       return true;
     } catch (e) {
       if (session !== state.token) return;
@@ -1373,87 +1376,17 @@
     else modalEl.dispatchEvent(new Event('team-data-updated'));
   }
 
-  function localMeetingTuesday(now = Date.now()) {
-    const day = new Date(now + 8 * 3600000);
-    day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 5) % 7);
-    return day.toISOString().slice(0, 10);
-  }
-
   function previewMeeting() {
-    if (!state.token || modalEl.open) return;
-    openModal(`<form class="minute-demo">
-      <div class="modal-head"><h2 id="demoTitle">生成会议纪要</h2><button type="button" aria-label="关闭" data-close>×</button></div>
-      <p class="minute-hint"><b>本机演示</b> 每周二 14:00 · 北京时间。录音可在这里试听。转写后到个人站选择 AI 处理方式。</p>
-      <div class="formgrid">
-        <label>会议日期<input type="date" name="day" value="${localMeetingTuesday()}" required></label>
-        <label>开始时间<input type="time" name="start" value="14:00" required></label>
-      </div>
-      <input type="file" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg,.flac" hidden data-audio>
-      <button class="minute-picker" type="button" data-pick><b>＋ 选择录音</b><small>支持 iPhone 语音备忘录 M4A、MP3、WAV 等</small></button>
-      <div data-player hidden>
-        <div class="minute-filename"><b></b><button type="button" data-clear>移除</button></div>
-        <audio controls preload="metadata" aria-label="本机试听" disableRemotePlayback></audio>
-      </div>
-      <p role="status" data-msg></p>
-      <section class="minute-template" hidden aria-live="polite">
-        <small>纪要模板预览 · 未发布</small><h3></h3>
-        <p>会议结论、项目进展、风险与待确认事项</p>
-        <p>后续行动 · 负责人 / 任务 / 截止日期</p>
-        <small>此处仅展示格式。正式纪要由负责人在个人站整理并分享后显示。</small>
-      </section>
-      <div class="modal-foot"><button type="button" data-close>关闭</button><button type="submit" disabled>预览纪要格式</button><button type="button" class="primary" data-personal>去个人站整理</button></div>
-    </form>`);
-    modalEl.setAttribute('aria-labelledby', 'demoTitle');
-    const form = modalEl.querySelector('.minute-demo');
-    const find = selector => form.querySelector(selector);
-    const picker = find('[data-audio]'), audio = find('audio'), player = find('[data-player]');
-    const submit = find('[type=submit]'), preview = find('.minute-template'), msg = find('[data-msg]');
-    let url = '';
-    function reset() {
-      audio.onerror = null;
-      audio.pause();
-      audio.removeAttribute('src');
-      audio.load();
-      if (url) URL.revokeObjectURL(url);
-      url = '';
-      picker.value = '';
-      find('.minute-filename b').textContent = msg.textContent = '';
-      player.hidden = preview.hidden = submit.disabled = true;
-      find('[data-pick] b').textContent = '＋ 选择录音';
-    }
-    form.querySelectorAll('[data-close]').forEach(b => b.onclick = () => modalEl.close());
-    modalEl.addEventListener('close', () => {
-      reset();
-      if (form.parentNode === modalEl) {
-        modalEl.removeAttribute('aria-labelledby');
-        form.remove();
-      }
-    }, { once: true });
-    find('[data-pick]').onclick = () => picker.click();
-    find('[data-personal]').onclick = () => window.CudyApp.openAiTool('meeting', form.elements.day.value);
-    find('[data-clear]').onclick = reset;
-    form.oninput = () => { preview.hidden = true; };
-    picker.onchange = () => {
-      const file = picker.files[0];
-      if (!file) return;
-      reset();
-      if (!file.size || !(/^audio\//i.test(file.type) || /\.(m4a|mp3|wav|aac|ogg|flac)$/i.test(file.name))) {
-        msg.textContent = '请选择非空的录音文件。'; return;
-      }
-      url = URL.createObjectURL(file);
-      audio.onerror = () => { msg.textContent = '浏览器无法试听此格式，可换用 MP3 或 WAV。'; };
-      audio.src = url;
-      find('.minute-filename b').textContent = file.name + ' · ' + fmtSize(file.size);
-      find('[data-pick] b').textContent = '更换录音';
-      player.hidden = submit.disabled = false;
-    };
-    form.onsubmit = event => {
-      event.preventDefault();
-      if (!url || !state.token) return;
-      find('.minute-template h3').textContent = '部门例会 · ' + form.elements.day.value + ' ' + form.elements.start.value + '（北京时间）';
-      preview.hidden = false;
-      preview.scrollIntoView({block:'nearest'});
-    };
+    if (modalEl.open) return;
+    if (state.guest) return window.CudyApp.guestLocked('会议录音与纪要');
+    if (!state.token) return;
+    if (!window.ODMMeeting) return toast('会议组件未加载，请刷新工作台重试。');
+    window.ODMMeeting.mount(modalEl, {
+      show: openModal,
+      date: workDate.format(new Date()),
+      translate: window.ODMMember.translate,
+      ownerHandoff: date => window.CudyApp.openAiTool('meeting', date),
+    });
   }
 
   function renderMeetingsTab() {
@@ -1546,21 +1479,53 @@
 
   function renderDiscussionsTab() {
     const all = state.teamDiscussions || [];
+    const guestFbAll = state.guestFeedbacks || [];
     const term = state.query.trim().toLowerCase();
-    const filtered = all
+    const onlyGuestFb = state.discStatus === '访客反馈';
+    const filtered = onlyGuestFb ? [] : all
       .filter(d =>
         (state.discStatus === 'all' || (state.discStatus === '已解决' ? isDiscResolved(d.status) : !isDiscResolved(d.status))) &&
         (!term || [d.title, d.category, d.content, d.author, ...(d.comments || []).map(c => `${c.author} ${c.text}`), ...(d.files || []).map(f => f.name)].filter(Boolean).join('\n').toLowerCase().includes(term))
       )
       .slice()
       .sort((a, b) => (isDiscResolved(a.status) ? 1 : 0) - (isDiscResolved(b.status) ? 1 : 0) || String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    const filteredFb = guestFbAll.filter(fb =>
+      (onlyGuestFb || state.discStatus === 'all' || (state.discStatus === '已解决' ? fb.status === '已解决' : fb.status !== '已解决')) &&
+      (!term || [fb.feature, fb.text, fb.author, fb.createdAt].filter(Boolean).join('\n').toLowerCase().includes(term))
+    );
     const openCount = all.filter(x => !isDiscResolved(x.status)).length;
     const doneCount = all.filter(x => isDiscResolved(x.status)).length;
+    const fbOpenCount = guestFbAll.filter(x => x.status !== '已解决').length;
     const stBtns = [
-      ['all', `全部 ${all.length}`],
-      ['未解决', `未解决 ${openCount}`],
-      ['已解决', `已解决 ${doneCount}`],
+      ['all', `全部 ${all.length + guestFbAll.length}`],
+      ['未解决', `未解决 ${openCount + fbOpenCount}`],
+      ['已解决', `已解决 ${doneCount + (guestFbAll.length - fbOpenCount)}`],
+      ['访客反馈', `访客反馈 ${guestFbAll.length}`],
     ].map(([val, lbl]) => `<button type="button" class="seg-btn ${state.discStatus === val ? 'is-active' : ''}" onclick="CudyApp.discFilter('status',${esc(JSON.stringify(val))})">${lbl}</button>`).join('');
+    const fbCards = filteredFb.map(fb => {
+      const done = fb.status === '已解决';
+      return `<article id="guest-fb-${esc(fb.id)}" class="card disc-card ${done ? 'is-resolved' : ''}">
+        <div class="disc-head">
+          <div class="disc-title-row">
+            <button type="button" class="disc-resolve-pill ${done ? 'is-done' : ''}" onclick="CudyApp.toggleGuestFeedback(${esc(JSON.stringify(fb.id))})" title="${done ? '点击重新标为未解决' : '点击标记为已解决'}">${done ? '✓ 已解决' : '○ 未解决'}</button>
+            <h3>【${esc(fb.feature || '整体体验')}】访客留言</h3>
+          </div>
+          <div class="disc-actions">
+            <button type="button" class="disc-act-btn ${done ? '' : 'is-resolve'}" onclick="CudyApp.toggleGuestFeedback(${esc(JSON.stringify(fb.id))})">${done ? '重新打开' : '标记已解决'}</button>
+            <button type="button" class="disc-act-btn" onclick="CudyApp.deleteGuestFeedback(${esc(JSON.stringify(fb.id))})">删除</button>
+          </div>
+        </div>
+        <div class="disc-meta">
+          <span class="stage-badge st-replied" style="font-size:11px;padding:1px 7px">匿名访客</span>
+          <span>·</span>
+          <span>${esc(fb.createdAt || '')}</span>
+          <span>·</span>
+          <span>功能：${esc(fb.feature || '整体体验')}</span>
+          ${done && fb.resolvedBy ? `<span>·</span><span style="color:#15803d">✓ ${esc(fb.resolvedBy)} 已处理${fb.resolvedAt ? ` (${esc(fb.resolvedAt)})` : ''}</span>` : ''}
+        </div>
+        <div class="disc-body">${esc(fb.text || '').replace(/\n/g, '<br>')}</div>
+      </article>`;
+    }).join('');
     const cards = filtered.map(d => {
       const comments = Array.isArray(d.comments) ? d.comments : [];
       const done = isDiscResolved(d.status);
@@ -1604,10 +1569,10 @@
         <div class="filter-spacer"></div>
         <button type="button" class="primary" onclick="CudyApp.editDiscussion('')">＋ 发起讨论</button>
       </div>
-      ${cards ? `<div class="disc-list">${cards}</div>` : `<section class="card empty">
-        <p style="margin:0 0 8px"><b>${term || state.discStatus !== 'all' ? '没有匹配的讨论' : '暂无内部讨论'}</b></p>
-        <p class="muted" style="margin:0 0 14px;font-size:13px">有问题、建议或流程调整想法都可以发在这里，达成一致后一键沉淀进资料库。</p>
-        <button type="button" class="primary" onclick="CudyApp.editDiscussion('')">＋ 发起第一条讨论</button>
+      ${(fbCards || cards) ? `<div class="disc-list">${fbCards}${cards}</div>` : `<section class="card empty">
+        <p style="margin:0 0 8px"><b>${onlyGuestFb ? '暂无访客匿名留言' : (term || state.discStatus !== 'all') ? '没有匹配的讨论' : '暂无内部讨论'}</b></p>
+        <p class="muted" style="margin:0 0 14px;font-size:13px">${onlyGuestFb ? '访客在访客模式下提交的匿名功能反馈会自动显示在这里。' : '有问题、建议或流程调整想法都可以发在这里，达成一致后一键沉淀进资料库。'}</p>
+        ${onlyGuestFb ? '' : '<button type="button" class="primary" onclick="CudyApp.editDiscussion(\'\')">＋ 发起第一条讨论</button>'}
       </section>`}
     </div>`;
   }
@@ -1682,6 +1647,7 @@
         <button onclick="CudyApp.tools(2)">产品选型</button>
         <button onclick="CudyApp.tools(4)">汇率换算</button>
         <button type="button" class="ot-translation" onclick="CudyApp.tools(5)">AI 翻译</button>
+        <button type="button" onclick="CudyApp.openMeetings()">会议记录</button>
         <button onclick="CudyApp.projects()">出货排期</button><button onclick="CudyApp.tools(3)">待开发</button>
       </section>
       <section class="home-bento">
@@ -1729,11 +1695,11 @@
             <div>
               <div class="module-head">
                 <span class="module-icon is-purple">◈</span>
-                <span class="stage-badge st-replied">${guest ? '仅开放资料' : openDiscs ? `${openDiscs} 讨论中` : `${discs.length} 条`}</span>
+                <span class="stage-badge st-replied">${guest ? '可匿名留言' : (() => { const fbOpen = (state.guestFeedbacks || []).filter(x => x.status !== '已解决').length; if (openDiscs && fbOpen) return `${openDiscs} 讨论中 · ${fbOpen} 访客反馈`; if (fbOpen) return `${fbOpen} 访客反馈`; return openDiscs ? `${openDiscs} 讨论中` : `${discs.length} 条`; })()}</span>
               </div>
               <div class="module-body">
                 <b>ODM 内部讨论区</b>
-                <span class="desc">团队提意见、讨论问题与流程建议，达成共识后可一键沉淀进资料库。</span>
+                <span class="desc">${guest ? '欢迎对工作台任意功能提出建议或反馈（默认匿名署名）。' : '团队提意见、讨论问题与流程建议，达成共识后可一键沉淀进资料库。'}</span>
               </div>
             </div>
             <span class="module-foot">进入讨论区 →</span>
@@ -1780,10 +1746,47 @@
     }
     render();
   }
+  async function loadGuestFeedbacks() {
+    if (state.guest || !state.token) return;
+    try {
+      const res = await window.ODMMember.guestFeedback({ action: 'list' });
+      if (state.guest || !state.token) return;
+      state.guestFeedbacks = Array.isArray(res?.records) ? res.records : [];
+      if (state.tab === 'discussions' || state.tab === 'home') render();
+    } catch { /* ignore background feedback fetch error */ }
+  }
+
+  function defaultGuestFeedbackFeature() {
+    if (state.tab === 'catalog') return '产品选型目录';
+    if (state.tab === 'meetings') return '会议纪要';
+    return '整体体验';
+  }
+
+  function guestFeedbackFormHtml(defaultFeature = defaultGuestFeedbackFeature(), inline = false) {
+    const opts = GUEST_FB_FEATURES.map(f => `<option value="${esc(f)}"${f === defaultFeature ? ' selected' : ''}>${esc(f)}</option>`).join('');
+    return `<form class="form-stack" onsubmit="event.preventDefault();CudyApp.submitGuestFeedbackForm(this,${inline ? 'true' : 'false'})">
+      <label>针对哪个功能<select name="feature">${opts}</select></label>
+      <label>你的建议或反馈 *<textarea name="text" rows="${inline ? 4 : 5}" maxlength="1000" required placeholder="欢迎写下使用体验、发现的问题或希望新增的功能（最多 1000 字）…"></textarea></label>
+      <p class="muted" style="margin:0;font-size:12.5px">署名默认为 <b>匿名</b>，提交后仅工作台团队可见，用于持续改进功能。</p>
+      <div class="modal-foot" style="padding-top:4px">
+        <div></div>
+        <div class="actions">
+          ${inline ? '' : '<button type="button" onclick="document.getElementById(\'modal\').close()">取消</button>'}
+          <button type="submit" class="primary">匿名提交反馈</button>
+        </div>
+      </div>
+    </form>`;
+  }
+
   function renderGuestTab() {
     const records = state.guestRecords.filter(r => r.section === state.tab &&
       r.title.toLowerCase().includes(state.query.trim().toLowerCase()));
-    return `<div class="page-head"><div><h1>${esc(tabTitles[state.tab])}</h1><p class="muted">团队内容仅登录成员可见。你可以查看已开放的资料。</p></div></div>
+    const isDisc = state.tab === 'discussions';
+    return `<div class="page-head"><div><h1>${esc(tabTitles[state.tab])}</h1></div></div>
+      ${isDisc ? `<section class="card guest-panel" style="margin-bottom:16px">
+        <h3 style="margin:0 0 10px">💬 匿名功能反馈 / 提建议</h3>
+        ${guestFeedbackFormHtml('整体体验', true)}
+      </section>` : `<div class="card guest-access"><strong>ODM 内部资料，你无权查看</strong><span>经管理员开放的资料可以在下方查看，也欢迎点右上角匿名提建议。</span></div>`}
       <section class="card guest-panel">
         <label>搜索开放资料<input type="search" id="searchInput" value="${esc(state.query)}"></label>
         ${state.guestStatus === 'loading' ? '<p role="status">正在读取开放资料…</p>' :
@@ -1810,7 +1813,7 @@
       if (!state.guest || !pending.isConnected || !modalEl.open) return;
       const record = records.find(item => item.id === id);
       if (!record) {
-        guestDialog('资料未开放', '<p>该资料可能已撤回。</p>');
+        guestDialog('ODM 内部资料，你无权查看', '<p>该资料可能已撤回。</p>');
         if (guestSections.includes(state.tab)) void loadGuestMaterials();
         return;
       }
@@ -1951,7 +1954,7 @@
       state.teamDiscussions=[]; state.catalogNotes={}; state.updatedAt='';
       meetingRequest++;
       state.meetings = []; state.meetingReady = false; state.meetingError = false;
-      if (modalEl.querySelector('.minute-demo, .odm-tools')) modalEl.close();
+      if (modalEl.querySelector('.meeting-tool, .odm-tools')) modalEl.close();
       if (document.getElementById('teamSearchInput')) {
         modalEl.close();
         modalEl.removeAttribute('aria-labelledby');
@@ -1965,7 +1968,7 @@
       appEl.innerHTML=`<header class="topbar"><div class="topbar-inner">
         <div class="brand"><span class="brand-title">Cudy 工作台 · 访客</span>
         ${state.tab !== 'home' ? `<button type="button" class="ghost-btn" onclick="CudyApp.switchTab('home')">← 返回主页</button><span class="brand-crumb">${esc(tabTitles[state.tab])}</span>` : ''}</div>
-        <div class="topbar-right"><button type="button" class="ghost-btn" onclick="CudyApp.logout()">返回登录</button></div>
+        <div class="topbar-right"><button type="button" class="primary" onclick="CudyApp.openGuestFeedback()">💬 提建议 / 反馈</button><button type="button" class="ghost-btn" onclick="CudyApp.logout()">返回登录</button></div>
         </div></header><main class="container">
         ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab().replaceAll('官网 + 备注','官网').replaceAll('内部备注','') : renderGuestTab()}</main>`;
       appEl.querySelectorAll('[onclick]').forEach(b=>{const h=b.getAttribute('onclick');if(h.includes('catOpenNote')||h.includes('catFilter(')&&h.includes('noted'))b.remove()});
@@ -2236,7 +2239,7 @@
     openGuestMaterial: openGuestRecord,
     manageGuestMaterials,
     guestLocked(title) {
-      if (state.guest) guestDialog(title, '<p>此功能仅登录成员可操作。</p>');
+      if (state.guest) guestDialog(title, '<p><strong>ODM 内部资料，你无权查看</strong></p><p>请使用团队账号登录后操作。</p>');
     },
     openAiTool(mode, date='') {
       if(!state.token || mode!=='meeting')return;
@@ -2275,6 +2278,10 @@
     },
     openSearch() { if (state.guest) openGuestSearch(); else openTeamSearch(); },
     previewMeeting,
+    openMeetings() {
+      window.CudyApp.switchTab('meetings');
+      if (!state.guest) previewMeeting();
+    },
     async downloadMailAttachment(button) {
       if (button.disabled || !state.token) return;
       const { customer: customerId, mail: mailId, file: fileId } = button.dataset;
@@ -2310,7 +2317,47 @@
       if (tab === 'catalog') void ensureCatalogLoaded();
       if (state.guest && guestSections.includes(tab)) void loadGuestMaterials();
       if (!state.guest && tab === 'meetings') void loadMeetings();
+      if (!state.guest && tab === 'discussions') void loadGuestFeedbacks();
       render();
+    },
+    openGuestFeedback(defaultFeature = '') {
+      guestDialog('匿名提建议 / 功能反馈', guestFeedbackFormHtml(defaultFeature || defaultGuestFeedbackFeature(), false));
+    },
+    async submitGuestFeedbackForm(form, inline = false) {
+      const btn = form.querySelector('button[type="submit"]');
+      const feature = form.elements.feature?.value || '整体体验';
+      const text = (form.elements.text?.value || '').trim();
+      if (!text) { toast('请填写留言内容'); return; }
+      if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
+      try {
+        await window.ODMMember.submitGuestFeedback({ feature, text });
+        form.reset();
+        if (!inline && modalEl.open) modalEl.close();
+        toast('感谢反馈！已以「匿名」提交给工作台');
+      } catch (err) {
+        toast(err?.message || '提交失败，请稍后重试');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '匿名提交反馈'; }
+      }
+    },
+    async toggleGuestFeedback(id) {
+      try {
+        const res = await window.ODMMember.guestFeedback({ action: 'toggle', id });
+        if (res?.record) {
+          state.guestFeedbacks = (state.guestFeedbacks || []).map(x => x.id === id ? res.record : x);
+          render();
+          toast(res.record.status === '已解决' ? '已标记为已解决' : '已重新打开');
+        }
+      } catch (err) { toast(err?.message || '操作失败'); }
+    },
+    async deleteGuestFeedback(id) {
+      if (!confirm('确定删除这条匿名访客留言？')) return;
+      try {
+        await window.ODMMember.guestFeedback({ action: 'remove', id });
+        state.guestFeedbacks = (state.guestFeedbacks || []).filter(x => x.id !== id);
+        render();
+        toast('已删除留言');
+      } catch (err) { toast(err?.message || '删除失败'); }
     },
     reloadCatalog() { state.catData = null; state.catError = ''; void ensureCatalogLoaded(); render(); },
     catFilter(key, val) {
