@@ -961,10 +961,24 @@ button.minute-picker { display:grid; gap:5px; width:100%; margin:18px 0 12px; pa
 .minute-demo [data-msg]:empty { display:none; }
 @media(max-width:480px){dialog:has(.minute-demo){padding:17px}.minute-demo .formgrid{grid-template-columns:1fr}.minute-demo input{font-size:16px}}
 
-.guest-panel { padding:18px; }
-.guest-panel label { display:grid; gap:6px; max-width:420px; }
-.guest-records { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
-.guest-records button { text-align:left; white-space:normal; overflow-wrap:anywhere; }
+.guest-panel { padding:22px 24px; border-radius:16px; }
+.guest-panel + .guest-panel { margin-top:16px; }
+.guest-panel label { display:grid; gap:6px; max-width:560px; }
+.guest-fb-card { margin-bottom:16px; }
+.guest-panel-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
+.guest-panel-head h3 { margin:0; font-size:15.5px; color:#0f172a; }
+.guest-panel-head p { margin:4px 0 0; font-size:13px; }
+.guest-search-box { width:min(280px, 100%); }
+.guest-records { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:12px; margin-top:4px; }
+.guest-rec-card { display:flex; flex-direction:column; justify-content:space-between; gap:12px; padding:16px 18px; border-radius:12px; border:1px solid #e2e8f0; background:#f8fafc; text-align:left; cursor:pointer; transition:border-color .15s, background .15s, transform .15s, box-shadow .15s; }
+.guest-rec-card:hover { background:#fff; border-color:#94a3b8; transform:translateY(-1px); box-shadow:0 6px 18px rgba(15,23,42,.06); }
+.guest-rec-title { font-size:14.5px; font-weight:600; color:#0f172a; line-height:1.45; overflow-wrap:anywhere; }
+.guest-rec-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12.5px; color:#64748b; }
+.guest-rec-foot em { font-style:normal; font-weight:600; color:#1e40af; }
+.guest-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:36px 18px; border-radius:12px; background:#f8fafc; border:1px dashed #cbd5e1; gap:6px; }
+.guest-empty-icon { font-size:26px; opacity:.85; margin-bottom:4px; }
+.guest-empty b { font-size:14.5px; color:#334155; }
+.guest-empty p { margin:0; font-size:13px; color:#64748b; max-width:440px; line-height:1.6; }
 .guest-copy { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.75; margin-bottom:16px; }
 .guest-admin-list { margin:14px 0 0; padding:0; list-style:none; }
 .guest-admin-list li { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid #e2e8f0; }
@@ -972,8 +986,13 @@ button.minute-picker { display:grid; gap:5px; width:100%; margin:18px 0 12px; pa
 .guest-admin-list b { overflow-wrap:anywhere; }
 .guest-editor .guest-check { display:flex; flex-direction:row; align-items:flex-start; gap:8px; }
 .guest-editor .guest-check input { flex:0 0 auto; width:auto; margin-top:3px; }
-.guest-access { display:grid; gap:6px; margin-bottom:14px; padding:16px 18px; border-left:3px solid #53719d; }
-.guest-access span { color:var(--muted); }
+.guest-access { display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; margin-bottom:16px; padding:22px 24px; border-radius:16px; background:linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border:1px solid #e2e8f0; border-left:4px solid #334155; }
+.guest-access-main { display:flex; align-items:center; gap:14px; min-width:0; flex:1 1 320px; }
+.guest-access-icon { width:44px; height:44px; border-radius:12px; background:#fff; border:1px solid #e2e8f0; display:flex; align-items:center; justify-content:center; font-size:20px; flex:0 0 auto; box-shadow:0 2px 6px rgba(15,23,42,.04); }
+.guest-access-text { display:grid; gap:4px; min-width:0; }
+.guest-access-text strong { font-size:16px; color:#0f172a; letter-spacing:-.01em; }
+.guest-access-text span { font-size:13.5px; color:#64748b; line-height:1.55; }
+.guest-access-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
 .meeting-tool [hidden] { display:none; }
 .meeting-tool audio { display:block; width:100%; margin-top:8px; }

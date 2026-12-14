@@ -1779,22 +1779,51 @@
   }
 
   function renderGuestTab() {
-    const records = state.guestRecords.filter(r => r.section === state.tab &&
+    const allInSection = state.guestRecords.filter(r => r.section === state.tab);
+    const records = allInSection.filter(r =>
       r.title.toLowerCase().includes(state.query.trim().toLowerCase()));
     const isDisc = state.tab === 'discussions';
+    const hasOpenMaterials = allInSection.length > 0;
     return `<div class="page-head"><div><h1>${esc(tabTitles[state.tab])}</h1></div></div>
-      <div class="card guest-access"><strong>ODM 内部资料，你无权查看</strong><span>${isDisc ? '团队内部讨论仅登录成员可见；你可以直接在下方匿名给工作台功能提建议，或查看已开放资料。' : '经管理员开放的资料可以在下方查看，也欢迎点右上角匿名提建议。'}</span></div>
-      ${isDisc ? `<section class="card guest-panel" style="margin-bottom:16px">
-        <h3 style="margin:0 0 10px">💬 匿名功能反馈 / 提建议</h3>
+      <section class="card guest-access">
+        <div class="guest-access-main">
+          <div class="guest-access-icon" aria-hidden="true">🔒</div>
+          <div class="guest-access-text">
+            <strong>ODM 内部资料，你无权查看</strong>
+            <span>${isDisc ? '团队内部讨论仅登录成员可见；你可以直接在下方匿名给工作台功能提建议。' : '该栏目仅对团队登录成员开放；如有管理员单独开放的资料，会展示在下方。'}</span>
+          </div>
+        </div>
+        <div class="guest-access-actions">
+          <button type="button" class="ghost-btn" onclick="CudyApp.switchTab('home')">← 返回主页</button>
+          <button type="button" class="primary" onclick="CudyApp.logout()">登录团队账号</button>
+        </div>
+      </section>
+      ${isDisc ? `<section class="card guest-panel guest-fb-card">
+        <div class="guest-panel-head">
+          <div>
+            <h3>💬 匿名功能反馈 / 提建议</h3>
+            <p class="muted">对工作台任意功能有想法或发现问题，欢迎匿名告诉我们。</p>
+          </div>
+        </div>
         ${guestFeedbackFormHtml('整体体验', true)}
       </section>` : ''}
-      <section class="card guest-panel">
-        <label>搜索开放资料<input type="search" id="searchInput" value="${esc(state.query)}"></label>
-        ${state.guestStatus === 'loading' ? '<p role="status">正在读取开放资料…</p>' :
-          state.guestStatus === 'error' ? '<p role="status">暂时无法读取开放资料。</p><button type="button" onclick="CudyApp.refresh()">重试</button>' :
+      ${(hasOpenMaterials || state.guestStatus === 'loading' || state.guestStatus === 'error' || !isDisc) ? `<section class="card guest-panel">
+        <div class="guest-panel-head">
+          <div>
+            <h3>已开放的访客资料</h3>
+            <p class="muted">${hasOpenMaterials ? `当前共开放 ${allInSection.length} 项资料，点击即可查看或下载` : '管理员如开放了本栏目的公开资料，将展示在这里'}</p>
+          </div>
+          ${hasOpenMaterials ? `<div class="search-box guest-search-box"><input type="search" id="searchInput" placeholder="搜索已开放资料…" value="${esc(state.query)}"></div>` : ''}
+        </div>
+        ${state.guestStatus === 'loading' ? '<div class="guest-empty"><p role="status">正在读取开放资料…</p></div>' :
+          state.guestStatus === 'error' ? '<div class="guest-empty"><p role="status">暂时无法读取开放资料</p><button type="button" class="ghost-btn" onclick="CudyApp.refresh()">重试</button></div>' :
           records.length ? `<div class="guest-records">${guestRecordButtons(records)}</div>` :
-          `<p class="muted">${state.query ? '没有符合条件的开放资料。' : '这个栏目的资料暂未对访客开放。'}</p>`}
-      </section>`;
+          `<div class="guest-empty">
+            <div class="guest-empty-icon" aria-hidden="true">📂</div>
+            <b>${state.query ? '没有符合条件的开放资料' : '暂无对外开放的资料'}</b>
+            <p>${state.query ? '可以尝试更换关键词，或清空搜索查看全部。' : '目前该栏目没有设置公开副本，可返回主页浏览产品规格库与实用工具箱。'}</p>
+          </div>`}
+      </section>` : ''}`;
   }
 
   function guestDialog(title, body) {
@@ -1802,7 +1831,10 @@
   }
 
   function guestRecordButtons(records) {
-    return records.map(record => `<button type="button" class="ghost-btn" onclick="CudyApp.openGuestMaterial(${esc(JSON.stringify(record.id))})">${esc(record.title)}</button>`).join('');
+    return records.map(record => `<button type="button" class="guest-rec-card" onclick="CudyApp.openGuestMaterial(${esc(JSON.stringify(record.id))})">
+      <div class="guest-rec-title">${esc(record.title)}</div>
+      <div class="guest-rec-foot">${record.file ? `<span>📎 ${esc(record.file.name)}</span>` : '<span>📄 图文资料</span>'}<em>查看 →</em></div>
+    </button>`).join('');
   }
 
   async function openGuestRecord(id) {
