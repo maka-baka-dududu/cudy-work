@@ -2289,7 +2289,7 @@
           </div>
           <div class="sf-col">
             <h4>开发与维护</h4>
-            <p class="sf-meta"><b>策划与开发：</b>Louie（吕卓）· Cudy ODM 业务部</p>
+            <p class="sf-meta"><b>策划与开发：</b>Louie · Cudy ODM 业务部</p>
             <p class="sf-meta"><b>技术架构：</b>Cloudflare Workers · 私有云数据仓 · AI 工具链</p>
             <p class="sf-meta"><b>反馈渠道：</b>${guest ? '<button type="button" class="sf-inline-btn" onclick="CudyApp.openGuestFeedback()">点此给工作台提建议 →</button>' : '<button type="button" class="sf-inline-btn" onclick="CudyApp.switchTab(\'discussions\')">前往 ODM 内部讨论区 →</button>'}</p>
           </div>
