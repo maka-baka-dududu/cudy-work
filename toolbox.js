@@ -1369,6 +1369,88 @@ function docs(el){
  const choose=$('[data-choose]'),queue=[];
  choose.onclick=()=>input.click();
  let files=[],busy=false,timer,seq=0;
+ function openSource(button){
+  const file=files[Number(button.dataset.source)];
+  if(!file)return;
+  const old=out.querySelector('.au-source');
+  const host=button.closest('.au-source-origin');
+  const closed=old?.previousElementSibling===host;
+  old?.remove();
+  if(closed)return;
+  const pages=[];
+  let page={title:'原文',rows:[]};
+  for(const [index,line] of file.text.split(/\r?\n/).entries()){
+   const heading=line.match(/^【(?:工作表 (.+)|(第 \d+ 页))】$/);
+   if(heading){
+    if(page.rows.length)pages.push(page);
+    page={title:heading[1]||heading[2],rows:[],pdf:!!heading[2]};
+    continue;
+   }
+   const numbered=line.match(/^\[(\d+)\] (.*)$/);
+   if(numbered||line.trim())page.rows.push({number:numbered?Number(numbered[1]):page.pdf?page.rows.length+1:index+1,text:numbered?numbered[2]:line});
+  }
+  if(page.rows.length)pages.push(page);
+  if(!pages.length)return;
+  const targets=new Map();
+  for(const match of (button.dataset.location||'').matchAll(/(?:【(?:工作表 )?([^】]+)】)?(?:\[(\d+)\]|行 (\d+))( 下一行)?/g)){
+   const title=match[1]||'原文';
+   const number=Number(match[2]||match[3])+(match[4]?1:0);
+   if(!targets.has(title))targets.set(title,new Set());
+   targets.get(title).add(number);
+  }
+  const section=el.ownerDocument.createElement('section');
+  section.className='au-source';
+  section.innerHTML=`<div class="au-source-bar"><strong>${esc(file.name)}</strong><button type="button" data-close-source>关闭原文</button></div>
+   <div class="au-source-bar"><label>工作表 / 页 <select data-sheet aria-label="选择工作表或页">${pages.map(p=>`<option>${esc(p.title)}</option>`).join('')}</select></label>
+   <span data-page-range></span><button type="button" data-prev>上一段</button><button type="button" data-next>下一段</button>
+   ${file.original?'<button type="button" data-original>下载原文件</button>':''}</div>
+   <div class="au-source-grid" tabindex="0" aria-label="原文表格"></div>`;
+  host.after(section);
+  const get=q=>section.querySelector(q),select=get('[data-sheet]'),prev=get('[data-prev]'),next=get('[data-next]');
+  const size=80;
+  let start=0;
+  const preferred=pages.findIndex(p=>targets.has(p.title));
+  if(preferred>=0)select.selectedIndex=preferred;
+  function render(){
+   const current=pages[select.selectedIndex];
+   const visible=current.rows.slice(start,start+size);
+   const marks=targets.get(current.title);
+   get('[data-page-range]').textContent=`第 ${visible[0].number}–${visible.at(-1).number} 行`;
+   prev.disabled=start===0;
+   next.disabled=start+size>=current.rows.length;
+   get('.au-source-grid').innerHTML=`<table><tbody>${visible.map(row=>`<tr${marks?.has(row.number)?' class="au-source-match"':''}><th scope="row">${row.number}</th>${row.text.split('\t').map(cell=>`<td>${esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  }
+  function showSheet(){
+   const current=pages[select.selectedIndex];
+   const marks=targets.get(current.title);
+   const first=marks&&current.rows.findIndex(row=>marks.has(row.number));
+   start=Number.isInteger(first)&&first>=0?Math.floor(first/size)*size:0;
+   render();
+   const grid=get('.au-source-grid');
+   const match=grid.querySelector('.au-source-match');
+   grid.scrollTop=match?Math.max(0,match.offsetTop-64):0;
+  }
+  select.onchange=showSheet;
+  prev.onclick=()=>{start-=size;render();get('.au-source-grid').scrollTop=0};
+  next.onclick=()=>{start+=size;render();get('.au-source-grid').scrollTop=0};
+  get('[data-close-source]').onclick=()=>{section.remove();button.focus()};
+  if(file.original)get('[data-original]').onclick=()=>{
+   const link=el.ownerDocument.createElement('a');
+   const url=URL.createObjectURL(file.original);
+   link.href=url;
+   link.download=file.original.name;
+   link.click();
+   setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+  showSheet();
+  get('.au-source-grid').focus({preventScroll:true});
+  section.scrollIntoView?.({block:'nearest'});
+ }
+ out.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-source]');
+  if(button)openSource(button);
+ });
+
  function draw(){
   choose.textContent=files.length?'＋ 继续添加单据':'＋ 批量选择单据';
   list.innerHTML=files.map((f,i)=>`<div class="au-file"><details><summary>${esc(f.name)}</summary><textarea aria-label="单据文字 ${i+1}" maxlength="10000000" placeholder="粘贴单据，保留表头和分列">${esc(f.text)}</textarea></details><small data-meta></small><button aria-label="移除第 ${i+1} 份文件" data-remove>移除</button></div>`).join('');
@@ -1419,7 +1501,7 @@ function docs(el){
     if(!byReason.has(key))byReason.set(key,[]);
     byReason.get(key).push(w);
    }
-   return [...byReason.values()].map(group=>d.name+' · '+group[0]+(group.length>1?'（共 '+group.length+' 处）':''));
+   return [...byReason.values()].map(group=>({file:d,location:group[0],text:d.name+' · '+group[0]+(group.length>1?'（共 '+group.length+' 处）':'')}));
   });
   // Related packing lists are compared separately, never summed across invoice suffixes.
   const related=[];
@@ -1440,17 +1522,17 @@ function docs(el){
   status.textContent='已读取 '+parsed.length+' / '+files.length+' 份'+(files.length!==parsed.length?'，未读文件不参与比较':'');
   if(!parsed.length)return;
   function table(rows){
-   return `<div class="ot-table"><table><thead><tr><th>字段</th><th>识别值</th><th>文件及位置</th></tr></thead><tbody>${rows.slice(0,500).map(({k,entries})=>`<tr><th>${esc(k)}</th><td colspan="2">${entries.flatMap(({f,v})=>v.map(x=>`<div class="au-pair"><b>${esc(x.val)}</b><small>${esc(f.name)} · ${esc(x.loc)}</small></div>`)).join('')}</td></tr>`).join('')}</tbody></table>${rows.length>500?'只展示前 500 项，请按票拆分核对。':''}</div>`;
+   return `<div class="ot-table"><table><thead><tr><th>字段</th><th>识别值</th><th>文件及位置</th></tr></thead><tbody>${rows.slice(0,500).map(({k,entries})=>`<tr><th>${esc(k)}</th><td colspan="2">${entries.flatMap(({f,v})=>v.map(x=>`<div class="au-pair au-source-origin"><b>${esc(x.val)}</b><div><small>${esc(f.name)} · ${esc(x.loc)}</small><button type="button" class="au-original-link" data-source="${f.index}" data-location="${esc(x.loc)}">查看原文</button></div></div>`)).join('')}</td></tr>`).join('')}</tbody></table>${rows.length>500?'只展示前 500 项，请按票拆分核对。':''}</div>`;
   }
   out.innerHTML=`<div class="au-summary">${related.length?`<b>${related.length} 项疑似版本差异</b>`:''}<b>${count} 项${force?'跨文件':'组内'}差异</b>${pending?`<b>${pending} 份待配对</b>`:''}<b>${issues.length} 条单据提示</b><span>${parsed.length} 份已读取</span></div>
   ${related.length?`<h3>疑似不同版本的箱单</h3><p>型号相同，发票号后缀不同。以下仅供对照，未合并批次。</p>${table(related)}`:''}
   ${groups.some(g=>g.diff.some(x=>x.k==='收款账号'))?'<p class="ot-fail">收款账号不同，请暂停付款并通过已知渠道确认。</p>':''}
-  ${issues.length?`<details class="au-warn" ${issues.length<=2?'open':''}><summary>查看单据提示（${issues.length}）</summary>${issues.slice(0,100).map(w=>'<div>'+esc(w)+'</div>').join('')}${issues.length>100?'仅显示前 100 条，请分批核对。':''}</details>`:''}
+  ${issues.length?`<details class="au-warn" ${issues.length<=2?'open':''}><summary>查看单据提示（${issues.length}）</summary>${issues.slice(0,100).map(w=>`<div class="au-source-origin">${esc(w.text)} <button type="button" class="au-original-link" data-source="${w.file.index}" data-location="${esc(w.location)}">查看原文</button></div>`).join('')}${issues.length>100?'仅显示前 100 条，请分批核对。':''}</details>`:''}
   ${groups.map(g=>`<h3>${esc(g.name)} · ${g.files.length} 份</h3><small>${g.files.map(f=>esc(f.name)).join('　')}</small>
    ${g.name==='待配对'?'<p class="ot-warn">无法确定文件对应的出货批次。可在文件旁选择对应发票，或切换为全部比较。</p>':g.files.length===1?'<p>本组只有一份，暂未跨文件核对。可继续添加或切换为全部比较。</p>':g.diff.length?table(g.diff):g.same.length?'<p>已匹配的共同字段未见差异。请查看下方核对范围。</p>':'<p class="ot-warn">没有可直接比较的共同字段，请检查表头。</p>'}
    ${g.review.length?`<details><summary>单独出现、未配对或多值的字段（${g.review.length}）</summary>${table(g.review)}</details>`:''}
    ${g.same.length?`<details><summary>有两份及以上可比且一致（${g.same.length}）</summary>${table(g.same)}</details>`:''}`).join('')}
-   ${parsed.filter(d=>d.ignored.length).map(d=>`<details><summary>${esc(d.name)} · 未核对内容（${d.ignored.length}）</summary><pre>${esc(d.ignored.slice(0,100).join('\n'))}</pre><small>最多显示 100 条</small></details>`).join('')}`;
+   <details><summary>单据原文（${parsed.length} 份）</summary>${parsed.map(d=>`<div class="au-source-origin au-source-file"><span>${esc(d.name)}</span><button type="button" class="au-original-link" data-source="${d.index}">查看原文</button></div>`).join('')}</details>`;
  }
  async function add(selection){
   if(!selection.length)return;
@@ -1462,7 +1544,7 @@ function docs(el){
    while(queue.length){
     const file=queue.shift();
     status.textContent='正在本机读取 '+(files.length+1)+' / '+(files.length+queue.length+1)+' · '+file.name;
-    const f={name:file.name,text:''};
+    const f={name:file.name,text:'',original:file};
     try{
      const text=await readFile(file);
      if(!text.trim()||text.length>10000000)throw Error('内容为空或过长，请分段粘贴');
