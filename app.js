@@ -41,6 +41,16 @@
     { id: 'KR', name: '韩国（KR）', tz: 'Asia/Seoul', city: '首尔', bands4g: 'B1/B3/B5/B7/B8', bands5g: 'n78', plug: '欧规 Type C/F · 220V', cert: 'KC', matchCert: '', matchBands: ['b1', 'b3', 'b5', 'b7'], tip: 'KC 需当地送测，周期约 4–6 周' },
     { id: 'TW', name: '中国台湾（TW）', tz: 'Asia/Taipei', city: '台北', bands4g: 'B1/B3/B7/B8/B28', bands5g: 'n1/n28/n78', plug: '美规 Type A/B · 110V', cert: 'NCC + BSMI', matchCert: '', matchBands: ['b1', 'b3', 'b7', 'b8', 'b28'], tip: '无线需 NCC，电源/整机需 BSMI，支持 B28 很重要' },
   ];
+  const CAT_COUNTRIES_BY_ID = new Map(CAT_COUNTRIES.map(c => [c.id, {
+    ...c,
+    bandRegexes: (c.matchBands || []).map(b => new RegExp(`\\b${b}\\b`, 'i')),
+  }]));
+  function safeHttpUrl(raw) {
+    try {
+      const u = new URL(String(raw || '').trim());
+      return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? u.href : '';
+    } catch { return ''; }
+  }
 
   function formatZoneClock(tz, label = '') {
     try {
@@ -907,14 +917,14 @@
       c.country ? esc(c.country) : '',
       c.contact ? esc(c.contact) : '',
       c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : '',
-      c.website ? `<a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, ''))} ↗</a>` : ''
+      safeHttpUrl(c.website) ? `<a href="${esc(safeHttpUrl(c.website))}" target="_blank" rel="noopener noreferrer">${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, ''))} ↗</a>` : ''
     ].filter(Boolean).join('<span class="dot-sep">·</span>');
     return `
       <div class="toolbar">
         <button type="button" onclick="CudyApp.openCustomer('')">← 返回列表</button>
         <div class="actions">
-          <button type="button" onclick="CudyApp.editCustomer('${c.id}')">编辑资料</button>
-          <button type="button" class="primary" onclick="CudyApp.editContact('${c.id}')">＋ 记录沟通</button>
+          <button type="button" onclick="CudyApp.editCustomer(${esc(JSON.stringify(c.id))})">编辑资料</button>
+          <button type="button" class="primary" onclick="CudyApp.editContact(${esc(JSON.stringify(c.id))})">＋ 记录沟通</button>
         </div>
       </div>
       <section class="card profile-card">
@@ -945,7 +955,7 @@
               ${h.summary ? `<div class="comm-lead">${linkify(h.summary).replace(/\n/g, '<br>')}</div>` : ''}
               ${h.body ? `<details class="mail-fold"><summary>查看邮件正文（双语对照）</summary>${formatRichMail(h.body)}</details>` : ''}
               ${renderMailAttachments(c.id, h)}
-              <div class="actions"><button type="button" class="ghost-btn" onclick="CudyApp.editContact('${c.id}','${h.id}')">编辑记录</button></div>
+              <div class="actions"><button type="button" class="ghost-btn" onclick="CudyApp.editContact(${esc(JSON.stringify(c.id))},${esc(JSON.stringify(h.id))})">编辑记录</button></div>
             </div>
           </details>`).join('') || '<div class="card empty">暂无沟通记录。</div>'}
       </section>`;
@@ -983,7 +993,7 @@
     const stageSeg = `<button type="button" class="seg-btn ${state.custStage === 'all' ? 'is-active' : ''}" onclick="CudyApp.custFilter('stage','all')">全部 ${all.length}</button>` +
       STAGES.map(st => { const n = all.filter(c => c.stage === st).length; return n || state.custStage === st ? `<button type="button" class="seg-btn ${state.custStage === st ? 'is-active' : ''}" onclick="CudyApp.custFilter('stage','${st}')"><span class="seg-dot ${stageTone(st)}"></span>${st} ${n}</button>` : ''; }).join('');
     const cell = (c, field, raw, disp, multiline = false, cls = '') =>
-      `<td class="editable-cell ${cls}" title="${esc(raw ? raw + '\n（点击直接编辑）' : '点击直接编辑')}" onclick="event.stopPropagation();CudyApp.inlineEdit('customer','${c.id}','${field}',this,${multiline})">${disp}</td>`;
+      `<td class="editable-cell ${cls}" title="${esc(raw ? raw + '\n（点击直接编辑）' : '点击直接编辑')}" onclick="event.stopPropagation();CudyApp.inlineEdit('customer',${esc(JSON.stringify(c.id))},${esc(JSON.stringify(field))},this,${multiline})">${disp}</td>`;
     const useRecentDate = state.custSort === 'recent_desc' || state.custSort === 'recent_asc';
     return `
       <div class="filter-bar">
@@ -1003,14 +1013,14 @@
         <colgroup><col style="width:25%"><col style="width:8%"><col style="width:21%"><col style="width:12%"><col style="width:11%"><col style="width:9%"><col style="width:9%"><col style="width:5%"></colgroup>
         <thead><tr><th>客户公司</th><th>地区</th><th>匹配样机</th><th>年营收</th><th>人数 / 体量</th><th>海关</th><th>阶段 / 日期</th><th aria-label="操作"></th></tr></thead>
         <tbody>${rows.map(({ c, first, recent }) => { const cm = shortCustoms(c.customs); const shownDate = useRecentDate ? recent : first; return `<tr>
-          <td style="cursor:pointer" title="点击查看完整档案、联系人与邮件" onclick="CudyApp.openCustomer('${c.id}')"><b>${esc(c.name)}</b>${c.website ? `<small>${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 38))}</small>` : ''}</td>
+          <td style="cursor:pointer" title="点击查看完整档案、联系人与邮件" onclick="CudyApp.openCustomer(${esc(JSON.stringify(c.id))})"><b>${esc(c.name)}</b>${c.website ? `<small>${esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 38))}</small>` : ''}</td>
           ${cell(c, 'country', c.country, `<span class="col-nowrap">${esc(c.country || '—')}</span>`, false, 'col-nowrap')}
           ${cell(c, 'matchedModels', c.matchedModels, shortModelChips(c.matchedModels), true)}
           ${cell(c, 'revenue', c.revenue, `<span class="compact-val">${esc(shortRevenue(c.revenue))}</span>`, true)}
           ${cell(c, 'scale', c.scale, `<span class="compact-val">${esc(shortScale(c.scale))}</span>`, true)}
           ${cell(c, 'customs', c.customs, `<span class="customs-tag ${cm.tone}">${esc(cm.label)}</span>`, true, 'col-nowrap')}
-          <td class="col-nowrap editable-cell" title="${esc('点击切换阶段' + (first && recent && first !== recent ? `\n首封 ${first} · 最新 ${recent}` : ''))}" onclick="event.stopPropagation();CudyApp.inlineSelect('customer','${c.id}','stage',this)"><span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span>${shownDate ? `<small class="date-line">${shownDate}</small>` : ''}${c.followUp ? `<small class="date-line">跟进 ${c.followUp}</small>` : ''}</td>
-          <td class="col-nowrap col-act"><button type="button" class="row-act-btn" title="弹窗编辑或删除" onclick="event.stopPropagation();CudyApp.editCustomer('${c.id}')">⋯</button></td>
+          <td class="col-nowrap editable-cell" title="${esc('点击切换阶段' + (first && recent && first !== recent ? `\n首封 ${first} · 最新 ${recent}` : ''))}" onclick="event.stopPropagation();CudyApp.inlineSelect('customer',${esc(JSON.stringify(c.id))},'stage',this)"><span class="stage-badge ${stageTone(c.stage)}">${esc(c.stage)}</span>${shownDate ? `<small class="date-line">${shownDate}</small>` : ''}${c.followUp ? `<small class="date-line">跟进 ${c.followUp}</small>` : ''}</td>
+          <td class="col-nowrap col-act"><button type="button" class="row-act-btn" title="弹窗编辑或删除" onclick="event.stopPropagation();CudyApp.editCustomer(${esc(JSON.stringify(c.id))})">⋯</button></td>
         </tr>`; }).join('')}</tbody>
       </table></div>` : `<div class="card empty">${state.loaded ? '当前筛选条件下没有匹配的客户记录。' : '正在加载客户数据…'}</div>`}`;
   }
@@ -1041,7 +1051,7 @@
     }
     const cols = '<colgroup><col style="width:5%"><col style="width:4%"><col style="width:8%"><col style="width:6.5%"><col style="width:5.5%"><col style="width:6%"><col style="width:8%"><col style="width:8%"><col style="width:7%"><col style="width:4.5%"><col style="width:5.5%"><col style="width:4%"><col style="width:4.5%"><col style="width:5%"><col style="width:13%"><col style="width:5.5%"></colgroup>';
     const cell = (r, field, val, multiline = false, cls = '', bold = false, full = false) =>
-      `<td class="editable-cell ${cls}" title="点击直接编辑" onclick="event.stopPropagation();CudyApp.inlineEdit('odm','${r.id}','${field}',this,${multiline})">${full ? `<div class="note-full">${esc(val || '—')}</div>` : multiline ? `<div class="clamp-3">${esc(val || '—')}</div>` : (bold ? `<b>${esc(val || '—')}</b>` : esc(val || '—'))}</td>`;
+      `<td class="editable-cell ${cls}" title="点击直接编辑" onclick="event.stopPropagation();CudyApp.inlineEdit('odm',${esc(JSON.stringify(r.id))},${esc(JSON.stringify(field))},this,${multiline})">${full ? `<div class="note-full">${esc(val || '—')}</div>` : multiline ? `<div class="clamp-3">${esc(val || '—')}</div>` : (bold ? `<b>${esc(val || '—')}</b>` : esc(val || '—'))}</td>`;
     const ownerBadge = v => {
       const arr = parseOwners(v);
       return arr.length ? `<div class="owner-pills">${arr.map(o => `<span class="owner-pill own-${esc(o.toLowerCase())}">${esc(o)}</span>`).join('')}</div>` : '<span class="muted">—</span>';
@@ -1055,8 +1065,8 @@
             ${cell(r, 'country', r.country, false, '', true)}
             ${cell(r, 'type', r.type, false)}
             ${cell(r, 'name', r.name, false, '', true)}
-            <td class="editable-cell" title="点击多选负责人" onclick="event.stopPropagation();CudyApp.inlineOwners('${r.id}',this)">${ownerBadge(r.owner)}</td>
-            <td class="editable-cell" title="点击切换状态" onclick="event.stopPropagation();CudyApp.inlineSelect('odm','${r.id}','status',this)"><span class="odm-badge st-${r.status}">${esc(r.status)}</span></td>
+            <td class="editable-cell" title="点击多选负责人" onclick="event.stopPropagation();CudyApp.inlineOwners(${esc(JSON.stringify(r.id))},this)">${ownerBadge(r.owner)}</td>
+            <td class="editable-cell" title="点击切换状态" onclick="event.stopPropagation();CudyApp.inlineSelect('odm',${esc(JSON.stringify(r.id))},'status',this)"><span class="odm-badge st-${esc(r.status)}">${esc(r.status)}</span></td>
             ${cell(r, 'progress', r.progress, true)}
             ${cell(r, 'product', r.product, true)}
             ${cell(r, 'models', r.models, true)}
@@ -1067,7 +1077,7 @@
             ${cell(r, 'contact', r.contact, false)}
             ${cell(r, 'contactInfo', r.contactInfo, false, 'odm-contact')}
             ${cell(r, 'note', r.note, true, '', false, true)}
-            <td class="col-act"><button type="button" class="row-act-btn" title="弹窗编辑或删除" onclick="event.stopPropagation();CudyApp.editOdm('${r.id}')">⋯</button></td>
+            <td class="col-act"><button type="button" class="row-act-btn" title="弹窗编辑或删除" onclick="event.stopPropagation();CudyApp.editOdm(${esc(JSON.stringify(r.id))})">⋯</button></td>
           </tr>`).join('')}</tbody>
         </table></div>
       </section>`).join('');
@@ -1336,13 +1346,13 @@
         if (state.catCert === 'FCC+CE' && !(/\bfcc\b/.test(cs) && /\bce\b/.test(cs))) return false;
         else if (state.catCert !== 'FCC+CE' && !cs.includes(state.catCert.toLowerCase()) && !(p.features || []).includes(state.catCert)) return false;
       }
-      const countryInfo = state.catCountry !== 'all' ? CAT_COUNTRIES.find(c => c.id === state.catCountry) : null;
+      const countryInfo = state.catCountry !== 'all' ? CAT_COUNTRIES_BY_ID.get(state.catCountry) : null;
       if (countryInfo && state.catCountryFilterOn) {
         const hasCellular = Boolean((p.cellular || '').trim());
         const hay = p._search || '';
         const cs = (p.certs || '').toLowerCase();
-        if (hasCellular && countryInfo.matchBands?.length) {
-          const bandHit = countryInfo.matchBands.some(b => new RegExp(`\\b${b}\\b`, 'i').test(hay));
+        if (hasCellular && countryInfo.bandRegexes?.length) {
+          const bandHit = countryInfo.bandRegexes.some(re => re.test(hay));
           if (!bandHit) return false;
         } else if (countryInfo.matchCert) {
           if (!cs.includes(countryInfo.matchCert.toLowerCase()) && !(p.features || []).includes(countryInfo.matchCert)) return false;
@@ -1377,7 +1387,7 @@
     const featOpts = ['TR-069', 'PoE', '室外防水', 'Mesh', 'VPN', 'OpenWrt', '工业级'];
     const notedCount = state.guest ? 0 : Object.values(state.catalogNotes || {}).filter(Boolean).length;
     const subDefs = CAT_SUB_FILTERS[state.catCategory] || [];
-    const countryInfo = state.catCountry !== 'all' ? CAT_COUNTRIES.find(c => c.id === state.catCountry) : null;
+    const countryInfo = state.catCountry !== 'all' ? CAT_COUNTRIES_BY_ID.get(state.catCountry) : null;
     const countryClock = countryInfo ? formatZoneClock(countryInfo.tz, countryInfo.city) : null;
     const hasFilter = state.catCategory !== 'all' || state.catWifi !== 'all' || state.catCell !== 'all' || state.catPort !== 'all' || state.catRam !== 'all' || state.catFlash !== 'all' || state.catCert !== 'all' || state.catCountry !== 'all' || state.catChip !== 'all' || state.catOnlyNoted || state.catFeats.size > 0 || state.catSubFeats.size > 0 || !!state.query.trim();
     const sel = (label, key, val, optsHtml) => `<label class="cat-field"><span>${label}</span><select class="cat-sel ${val !== 'all' ? 'is-selected' : ''}" aria-label="${label}" onchange="CudyApp.catFilter('${key}',this.value)">${optsHtml}</select></label>`;
