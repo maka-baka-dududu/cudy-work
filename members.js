@@ -42,8 +42,8 @@ function login(host,enter,guest,mode='normal',name=''){
  const first=mode==='first',reset=mode==='reset';
  host.innerHTML=`<main class="login-shell"><form id="loginForm" class="login-card">
  <span class="login-badge">Cudy · ODM</span><h1>${reset?'重置成员密码':first?'设置个人密码':'团队业务工作台'}</h1>
- <p>${reset?'仅限管理员。重置后旧密码和所有会话失效，个人项目保留。':first?'请设置新的个人密码，下次用英文名和新密码登录。':'使用英文名登录。姓名留空可访客访问公开产品和工具。'}</p>
- <label>英文名<input name="name" autocomplete="username" maxlength="30" value="${esc(name)}" placeholder="例如 Louie" ${mode==='normal'?'':'required'}></label>
+ <p>${reset?'仅限管理员。重置后旧密码和所有会话失效，个人项目保留。':first?'请设置新的个人密码，下次用英文名和新密码登录。':'团队成员请用英文名和密码登录；访客可填写称呼（选填，留空为匿名）后直接点「访客」进入，方便留言时区分是谁的反馈。'}</p>
+ <label>${mode==='normal'?'姓名 / 访客称呼':'英文名'}<input name="name" autocomplete="username" maxlength="30" value="${esc(name)}" placeholder="${mode==='normal'?'团队成员填英文名；访客可填昵称或留空':'例如 Louie'}" ${mode==='normal'?'':'required'}></label>
  <label>${reset?'管理员密码':first?'初始密码或临时密码':'个人密码'}<input name="password" type="password" autocomplete="${reset?'off':'current-password'}" ${mode==='normal'?'':'required'}></label>
  ${first?'<label>新密码<input type="password" autocomplete="new-password" name="next" required></label><label>确认新密码<input type="password" name="repeat" required autocomplete="new-password"></label>':''}
  <div class="login-err" role="status"></div>
@@ -52,11 +52,11 @@ function login(host,enter,guest,mode='normal',name=''){
  const f=host.querySelector('form'),msg=f.querySelector('[role=status]');
  const change=m=>login(host,enter,guest,m,f.elements.namedItem('name').value.trim());
  f.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>change(b.dataset.mode));
- if(f.querySelector('[data-guest]'))f.querySelector('[data-guest]').onclick=guest;
+ if(f.querySelector('[data-guest]'))f.querySelector('[data-guest]').onclick=()=>guest(f.elements.namedItem('name').value.trim().slice(0,24));
  f.onsubmit=async e=>{
   e.preventDefault();
   const d=Object.fromEntries(new FormData(f)),user=d.name.trim();
-  if(!user&&mode==='normal')return guest();
+  if(mode==='normal'&&(!user||!d.password))return guest(user.slice(0,24));
   if(!/^[a-zA-Z]{1,30}$/.test(user)||!d.password){msg.textContent='请填写英文名和密码';return}
 
   const btn=f.querySelector('[type=submit]');if(btn.disabled)return;

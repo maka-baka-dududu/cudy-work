@@ -48,7 +48,7 @@
   }
 
   const state = {
-    token: "", guest:false,
+    token: "", guest:false, guestName: '',
     editor: "",
     tab: 'home',
     customerId: '',
@@ -806,8 +806,8 @@
     void loadData();
   }
   function renderLogin(){
-    window.ODMMember.login(appEl,enterAccount,()=>{
-      state.guest=true;state.tab='home';state.query='';state.catOnlyNoted=false;render();
+    window.ODMMember.login(appEl,enterAccount,(guestName='')=>{
+      state.guest=true;state.guestName=String(guestName||'').trim().slice(0,24);state.tab='home';state.query='';state.catOnlyNoted=false;render();
     });
   }
 
@@ -1504,11 +1504,12 @@
     ].map(([val, lbl]) => `<button type="button" class="seg-btn ${state.discStatus === val ? 'is-active' : ''}" onclick="CudyApp.discFilter('status',${esc(JSON.stringify(val))})">${lbl}</button>`).join('');
     const fbCards = filteredFb.map(fb => {
       const done = fb.status === '已解决';
+      const guestLabel = fb.author && fb.author !== '匿名' ? `访客 · ${fb.author}` : '匿名访客';
       return `<article id="guest-fb-${esc(fb.id)}" class="card disc-card ${done ? 'is-resolved' : ''}">
         <div class="disc-head">
           <div class="disc-title-row">
             <button type="button" class="disc-resolve-pill ${done ? 'is-done' : ''}" onclick="CudyApp.toggleGuestFeedback(${esc(JSON.stringify(fb.id))})" title="${done ? '点击重新标为未解决' : '点击标记为已解决'}">${done ? '✓ 已解决' : '○ 未解决'}</button>
-            <h3>【${esc(fb.feature || '整体体验')}】访客留言</h3>
+            <h3>【${esc(fb.feature || '整体体验')}】${esc(fb.author && fb.author !== '匿名' ? fb.author : '访客')}留言</h3>
           </div>
           <div class="disc-actions">
             <button type="button" class="disc-act-btn ${done ? '' : 'is-resolve'}" onclick="CudyApp.toggleGuestFeedback(${esc(JSON.stringify(fb.id))})">${done ? '重新打开' : '标记已解决'}</button>
@@ -1516,7 +1517,7 @@
           </div>
         </div>
         <div class="disc-meta">
-          <span class="stage-badge st-replied" style="font-size:11px;padding:1px 7px">匿名访客</span>
+          <span class="stage-badge st-replied" style="font-size:11px;padding:1px 7px">${esc(guestLabel)}</span>
           <span>·</span>
           <span>${esc(fb.createdAt || '')}</span>
           <span>·</span>
@@ -1775,15 +1776,19 @@
 
   function guestFeedbackFormHtml(defaultFeature = defaultGuestFeedbackFeature(), inline = false) {
     const opts = GUEST_FB_FEATURES.map(f => `<option value="${esc(f)}"${f === defaultFeature ? ' selected' : ''}>${esc(f)}</option>`).join('');
+    const curName = state.guestName || '';
     return `<form class="form-stack" onsubmit="event.preventDefault();CudyApp.submitGuestFeedbackForm(this,${inline ? 'true' : 'false'})">
-      <label>针对哪个功能<select name="feature">${opts}</select></label>
+      <div class="formgrid">
+        <label>针对哪个功能<select name="feature">${opts}</select></label>
+        <label>你的称呼（选填）<input name="author" maxlength="24" value="${esc(curName)}" placeholder="留空则显示「匿名」"></label>
+      </div>
       <label>你的建议或反馈 *<textarea name="text" rows="${inline ? 4 : 5}" maxlength="1000" required placeholder="欢迎写下使用体验、发现的问题或希望新增的功能（最多 1000 字）…"></textarea></label>
-      <p class="muted" style="margin:0;font-size:12.5px">署名默认为 <b>匿名</b>，提交后仅工作台团队可见，用于持续改进功能。</p>
+      <p class="muted" style="margin:0;font-size:12.5px">署名将显示为 <b>${esc(curName || '匿名')}</b>（可在上方修改），提交后仅工作台团队可见。</p>
       <div class="modal-foot" style="padding-top:4px">
         <div></div>
         <div class="actions">
           ${inline ? '' : '<button type="button" onclick="document.getElementById(\'modal\').close()">取消</button>'}
-          <button type="submit" class="primary">匿名提交反馈</button>
+          <button type="submit" class="primary">提交反馈</button>
         </div>
       </div>
     </form>`;
@@ -2010,7 +2015,7 @@
     if(state.guest){
       if (state.tab !== 'home' && !Object.hasOwn(tabTitles, state.tab)) state.tab = 'home';
       appEl.innerHTML=`<header class="topbar"><div class="topbar-inner">
-        <div class="brand"><span class="brand-title">Cudy 工作台 · 访客</span>
+        <div class="brand"><span class="brand-title">Cudy 工作台 · 访客${state.guestName ? `（${esc(state.guestName)}）` : ''}</span>
         ${state.tab !== 'home' ? `<button type="button" class="ghost-btn" onclick="CudyApp.switchTab('home')">← 返回主页</button><span class="brand-crumb">${esc(tabTitles[state.tab])}</span>` : ''}</div>
         <div class="topbar-right"><button type="button" class="primary" onclick="CudyApp.openGuestFeedback()">💬 提建议 / 反馈</button><button type="button" class="ghost-btn" onclick="CudyApp.logout()">返回登录</button></div>
         </div></header><main class="container">
@@ -2370,18 +2375,21 @@
     async submitGuestFeedbackForm(form, inline = false) {
       const btn = form.querySelector('button[type="submit"]');
       const feature = form.elements.feature?.value || '整体体验';
+      const author = (form.elements.author?.value || '').trim().slice(0, 24);
       const text = (form.elements.text?.value || '').trim();
       if (!text) { toast('请填写留言内容'); return; }
+      if (author) state.guestName = author;
       if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
       try {
-        await window.ODMMember.submitGuestFeedback({ feature, text });
-        form.reset();
+        await window.ODMMember.submitGuestFeedback({ feature, text, author: author || '匿名' });
+        if (form.elements.text) form.elements.text.value = '';
         if (!inline && modalEl.open) modalEl.close();
-        toast('感谢反馈！已以「匿名」提交给工作台');
+        if (state.guest) render();
+        toast(`感谢反馈！已以「${author || '匿名'}」提交给工作台`);
       } catch (err) {
         toast(err?.message || '提交失败，请稍后重试');
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = '匿名提交反馈'; }
+        if (btn) { btn.disabled = false; btn.textContent = '提交反馈'; }
       }
     },
     async toggleGuestFeedback(id) {
@@ -2631,7 +2639,7 @@
     },
     async logout(){
       guestRequest++;state.guestRecords=[];state.guestStatus='';
-      state.token='';state.guest=false;clearStoredToken();appEl.replaceChildren();modalEl.close();modalEl.replaceChildren();
+      state.token='';state.guest=false;state.guestName='';clearStoredToken();appEl.replaceChildren();modalEl.close();modalEl.replaceChildren();
       const end=window.ODMMember.logout();await Promise.race([end,new Promise(r=>setTimeout(r,1500))]);location.reload();
     },
     custFilter(kind, value) {
