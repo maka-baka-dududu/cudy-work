@@ -363,5 +363,18 @@ function guestFeedback(input={action:'list'}) {
  if(!active)throw Error('请重新登录');
  return call(active.user,'guest-feedback',input,active.sid);
 }
-window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,guestFileUrl,submitGuestFeedback,guestFeedback};
+async function changePassword(oldPass,newPass) {
+ if(!active)throw Error('请重新登录');
+ const {user,sid}=active;
+ if(!oldPass||!newPass||!newPass.trim())throw Error('请填写当前密码和新密码');
+ if(oldPass===newPass)throw Error('新密码不能与当前密码相同');
+ const [{proof:oldProof},{proof:newProof}]=await Promise.all([derive(user,oldPass),derive(user,newPass)]);
+ const res=await call(user,'change-password',{oldProof,newProof},sid);
+ if(res?.sid&&active?.user===user){
+  active={user,sid:res.sid};
+  try{sessionStorage.setItem(cache,JSON.stringify(active))}catch{}
+ }
+ return res;
+}
+window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,guestFileUrl,submitGuestFeedback,guestFeedback,changePassword};
 })();

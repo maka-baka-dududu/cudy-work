@@ -2118,6 +2118,117 @@
     if (withdraw) withdraw.onclick = () => { if (confirm('确认撤回访客对这项资料的访问？')) void save(true); };
   }
 
+  function notifReadKey() {
+    return `cudy_notif_read_v1_${(state.editor || 'member').toLowerCase()}`;
+  }
+  function getReadNotifs() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(notifReadKey()) || '[]');
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch { return new Set(); }
+  }
+  function saveReadNotifs(set) {
+    try { localStorage.setItem(notifReadKey(), JSON.stringify([...set].slice(-300))); } catch {}
+  }
+  function buildUserNotifications() {
+    const me = String(state.editor || '').trim().toLowerCase();
+    const readSet = getReadNotifs();
+    const items = [];
+    for (const d of (state.teamDiscussions || [])) {
+      const comments = Array.isArray(d.comments) ? d.comments : [];
+      const involved = String(d.author || '').trim().toLowerCase() === me ||
+        comments.some(c => String(c.author || '').trim().toLowerCase() === me);
+      for (const c of comments) {
+        const who = String(c.author || '').trim();
+        if (!who || who.toLowerCase() === me) continue;
+        if (!involved) continue;
+        const nid = `disc:${d.id}:${c.id || c.createdAt || ''}`;
+        items.push({
+          nid,
+          kind: 'disc',
+          targetId: d.id,
+          unread: !readSet.has(nid),
+          title: `${who} 回复了「${String(d.title || '讨论').slice(0, 24)}」`,
+          preview: String(c.text || '').replace(/\s+/g, ' ').slice(0, 64),
+          time: String(c.createdAt || ''),
+        });
+      }
+    }
+    for (const fb of (state.guestFeedbacks || [])) {
+      if (fb.status === '已解决') continue;
+      const nid = `fb:${fb.id}`;
+      const who = fb.author && fb.author !== '匿名' ? `访客 · ${fb.author}` : '匿名访客';
+      items.push({
+        nid,
+        kind: 'fb',
+        targetId: fb.id,
+        unread: !readSet.has(nid),
+        title: `${who} 留言【${fb.feature || '整体体验'}】`,
+        preview: String(fb.text || '').replace(/\s+/g, ' ').slice(0, 64),
+        time: String(fb.createdAt || ''),
+      });
+    }
+    items.sort((a, b) => (b.unread ? 1 : 0) - (a.unread ? 1 : 0) || b.time.localeCompare(a.time));
+    return items.slice(0, 20);
+  }
+  function renderUserMenuHtml() {
+    const name = state.editor || '成员';
+    const initial = name.slice(0, 1).toUpperCase();
+    const roleLabel = name === 'Louie' ? 'ODM 管理员' : 'ODM 团队成员';
+    const notifs = buildUserNotifications();
+    const unreadCnt = notifs.filter(n => n.unread).length;
+    const notifListHtml = notifs.length ? notifs.slice(0, 8).map(n => `
+      <button type="button" class="ud-notif-item ${n.unread ? 'is-unread' : ''}" onclick="CudyApp.openNotification(${esc(JSON.stringify(n.nid))},${esc(JSON.stringify(n.kind))},${esc(JSON.stringify(n.targetId))})">
+        <div class="ud-notif-top">
+          <span class="ud-notif-dot" aria-hidden="true"></span>
+          <b>${esc(n.title)}</b>
+        </div>
+        <div class="ud-notif-preview">${esc(n.preview)}</div>
+        ${n.time ? `<div class="ud-notif-time">${esc(n.time)}</div>` : ''}
+      </button>`).join('') : `<div class="ud-notif-empty">暂无新的回复或访客留言</div>`;
+    return `<div class="user-menu-wrap" id="userMenuWrap">
+      <button type="button" class="user-menu-btn" id="userMenuBtn" aria-haspopup="menu" aria-expanded="false" onclick="event.stopPropagation();CudyApp.toggleUserMenu()">
+        <span class="user-avatar" aria-hidden="true">${esc(initial)}</span>
+        <span class="user-menu-name">${esc(name)}</span>
+        ${unreadCnt ? `<span class="notif-badge" aria-label="${unreadCnt} 条未读消息">${unreadCnt > 99 ? '99+' : unreadCnt}</span>` : ''}
+        <span class="user-menu-caret" aria-hidden="true">▾</span>
+      </button>
+      <div class="user-dropdown" id="userMenuDropdown" role="menu">
+        <div class="ud-head">
+          <span class="user-avatar is-lg" aria-hidden="true">${esc(initial)}</span>
+          <div class="ud-user-info">
+            <b>${esc(name)}</b>
+            <small>${esc(roleLabel)}</small>
+          </div>
+        </div>
+        <div class="ud-section">
+          <div class="ud-sec-head">
+            <span>🔔 个人消息${unreadCnt ? ` (${unreadCnt})` : ''}</span>
+            ${unreadCnt ? '<button type="button" class="ud-link-btn" onclick="event.stopPropagation();CudyApp.markAllNotifsRead()">全部已读</button>' : ''}
+          </div>
+          <div class="ud-notif-list">${notifListHtml}</div>
+        </div>
+        <div class="ud-section ud-actions">
+          <button type="button" class="ud-item" role="menuitem" onclick="CudyApp.closeUserMenu();CudyApp.projects()">
+            <span>📅 我的项目与出货排期</span>
+            <span class="ud-alert-tag" data-my-alerts>查看</span>
+          </button>
+          ${name === 'Louie' ? `<button type="button" class="ud-item" role="menuitem" onclick="CudyApp.closeUserMenu();CudyApp.manageGuestMaterials()">
+            <span>👁 访客可见资料</span>
+            <small>管理</small>
+          </button>` : ''}
+          <button type="button" class="ud-item" role="menuitem" onclick="CudyApp.closeUserMenu();CudyApp.openChangePassword()">
+            <span>🔑 修改个人密码</span>
+          </button>
+          <div class="ud-divider"></div>
+          <button type="button" class="ud-item ud-danger" role="menuitem" onclick="CudyApp.closeUserMenu();CudyApp.logout()">
+            <span>退出登录</span>
+          </button>
+        </div>
+      </div>
+    </div>`;
+  }
+
   function render() {
     if (!state.token && !state.guest) {
       guideVersion++;
@@ -2159,10 +2270,7 @@
           <div class="topbar-right">
             ${state.tab !== 'home' ? '<button type="button" class="ghost-btn" onclick="CudyApp.openSearch()" title="工作台搜索（Ctrl / ⌘ K）">搜索</button>' : ''}
             <button type="button" class="sync-pill sync-pill-btn" onclick="CudyApp.refresh()" ${state.busy ? 'disabled' : ''} title="资料最后修改时间 ${esc(timeLabel)} · 点击重新同步"><span class="sync-dot ${state.busy ? 'is-busy' : ''}"></span>${state.busy ? '同步中…' : state.syncError ? '同步失败，点击重试' : !state.loaded ? '等待同步' : '已同步 ↻'}</button>
-            <button class="ghost-btn" onclick="CudyApp.projects()">👤 ${esc(state.editor)} · <span data-my-alerts>我的项目</span></button>
-            ${state.editor === 'Louie' ? '<button type="button" class="ghost-btn" onclick="CudyApp.manageGuestMaterials()">访客可见资料</button>' : ''}
-
-            <button type="button" class="ghost-btn" onclick="CudyApp.logout()">退出</button>
+            ${renderUserMenuHtml()}
           </div>
         </div>
       </header>
@@ -2448,6 +2556,80 @@
           }, {once:true});
         }
       });
+    },
+    toggleUserMenu() {
+      const dd = document.getElementById('userMenuDropdown');
+      const btn = document.getElementById('userMenuBtn');
+      if (!dd) return;
+      const open = dd.classList.toggle('is-open');
+      if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    },
+    closeUserMenu() {
+      const dd = document.getElementById('userMenuDropdown');
+      const btn = document.getElementById('userMenuBtn');
+      if (dd) dd.classList.remove('is-open');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    },
+    markAllNotifsRead() {
+      const set = getReadNotifs();
+      for (const n of buildUserNotifications()) set.add(n.nid);
+      saveReadNotifs(set);
+      render();
+      toast('已将所有消息标为已读');
+    },
+    openNotification(nid, kind, targetId) {
+      const set = getReadNotifs();
+      if (nid) { set.add(nid); saveReadNotifs(set); }
+      CudyApp.closeUserMenu();
+      state.tab = 'discussions';
+      state.query = '';
+      state.discStatus = kind === 'fb' ? '访客反馈' : 'all';
+      render();
+      const domId = kind === 'fb' ? `guest-fb-${targetId}` : `team-discussion-${targetId}`;
+      const el = document.getElementById(domId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('is-flash');
+        setTimeout(() => el.classList.remove('is-flash'), 1800);
+      }
+    },
+    openChangePassword() {
+      if (state.guest || !state.token) return;
+      openModal(`
+        <div class="modal-head"><h2>修改个人密码</h2><button type="button" onclick="document.getElementById('modal').close()" aria-label="关闭">✕</button></div>
+        <form id="changePassForm" class="form-stack">
+          <p class="muted" style="margin:0;font-size:13px">当前账号：<b>${esc(state.editor)}</b>。修改后其他已登录设备将自动退出。</p>
+          <label>当前密码 *<input type="password" name="oldPass" autocomplete="current-password" required></label>
+          <label>新密码 *<input type="password" name="newPass" autocomplete="new-password" minlength="4" required placeholder="输入新密码"></label>
+          <label>确认新密码 *<input type="password" name="repeatPass" autocomplete="new-password" minlength="4" required placeholder="再次输入新密码"></label>
+          <div class="modal-foot">
+            <div></div>
+            <div class="actions">
+              <button type="button" onclick="document.getElementById('modal').close()">取消</button>
+              <button type="submit" class="primary">确认修改</button>
+            </div>
+          </div>
+        </form>`);
+      const form = document.getElementById('changePassForm');
+      if (form) form.onsubmit = async (e) => {
+        e.preventDefault();
+        const oldPass = form.elements.oldPass.value;
+        const newPass = form.elements.newPass.value;
+        const repeatPass = form.elements.repeatPass.value;
+        if (newPass !== repeatPass) { toast('两次输入的新密码不一致'); return; }
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn) { btn.disabled = true; btn.textContent = '修改中…'; }
+        try {
+          const res = await window.ODMMember.changePassword(oldPass, newPass);
+          if (res?.sid) state.token = res.sid;
+          modalEl.close();
+          toast('密码修改成功，请牢记新密码');
+        } catch (err) {
+          toast(err?.message || '修改失败，请重试');
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = '确认修改'; }
+        }
+      };
     },
     openSearch() { if (state.guest) openGuestSearch(); else openTeamSearch(); },
     previewMeeting,
@@ -3746,6 +3928,14 @@
     const tag = document.activeElement?.tagName;
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   }
+
+  document.addEventListener('click', (e) => {
+    const wrap = document.getElementById('userMenuWrap');
+    if (wrap && !wrap.contains(e.target)) window.CudyApp?.closeUserMenu?.();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') window.CudyApp?.closeUserMenu?.();
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && state.token && !state.busy && Date.now()-lastSync>30000 && !isEditingActive()) loadData(true);
