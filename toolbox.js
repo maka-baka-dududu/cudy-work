@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels = ['智能装柜','单据核对','产品选型','待开发'];
+const labels = ['智能装柜','单据核对','产品选型','待开发','汇率换算'];
 function layout(W,H,w,h) {
   let best=[];
   for(const swap of [false,true]){
@@ -1693,6 +1693,147 @@ function feedbackPanel(root,api){
   });
   return i=>panels.forEach(({box,draw},j)=>{box.hidden=i!==j;if(i===j)draw();});
 }
+const fxCurrencies = {
+  USD:'美元', CNY:'人民币', EUR:'欧元', GBP:'英镑', HKD:'港元', JPY:'日元',
+  KRW:'韩元', TWD:'新台币', INR:'印度卢比', AED:'阿联酋迪拉姆', AUD:'澳元', CAD:'加元',
+  SGD:'新加坡元', THB:'泰铢', MYR:'马来西亚林吉特', IDR:'印尼盾', PHP:'菲律宾比索',
+  VND:'越南盾', SAR:'沙特里亚尔', KES:'肯尼亚先令', ZAR:'南非兰特', BRL:'巴西雷亚尔',
+  MXN:'墨西哥比索', CHF:'瑞士法郎', TRY:'土耳其里拉', PLN:'波兰兹罗提'
+};
+const fxCache = new Map();
+function exchange(el){
+  const options=Object.entries(fxCurrencies).map(([code,name])=>`<option value="${code}">${code} · ${name}</option>`).join('');
+  el.className='ot-fx';
+  el.innerHTML=`<div class="ot-fx-shortcuts" aria-label="常用币种">
+    <button type="button" data-pair="USD CNY">美元 → 人民币</button>
+    <button type="button" data-pair="EUR CNY">欧元 → 人民币</button>
+    <button type="button" data-pair="CNY USD">人民币 → 美元</button>
+  </div>
+  <div class="ot-fx-entry">
+    <label>金额<input data-amount type="text" inputmode="decimal" autocomplete="off" placeholder="例如 1,250.50 或 USD 1,250.50"></label>
+    <label>原币种<select data-from>${options}</select></label>
+    <button type="button" data-swap aria-label="互换币种" title="互换币种">⇄</button>
+    <label>目标币种<select data-to>${options}</select></label>
+  </div>
+  <div class="ot-fx-result">
+    <small>换算结果</small>
+    <output data-total aria-live="polite">—</output>
+    <div data-rate></div>
+    <button type="button" data-copy disabled>复制换算结果</button>
+  </div>
+  <div class="ot-fx-controls">
+    <label>汇率来源<select data-mode><option value="latest">最新参考汇率</option><option value="manual">手动输入汇率</option></select></label>
+    <label data-manual-label hidden><span></span><input data-manual inputmode="decimal" autocomplete="off" placeholder="输入汇率"></label>
+    <button type="button" data-refresh>刷新汇率</button>
+  </div>
+  <div data-status role="status"></div>
+  <small>参考汇率按数据日期更新。<a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">Frankfurter</a></small>`;
+  const get=selector=>el.querySelector(selector);
+  const amount=get('[data-amount]'), from=get('[data-from]'), to=get('[data-to]');
+  const mode=get('[data-mode]'), manual=get('[data-manual]'), manualLabel=get('[data-manual-label]');
+  const result=get('[data-total]'), rateLine=get('[data-rate]'), status=get('[data-status]');
+  const refresh=get('[data-refresh]'), copyButton=get('[data-copy]');
+  let activeRate,request=0,state='',copyText='';
+  from.value='USD';
+  to.value='CNY';
+
+  function formatRate(rate){
+    return new Intl.NumberFormat('en-US',{maximumSignificantDigits:10,useGrouping:false}).format(rate);
+  }
+  function render(){
+    const base=from.value,quote=to.value,same=base===quote,custom=mode.value==='manual';
+    manualLabel.hidden=!custom||same;
+    manualLabel.querySelector('span').textContent=`1 ${base} 等于多少 ${quote}`;
+    refresh.hidden=custom||same;
+    refresh.disabled=state==='loading';
+    for(const button of el.querySelectorAll('[data-pair]')){
+      button.setAttribute('aria-pressed',String(button.dataset.pair===`${base} ${quote}`));
+    }
+    const raw=amount.value.normalize('NFKC').trim();
+    const value=num(raw);
+    const manualRate=num(manual.value);
+    const rate=same?1:custom?manualRate:activeRate?.rate;
+    let source='';
+    if(same)source='同币种';
+    else if(custom)source='手动汇率';
+    else if(activeRate)source=`Frankfurter · ${activeRate.date}${state==='stale'?' · 上次获取':''}`;
+    rateLine.textContent=rate>0?`1 ${base} = ${formatRate(rate)} ${quote} · ${source}`:'';
+    status.textContent=raw&&value===null?'请输入有效金额，例如 1,250.50。':
+      same?'':custom?rate>0?'':'输入自定义汇率即可换算。':
+      state==='loading'?'正在获取参考汇率…':
+      state==='error'?'暂时无法获取参考汇率，可以刷新或切换到手动输入。':
+      state==='stale'?'刷新失败，当前使用上次获取的参考汇率。':'';
+    const converted=value===null||!(rate>0)?NaN:value*rate;
+    const formatted=Number.isFinite(converted)?new Intl.NumberFormat('en-US',{style:'currency',currency:quote,currencyDisplay:'code'}).format(converted):'';
+    result.textContent=formatted||'—';
+    copyText=formatted?`${value.toLocaleString('en-US',{maximumFractionDigits:12})} ${base} = ${formatted}\n${rateLine.textContent}`:'';
+    copyButton.disabled=!copyText;
+    copyButton.textContent='复制换算结果';
+  }
+  async function updateRate(force=false){
+    const id=++request,base=from.value,quote=to.value,key=`${base}/${quote}`;
+    const cached=fxCache.get(key);
+    activeRate=cached?.data;
+    state='';
+    if(base===quote||mode.value==='manual'||(!force&&cached&&Date.now()-cached.at<300000)){
+      render();
+      return;
+    }
+    state='loading';
+    render();
+    try{
+      const response=await fetch(`https://api.frankfurter.dev/v2/rate/${base}/${quote}`,{signal:AbortSignal.timeout(7000),cache:force?'no-cache':'default'});
+      if(!response.ok)throw Error();
+      const data=await response.json();
+      if(data.base!==base||data.quote!==quote||!Number.isFinite(data.rate)||data.rate<=0||!/^\d{4}-\d{2}-\d{2}$/.test(data.date))throw Error();
+      fxCache.set(key,{data,at:Date.now()});
+      if(id!==request)return;
+      activeRate=data;
+      state='';
+    }catch{
+      if(id!==request)return;
+      state=activeRate?'stale':'error';
+    }
+    if(el.isConnected)render();
+  }
+  function changePair(){
+    manual.value='';
+    void updateRate();
+  }
+  amount.oninput=render;
+  amount.onpaste=event=>{
+    const pasted=event.clipboardData?.getData('text').normalize('NFKC').trim()||'';
+    const match=pasted.match(/^([A-Z]{3})\s*([-+\d,.]+)$|^([-+\d,.]+)\s*([A-Z]{3})$/i);
+    if(!match)return;
+    const currency=(match[1]||match[4]).toUpperCase(), value=match[2]||match[3];
+    if(!Object.hasOwn(fxCurrencies,currency)||num(value)===null)return;
+    event.preventDefault();
+    amount.value=value;
+    if(from.value===currency)render();
+    else{from.value=currency;changePair();}
+  };
+  from.onchange=to.onchange=changePair;
+  mode.onchange=()=>void updateRate();
+  manual.oninput=render;
+  refresh.onclick=()=>void updateRate(true);
+  copyButton.onclick=()=>copy(copyButton,copyText);
+  get('[data-swap]').onclick=()=>{
+    [from.value,to.value]=[to.value,from.value];
+    const rate=num(manual.value);
+    manual.value=mode.value==='manual'&&rate>0?formatRate(1/rate):'';
+    void updateRate();
+  };
+  el.querySelectorAll('[data-pair]').forEach(button=>button.onclick=()=>{
+    const [base,quote]=button.dataset.pair.split(' ');
+    if(from.value===base&&to.value===quote)return;
+    from.value=base;
+    to.value=quote;
+    changePair();
+  });
+  void updateRate();
+}
+
+
 function open(dialog,mode,products,chips,api={}){
   dialog.innerHTML=`<div class="odm-tools"><div class="ot-actions"><h2>${labels[mode]}</h2><button aria-label="关闭${labels[mode]}">关闭</button></div><small data-method></small>${labels.map(()=>'<section hidden></section>').join('')}</div>`;
   const root=dialog.firstElementChild;
@@ -1711,9 +1852,10 @@ function open(dialog,mode,products,chips,api={}){
   async function show(i){
     showFeedback(i);
     panels[i].hidden=false;
-    method.hidden=i===0;
+    method.hidden=i===0||i===4;
     method.textContent=(i===3?'':'本机程序 · 不调用大模型 · ')+notes[i];
     if(panels[i].hasChildNodes())return;
+    if(i===4)return exchange(panels[i]);
     if(i===3)return roadmap(panels[i],api,resume);
     if(i===2&&!products.length&&api.catalog){
       method.textContent='正在读取产品规格库…';

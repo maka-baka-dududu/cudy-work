@@ -461,7 +461,7 @@
 
   const toolPriorities = ['紧急','优先','常规','候选','暂缓'];
   const toolboxPlanId = 'rule-odm-business-toolbox-plan';
-  const toolTopics = ['freight','documents','selector','roadmap'];
+  const toolTopics = ['freight','documents','selector','roadmap','exchange'];
   function toolFeedback(index) {
     const id = 'odm-tool-' + toolTopics[index];
     return state.teamDiscussions.find(topic => topic.id === id)?.comments || [];
@@ -1672,6 +1672,7 @@
         <button onclick="CudyApp.tools(0)">智能装柜</button>
         <button onclick="CudyApp.tools(1)">单据核对</button>
         <button onclick="CudyApp.tools(2)">产品选型</button>
+        <button onclick="CudyApp.tools(4)">汇率换算</button>
         <button onclick="CudyApp.projects()">出货排期</button><button onclick="CudyApp.tools(3)">待开发</button>
       </section>
       <section class="home-bento">
@@ -1777,7 +1778,8 @@
       appEl.innerHTML=`<header class="topbar"><div class="topbar-inner"><b>Cudy · 访客</b><button onclick="CudyApp.logout()">返回登录</button></div></header>
         <main class="container"><section class="ot-home"><b>ODM工具箱</b>
         <button onclick="CudyApp.tools(0)">智能装柜</button><button onclick="CudyApp.tools(1)">单据核对</button>
-        <button onclick="CudyApp.tools(2)">产品选型</button><button onclick="CudyApp.projects()">出货倒排试算</button></section>
+        <button onclick="CudyApp.tools(2)">产品选型</button>
+        <button onclick="CudyApp.tools(4)">汇率换算</button><button onclick="CudyApp.projects()">出货倒排试算</button></section>
         ${renderCatalogTab().replaceAll('官网 + 备注','官网').replaceAll('内部备注','')}</main>`;
       appEl.querySelectorAll('[onclick]').forEach(b=>{const h=b.getAttribute('onclick');if(h.includes('catOpenNote')||h.includes('catFilter(')&&h.includes('noted'))b.remove()});
     }else{
@@ -2029,7 +2031,7 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=20';
+      script.src = './toolbox.js?v=21';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);
@@ -2044,7 +2046,7 @@
   let toolClick=0;
   window.CudyApp = {
     async tools(mode) {
-      if (modalEl.open||(!state.token&&!(state.guest&&[0,1,2].includes(mode))))return;
+      if (modalEl.open||(!state.token&&!(state.guest&&[0,1,2,4].includes(mode))))return;
       const click=++toolClick, session=state.token;
       const indicator=setTimeout(()=>{if(click===toolClick) toast('正在加载工具箱…');},500);
       try {
