@@ -1647,7 +1647,7 @@
         <button onclick="CudyApp.tools(2)">产品选型</button>
         <button onclick="CudyApp.tools(4)">汇率换算</button>
         <button type="button" class="ot-translation" onclick="CudyApp.tools(5)">AI 翻译</button>
-        <button type="button" onclick="CudyApp.openMeetings()">会议记录</button>
+        <button type="button" onclick="CudyApp.openMeetings()">录音整理</button>
         <button onclick="CudyApp.projects()">出货排期</button><button onclick="CudyApp.tools(3)">待开发</button>
       </section>
       <section class="home-bento">

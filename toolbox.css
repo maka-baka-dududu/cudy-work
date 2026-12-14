@@ -55,10 +55,14 @@ dialog:has(.odm-tools){padding:14px}
 .ot-home{background:linear-gradient(105deg,#e4efff,#f1f9ff 55%,#f5f2ff);border-color:#c6dbfa;box-shadow:inset 4px 0 #3976dc,0 3px 9px #22457508}
 .ot-home b{display:flex;align-items:center;gap:10px;color:#163970;font-size:18px}
 .ot-home b:before{content:"";width:34px;height:34px;background:#2359bd url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' stroke='white' stroke-width='1.7' fill='none' viewBox='0 0 24 24'%3E%3Crect x='2' y='7' width='20' height='14' rx='3'/%3E%3Cpath d='M8 7V4h8v3M2 12h20M9 12v3h6v-3'/%3E%3C/svg%3E") center/21px no-repeat;border-radius:10px}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(4n+1),.odm-tools section:nth-of-type(1),.ot-home>button.ot-translation{--tone:#2059bc;--pale:#e2edff;--edge:#bfd5ff}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(4n+2),.odm-tools section:nth-of-type(2){--tone:#087566;--pale:#dcf7f0;--edge:#ace8d8}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(4n+3),.odm-tools section:nth-of-type(3){--tone:#7041b8;--pale:#f0e7ff;--edge:#d7c5fa}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(4n+4),.odm-tools section:nth-of-type(4){--tone:#965209;--pale:#fff2d9;--edge:#f5d7a2}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+1),.odm-tools section:nth-of-type(1){--tone:#2059bc;--pale:#e2edff;--edge:#bfd5ff}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+2),.odm-tools section:nth-of-type(2){--tone:#087566;--pale:#dcf7f0;--edge:#ace8d8}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+3),.odm-tools section:nth-of-type(3){--tone:#7041b8;--pale:#f0e7ff;--edge:#d7c5fa}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+4),.odm-tools section:nth-of-type(4){--tone:#965209;--pale:#fff2d9;--edge:#f5d7a2}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+5){--tone:#3730a3;--pale:#e6e8ff;--edge:#c3c9fc}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+6){--tone:#be185d;--pale:#fce7f3;--edge:#f9b8db}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+7){--tone:#0369a1;--pale:#e0f4fe;--edge:#a6dcf9}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+8){--tone:#475569;--pale:#f1f5f9;--edge:#cbd5e1}
 :is(.ot-home,.odm-tools nav)>button{color:var(--tone);border-color:var(--edge);background:var(--pale);min-height:38px}
 :is(.ot-home,.odm-tools nav)>button:is(:hover,[aria-pressed=true]),.odm-tools section button.primary{color:white;border-color:var(--tone);background:var(--tone)}
 .odm-tools section button.primary:hover{filter:brightness(.9)}
