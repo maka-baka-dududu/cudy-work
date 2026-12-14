@@ -16,6 +16,7 @@
   const guestFileLimit = 2 * 1024 * 1024;
   const GUEST_FB_FEATURES = ['整体体验', '产品选型目录', '实用工具箱', '汇率换算', '装柜 / 托盘计算', '对账工具', 'AI 翻译', '会议纪要', '访客模式', '其他功能'];
   const WORK_THEMES = [
+    { id: 'gold', name: '香槟黑金（管理员）', color: 'linear-gradient(135deg,#8b6523,#d5b166,#9d752e)', adminOnly: true },
     { id: 'blue', name: '经典蓝', color: '#2563eb' },
     { id: 'emerald', name: '森系绿', color: '#059669' },
     { id: 'violet', name: '星云紫', color: '#7c3aed' },
@@ -23,7 +24,12 @@
     { id: 'rose', name: '玫瑰粉', color: '#e11d48' },
     { id: 'slate', name: '极简黑', color: '#1e293b' },
   ];
-  const validTheme = id => WORK_THEMES.some(t => t.id === id) ? id : 'blue';
+  const isAdminAccount = (name = state.editor) => !state.guest && name === 'Louie';
+  const availableThemes = (name = state.editor) => isAdminAccount(name) ? WORK_THEMES : WORK_THEMES.filter(t => !t.adminOnly);
+  const validTheme = (id, name = state.editor) => {
+    const list = availableThemes(name);
+    return list.some(t => t.id === id) ? id : (isAdminAccount(name) ? 'gold' : 'blue');
+  };
   function themeCacheKey(name = state.editor) {
     return `cudy_theme_v1_${String(name || 'guest').toLowerCase()}`;
   }
@@ -917,13 +923,27 @@
 
   function enterAccount(name,token,remoteTheme=''){
     state.editor=name;state.guest=false;state.token=token;state.tab='home';
+    document.documentElement.dataset.role = name === 'Louie' ? 'admin' : 'member';
     let cached = '';
     try { cached = localStorage.getItem(themeCacheKey(name)) || ''; } catch {}
-    applyTheme(remoteTheme || cached || 'blue');
+    if (name === 'Louie') {
+      let goldMigrated = false;
+      try { goldMigrated = localStorage.getItem('cudy_admin_gold_v1') === '1'; } catch {}
+      if (!goldMigrated) {
+        try { localStorage.setItem('cudy_admin_gold_v1', '1'); } catch {}
+        applyTheme('gold', { persistRemote: true });
+      } else {
+        applyTheme(remoteTheme || cached || 'gold');
+      }
+    } else {
+      applyTheme(remoteTheme || cached || 'blue');
+    }
     void loadData();
   }
   function renderLogin(){
     window.ODMMember.login(appEl,enterAccount,(guestName='')=>{
+      delete document.documentElement.dataset.role;
+      delete document.documentElement.dataset.theme;
       state.guest=true;state.guestName=String(guestName||'').trim().slice(0,24);state.tab='home';state.query='';state.catOnlyNoted=false;render();
     });
   }
@@ -2203,7 +2223,8 @@
   function renderUserMenuHtml() {
     const name = state.editor || '成员';
     const initial = name.slice(0, 1).toUpperCase();
-    const roleLabel = name === 'Louie' ? 'ODM 管理员' : 'ODM 团队成员';
+    const isAdmin = name === 'Louie';
+    const roleLabel = isAdmin ? '✦ ODM 管理员' : 'ODM 团队成员';
     const notifs = buildUserNotifications();
     const unreadCnt = notifs.filter(n => n.unread).length;
     const notifListHtml = notifs.length ? notifs.slice(0, 8).map(n => `
@@ -2216,14 +2237,15 @@
         ${n.time ? `<div class="ud-notif-time">${esc(n.time)}</div>` : ''}
       </button>`).join('') : `<div class="ud-notif-empty">暂无新的回复或访客留言</div>`;
     return `<div class="user-menu-wrap" id="userMenuWrap">
-      <button type="button" class="user-menu-btn" id="userMenuBtn" aria-haspopup="menu" aria-expanded="false" onclick="event.stopPropagation();CudyApp.toggleUserMenu()">
+      <button type="button" class="user-menu-btn ${isAdmin ? 'is-admin' : ''}" id="userMenuBtn" aria-haspopup="menu" aria-expanded="false" onclick="event.stopPropagation();CudyApp.toggleUserMenu()">
         <span class="user-avatar" aria-hidden="true">${esc(initial)}</span>
         <span class="user-menu-name">${esc(name)}</span>
+        ${isAdmin ? '<span class="admin-pill" aria-label="管理员">ADMIN</span>' : ''}
         ${unreadCnt ? `<span class="notif-badge" aria-label="${unreadCnt} 条未读消息">${unreadCnt > 99 ? '99+' : unreadCnt}</span>` : ''}
         <span class="user-menu-caret" aria-hidden="true">▾</span>
       </button>
       <div class="user-dropdown" id="userMenuDropdown" role="menu">
-        <div class="ud-head">
+        <div class="ud-head ${isAdmin ? 'is-admin' : ''}">
           <span class="user-avatar is-lg" aria-hidden="true">${esc(initial)}</span>
           <div class="ud-user-info">
             <b>${esc(name)}</b>
@@ -2233,10 +2255,10 @@
         <div class="ud-section ud-theme-sec">
           <div class="ud-sec-head">
             <span>🎨 个人主题色</span>
-            <small class="muted" style="font-weight:400">自动记住</small>
+            <small class="muted" style="font-weight:400">${isAdmin ? '含管理员专属金' : '自动记住'}</small>
           </div>
           <div class="ud-theme-row" role="group" aria-label="选择个人主题色">
-            ${WORK_THEMES.map(t => `<button type="button" class="ud-swatch ${state.theme === t.id ? 'is-active' : ''}" data-theme-id="${t.id}" aria-pressed="${state.theme === t.id ? 'true' : 'false'}" title="${esc(t.name)}" style="--sw:${t.color}" onclick="event.stopPropagation();CudyApp.setTheme(${esc(JSON.stringify(t.id))})"><span class="sr-only">${esc(t.name)}</span></button>`).join('')}
+            ${availableThemes(name).map(t => `<button type="button" class="ud-swatch ${t.id === 'gold' ? 'is-gold' : ''} ${state.theme === t.id ? 'is-active' : ''}" data-theme-id="${t.id}" aria-pressed="${state.theme === t.id ? 'true' : 'false'}" title="${esc(t.name)}" style="--sw:${t.color}" onclick="event.stopPropagation();CudyApp.setTheme(${esc(JSON.stringify(t.id))})"><span class="sr-only">${esc(t.name)}</span></button>`).join('')}
           </div>
         </div>
         <div class="ud-section">
@@ -2632,7 +2654,7 @@
       });
     },
     setTheme(id) {
-      const t = WORK_THEMES.find(x => x.id === id);
+      const t = availableThemes().find(x => x.id === id);
       if (!t) return;
       applyTheme(t.id, { persistRemote: true });
       toast(`已切换为「${t.name}」并同步到你的账号`);
@@ -3027,7 +3049,7 @@
     },
     async logout(){
       guestRequest++;state.guestRecords=[];state.guestStatus='';
-      state.token='';state.guest=false;state.guestName='';state.theme='blue';delete document.documentElement.dataset.theme;clearStoredToken();appEl.replaceChildren();modalEl.close();modalEl.replaceChildren();
+      state.token='';state.guest=false;state.guestName='';state.theme='blue';delete document.documentElement.dataset.theme;delete document.documentElement.dataset.role;clearStoredToken();appEl.replaceChildren();modalEl.close();modalEl.replaceChildren();
       const end=window.ODMMember.logout();await Promise.race([end,new Promise(r=>setTimeout(r,1500))]);location.reload();
     },
     custFilter(kind, value) {
