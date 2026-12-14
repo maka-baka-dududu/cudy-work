@@ -1700,7 +1700,56 @@ const fxCurrencies = {
   VND:'越南盾', SAR:'沙特里亚尔', KES:'肯尼亚先令', ZAR:'南非兰特', BRL:'巴西雷亚尔',
   MXN:'墨西哥比索', CHF:'瑞士法郎', TRY:'土耳其里拉', PLN:'波兰兹罗提'
 };
-const fxCache = new Map();
+// Frankfurter USD quotes bundled with this release so the first calculation works offline.
+const fxSnapshot = {
+  AED: [3.6725,"2026-12-14"], AUD: [1.531,"2026-12-14"], BRL: [5.7388,"2026-12-13"],
+  CAD: [1.4354,"2026-12-14"], CHF: [0.85976,"2026-12-14"], CNY: [6.6717,"2026-12-14"],
+  EUR: [0.92488,"2026-12-14"], GBP: [0.77134,"2026-12-14"], HKD: [7.8371,"2026-12-14"],
+  IDR: [18382,"2026-12-14"], INR: [92.45,"2026-12-13"], JPY: [161.35,"2026-12-14"],
+  KES: [130.08,"2026-12-13"], KRW: [1324.87,"2026-12-14"], MXN: [19.8865,"2026-12-13"],
+  MYR: [4.1652,"2026-12-14"], PHP: [64.074,"2026-12-14"], PLN: [4.1298,"2026-12-13"],
+  RUB: [82.63,"2026-12-13"], SAR: [3.75,"2026-12-14"], SGD: [1.2956,"2026-12-14"],
+  THB: [33.946,"2026-12-14"], TRY: [51.171,"2026-12-13"], TWD: [33.072,"2026-12-13"],
+  VND: [26042,"2026-12-14"], ZAR: [17.477,"2026-12-13"]
+};
+const fxStorageKey = 'cudy-reference-rates-v1';
+const fxRefreshInterval = 10*60*1000;
+let fxRates=fxSnapshot, fxFetchedAt=0, fxRequest;
+function validFxQuote(quote){
+  return Array.isArray(quote)&&Number.isFinite(quote[0])&&quote[0]>0&&/^\d{4}-\d{2}-\d{2}$/.test(quote[1]);
+}
+try{
+  const cached=JSON.parse(localStorage.getItem(fxStorageKey));
+  if(cached&&Number.isFinite(cached.fetchedAt)&&cached.fetchedAt<=Date.now()&&
+    Object.keys(fxSnapshot).every(code=>validFxQuote(cached.rates?.[code])&&cached.rates[code][1]>=fxSnapshot[code][1])){
+    fxRates=cached.rates;
+    fxFetchedAt=cached.fetchedAt;
+  }
+}catch{}
+function refreshFxRates(){
+  if(fxRequest)return fxRequest;
+  fxRequest=(async()=>{
+    const quotes=Object.keys(fxSnapshot).sort().join(',');
+    const response=await fetch('https://api.frankfurter.dev/v2/rates?base=USD&quotes='+quotes,{signal:AbortSignal.timeout(3500),cache:'no-cache'});
+    if(!response.ok)throw Error('汇率读取失败');
+    const rows=await response.json();
+    const rates=Object.fromEntries(rows.filter(row=>row.base==='USD'&&Object.hasOwn(fxSnapshot,row.quote)&&validFxQuote([row.rate,row.date])).map(row=>[row.quote,[row.rate,row.date]]));
+    if(!Object.keys(fxSnapshot).every(code=>validFxQuote(rates[code])))throw Error('汇率不完整');
+    for(const code of Object.keys(fxSnapshot)){
+      if(rates[code][1]<fxRates[code][1])rates[code]=fxRates[code];
+    }
+    fxRates=rates;
+    fxFetchedAt=Date.now();
+    try{localStorage.setItem(fxStorageKey,JSON.stringify({rates,fetchedAt:fxFetchedAt}));}catch{}
+  })().finally(()=>{fxRequest=null;});
+  return fxRequest;
+}
+function fxRateFor(base,quote){
+  const first=base==='USD'?[1,null]:fxRates[base];
+  const second=quote==='USD'?[1,null]:fxRates[quote];
+  const dates=[...new Set([first[1],second[1]].filter(Boolean))].sort();
+  return {rate:second[0]/first[0],date:dates.join(' / ')};
+}
 function exchange(el){
   const options=Object.entries(fxCurrencies).map(([code,name])=>`<option value="${code}">${code} · ${name}</option>`).join('');
   el.className='ot-fx';
@@ -1724,18 +1773,18 @@ function exchange(el){
     <button type="button" data-copy disabled>复制换算结果</button>
   </div>
   <div class="ot-fx-controls">
-    <label>汇率来源<select data-mode><option value="latest">最新参考汇率</option><option value="manual">手动输入汇率</option></select></label>
+    <label>汇率来源<select data-mode><option value="latest">自动参考汇率</option><option value="manual">手动输入汇率</option></select></label>
     <label data-manual-label hidden><span></span><input data-manual inputmode="decimal" autocomplete="off" placeholder="输入汇率"></label>
     <button type="button" data-refresh>刷新汇率</button>
   </div>
   <div data-status role="status"></div>
-  <small>参考汇率按数据日期更新。<a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">Frankfurter</a></small>`;
+  <small>参考汇率按美元交叉换算。<a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">数据来源</a></small>`;
   const get=selector=>el.querySelector(selector);
   const amount=get('[data-amount]'), from=get('[data-from]'), to=get('[data-to]');
   const mode=get('[data-mode]'), manual=get('[data-manual]'), manualLabel=get('[data-manual-label]');
   const result=get('[data-total]'), rateLine=get('[data-rate]'), status=get('[data-status]');
   const refresh=get('[data-refresh]'), copyButton=get('[data-copy]');
-  let activeRate,request=0,state='',copyText='';
+  let refreshing=false, refreshFailed=false, copyText='';
   from.value='USD';
   to.value='CNY';
 
@@ -1747,24 +1796,24 @@ function exchange(el){
     manualLabel.hidden=!custom||same;
     manualLabel.querySelector('span').textContent=`1 ${base} 等于多少 ${quote}`;
     refresh.hidden=custom||same;
-    refresh.disabled=state==='loading';
+    refresh.disabled=refreshing;
     for(const button of el.querySelectorAll('[data-pair]')){
       button.setAttribute('aria-pressed',String(button.dataset.pair===`${base} ${quote}`));
     }
     const raw=amount.value.normalize('NFKC').trim();
     const value=num(raw);
     const manualRate=num(manual.value);
-    const rate=same?1:custom?manualRate:activeRate?.rate;
+    const reference=custom||same?null:fxRateFor(base,quote);
+    const rate=same?1:custom?manualRate:reference.rate;
     let source='';
     if(same)source='同币种';
     else if(custom)source='手动汇率';
-    else if(activeRate)source=`Frankfurter · ${activeRate.date}${state==='stale'?' · 上次获取':''}`;
+    else source=`Frankfurter · ${reference.date}${fxFetchedAt?'':' · 内置参考汇率'}`;
     rateLine.textContent=rate>0?`1 ${base} = ${formatRate(rate)} ${quote} · ${source}`:'';
     status.textContent=raw&&value===null?'请输入有效金额，例如 1,250.50。':
       same?'':custom?rate>0?'':'输入自定义汇率即可换算。':
-      state==='loading'?'正在获取参考汇率…':
-      state==='error'?'暂时无法获取参考汇率，可以刷新或切换到手动输入。':
-      state==='stale'?'刷新失败，当前使用上次获取的参考汇率。':'';
+      refreshing?'正在后台更新汇率…':
+      refreshFailed?'暂时无法更新，当前使用已保存的汇率。':'';
     const converted=value===null||!(rate>0)?NaN:value*rate;
     const formatted=Number.isFinite(converted)?new Intl.NumberFormat('en-US',{style:'currency',currency:quote,currencyDisplay:'code'}).format(converted):'';
     result.textContent=formatted||'—';
@@ -1773,34 +1822,22 @@ function exchange(el){
     copyButton.textContent='复制换算结果';
   }
   async function updateRate(force=false){
-    const id=++request,base=from.value,quote=to.value,key=`${base}/${quote}`;
-    const cached=fxCache.get(key);
-    activeRate=cached?.data;
-    state='';
-    if(base===quote||mode.value==='manual'||(!force&&cached&&Date.now()-cached.at<300000)){
-      render();
-      return;
-    }
-    state='loading';
     render();
-    try{
-      const response=await fetch(`https://api.frankfurter.dev/v2/rate/${base}/${quote}`,{signal:AbortSignal.timeout(7000),cache:force?'no-cache':'default'});
-      if(!response.ok)throw Error();
-      const data=await response.json();
-      if(data.base!==base||data.quote!==quote||!Number.isFinite(data.rate)||data.rate<=0||!/^\d{4}-\d{2}-\d{2}$/.test(data.date))throw Error();
-      fxCache.set(key,{data,at:Date.now()});
-      if(id!==request)return;
-      activeRate=data;
-      state='';
-    }catch{
-      if(id!==request)return;
-      state=activeRate?'stale':'error';
+    if(refreshing||mode.value==='manual'||from.value===to.value||(!force&&Date.now()-fxFetchedAt<fxRefreshInterval))return;
+    if(refreshFailed&&!force)return;
+    refreshing=true;
+    refreshFailed=false;
+    render();
+    try{await refreshFxRates();}
+    catch{refreshFailed=true;}
+    finally{
+      refreshing=false;
+      if(el.isConnected)render();
     }
-    if(el.isConnected)render();
   }
   function changePair(){
     manual.value='';
-    void updateRate();
+    render();
   }
   amount.oninput=render;
   amount.onpaste=event=>{
