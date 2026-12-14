@@ -993,6 +993,11 @@ button.minute-picker { display:grid; gap:5px; width:100%; margin:18px 0 12px; pa
 .guest-access-text strong { font-size:16px; color:#0f172a; letter-spacing:-.01em; }
 .guest-access-text span { font-size:13.5px; color:#64748b; line-height:1.55; }
 .guest-access-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.region-demo-wrap { position:relative; padding:6px 0; }
+.region-demo-bars { display:grid; gap:10px; filter:blur(1.2px); opacity:.52; pointer-events:none; user-select:none; }
+.region-bar-row.is-demo { cursor:default; }
+.region-demo-overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; }
+.region-demo-pill { padding:8px 16px; border-radius:999px; background:rgba(255,255,255,.92); border:1px solid #cbd5e1; color:#334155; font-size:13px; font-weight:500; box-shadow:0 6px 20px rgba(15,23,42,.08); backdrop-filter:blur(6px); }
 dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
 .meeting-tool [hidden] { display:none; }
 .meeting-tool audio { display:block; width:100%; margin-top:8px; }

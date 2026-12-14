@@ -1720,7 +1720,18 @@
             <button type="button" class="ghost-btn" onclick="CudyApp.openOdmPreset('all','all')">查看总表 →</button>
           </div>
           <div class="region-bars">
-            ${guest ? '<p class="muted">客户分布仅团队可见。</p>' : regionStats.map(([rg, info]) => `<button type="button" class="region-bar-row" onclick="CudyApp.openOdmPreset(${esc(JSON.stringify(rg))},'all')">
+            ${guest ? `<div class="region-demo-wrap">
+              <div class="region-demo-bars" aria-hidden="true">
+                ${[['欧洲大区', 86], ['亚太大区', 68], ['拉美大区', 54], ['中东非大区', 42], ['北美大区', 30]].map(([rg, pct]) => `<div class="region-bar-row is-demo">
+                  <span class="region-bar-name">${rg}</span>
+                  <span class="region-bar-track"><span class="region-bar-fill" style="width:${pct}%"></span></span>
+                  <span class="region-bar-val"><b>—</b> 家</span>
+                </div>`).join('')}
+              </div>
+              <div class="region-demo-overlay">
+                <span class="region-demo-pill">🔒 示例示意图 · 真实客户分布仅团队可见</span>
+              </div>
+            </div>` : regionStats.map(([rg, info]) => `<button type="button" class="region-bar-row" onclick="CudyApp.openOdmPreset(${esc(JSON.stringify(rg))},'all')">
               <span class="region-bar-name">${esc(rg)}</span>
               <span class="region-bar-track"><span class="region-bar-fill" style="width:${Math.max(8, Math.round((info.total / maxRegion) * 100))}%"></span></span>
               <span class="region-bar-val"><b>${info.total}</b> 家${info.coop ? `<em> · ${info.coop} 合作</em>` : ''}</span>
