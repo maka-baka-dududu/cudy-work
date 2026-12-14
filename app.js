@@ -15,6 +15,71 @@
   const guestSections = ['odm', 'rules', 'discussions', 'meetings'];
   const guestFileLimit = 2 * 1024 * 1024;
   const GUEST_FB_FEATURES = ['整体体验', '产品选型目录', '实用工具箱', '汇率换算', '装柜 / 托盘计算', '对账工具', 'AI 翻译', '会议纪要', '访客模式', '其他功能'];
+  const CAT_COUNTRIES = [
+    { id: 'EU', name: '欧洲（欧盟 EU）', tz: 'Europe/Berlin', city: '中欧', bands4g: 'B1/B3/B7/B8/B20/B28/B38', bands5g: 'n1/n3/n28/n78', plug: '欧规 Type C/F · 230V', cert: 'CE + RoHS + REACH', matchCert: 'CE', matchBands: ['b20', 'b28', 'b3', 'b7'], tip: '4G/5G 机型优先选欧版（含 B20/B28）' },
+    { id: 'UK', name: '英国（UK）', tz: 'Europe/London', city: '伦敦', bands4g: 'B1/B3/B7/B8/B20/B28/B32', bands5g: 'n1/n28/n78', plug: '英规 Type G · 230V', cert: 'UKCA / CE', matchCert: 'CE', matchBands: ['b20', 'b28', 'b3'], tip: '需配英规三脚插头，欧版模组通用' },
+    { id: 'US', name: '美国（US）', tz: 'America/New_York', city: '美东', bands4g: 'B2/B4/B5/B12/B13/B14/B66/B71', bands5g: 'n2/n5/n41/n66/n71/n77', plug: '美规 Type A/B · 120V', cert: 'FCC', matchCert: 'FCC', matchBands: ['b2', 'b4', 'b12', 'b66', 'b71'], tip: '蜂窝机型须选美版（含 B2/B4/B12/B66），注意运营商准入' },
+    { id: 'CA', name: '加拿大（CA）', tz: 'America/Toronto', city: '多伦多', bands4g: 'B2/B4/B5/B7/B12/B13/B66/B71', bands5g: 'n66/n71/n78', plug: '美规 Type A/B · 120V', cert: 'ISED (IC) + FCC', matchCert: 'FCC', matchBands: ['b2', 'b4', 'b7', 'b12', 'b66'], tip: '硬件基本同美版，需补 ISED 认证' },
+    { id: 'JP', name: '日本（JP）', tz: 'Asia/Tokyo', city: '东京', bands4g: 'B1/B3/B8/B18/B19/B21/B28/B41', bands5g: 'n77/n78/n79', plug: '日规 Type A · 100V', cert: 'TELEC (技适) + VCCI + PSE', matchCert: '', matchBands: ['b18', 'b19', 'b1', 'b3', 'b28'], tip: '必须确认 100V PSE 电源及 TELEC/VCCI，Docomo 常用 B19' },
+    { id: 'AU', name: '澳大利亚（AU）', tz: 'Australia/Sydney', city: '悉尼', bands4g: 'B1/B3/B5/B7/B8/B28/B40', bands5g: 'n7/n28/n78', plug: '澳规 Type I · 230V', cert: 'RCM', matchCert: 'CE', matchBands: ['b28', 'b3', 'b7'], tip: 'B28 (700MHz) 对农村覆盖非常关键' },
+    { id: 'BR', name: '巴西（BR）', tz: 'America/Sao_Paulo', city: '圣保罗', bands4g: 'B1/B3/B7/B28', bands5g: 'n78', plug: '巴西规 Type N · 127/220V', cert: 'ANATEL', matchCert: '', matchBands: ['b28', 'b3', 'b7'], tip: '当地清关严查 ANATEL，周期较长需提前规划' },
+    { id: 'MX', name: '墨西哥（MX）', tz: 'America/Mexico_City', city: '墨西哥城', bands4g: 'B2/B4/B5/B7/B28/B66', bands5g: 'n66/n78', plug: '美规 Type A/B · 127V', cert: 'IFETEL + NOM', matchCert: 'FCC', matchBands: ['b2', 'b4', 'b7', 'b28'], tip: '拉美/美版频段均可覆盖主力运营商' },
+    { id: 'CL', name: '智利（CL）', tz: 'America/Santiago', city: '圣地亚哥', bands4g: 'B2/B4/B7/B28', bands5g: 'n78', plug: '欧/意规 Type C/L · 220V', cert: 'SUBTEL', matchCert: '', matchBands: ['b2', 'b4', 'b7', 'b28'], tip: '需注意多频兼容标签（Multibanda）要求' },
+    { id: 'CO', name: '哥伦比亚（CO）', tz: 'America/Bogota', city: '波哥大', bands4g: 'B2/B4/B7/B28', bands5g: 'n78', plug: '美规 Type A/B · 110V', cert: 'CRC', matchCert: 'FCC', matchBands: ['b2', 'b4', 'b7', 'b28'], tip: '4G 需含 B4/B7/B28，电源配美规宽电压' },
+    { id: 'VE', name: '委内瑞拉（VE）', tz: 'America/Caracas', city: '加拉加斯', bands4g: 'B2/B4/B7', bands5g: 'n78', plug: '美规 Type A/B · 120V', cert: 'CONATEL', matchCert: 'FCC', matchBands: ['b2', 'b4', 'b7'], tip: '主力频段 B2/B4/B7，美版/拉美版模组匹配' },
+    { id: 'AR', name: '阿根廷（AR）', tz: 'America/Argentina/Buenos_Aires', city: '布宜诺斯艾利斯', bands4g: 'B2/B4/B7/B28', bands5g: 'n78', plug: '阿根廷规 Type I · 220V', cert: 'ENACOM + IRAM', matchCert: '', matchBands: ['b2', 'b4', 'b7', 'b28'], tip: '注意阿根廷 Type I 极性与澳规相反，电源需 IRAM' },
+    { id: 'PK', name: '巴基斯坦（PK）', tz: 'Asia/Karachi', city: '卡拉奇', bands4g: 'B1/B3/B5/B8/B40/B41', bands5g: '规划中', plug: '欧/英规 Type C/D/G · 230V', cert: 'PTA (型式核准)', matchCert: 'CE', matchBands: ['b1', 'b3', 'b8', 'b40'], tip: '无线设备进口需客户配合办 PTA 核准，网桥/CPE 需求旺' },
+    { id: 'IN', name: '印度（IN）', tz: 'Asia/Kolkata', city: '新德里', bands4g: 'B1/B3/B5/B8/B40/B41', bands5g: 'n28/n78', plug: '印规 Type D/M · 230V', cert: 'WPC + BIS', matchCert: '', matchBands: ['b3', 'b5', 'b8', 'b40'], tip: '无线模块需 WPC，整机及电源需 BIS 认证' },
+    { id: 'AE', name: '阿联酋（AE）', tz: 'Asia/Dubai', city: '迪拜', bands4g: 'B1/B3/B7/B8/B20/B28', bands5g: 'n78', plug: '英规 Type G · 230V', cert: 'TDRA', matchCert: 'CE', matchBands: ['b3', 'b7', 'b20', 'b28'], tip: '基于 CE 报告转 TDRA 较快，电源用英规插头' },
+    { id: 'SA', name: '沙特（SA）', tz: 'Asia/Riyadh', city: '利雅得', bands4g: 'B1/B3/B8/B28/B40/B41', bands5g: 'n41/n77/n78', plug: '英规 Type G · 230V', cert: 'CST (原 CITC) + SASO', matchCert: 'CE', matchBands: ['b3', 'b28', 'b40', 'b41'], tip: '需办理 SABER / SASO 清关证书与 CST 无线认证' },
+    { id: 'TR', name: '土耳其（TR）', tz: 'Europe/Istanbul', city: '伊斯坦布尔', bands4g: 'B1/B3/B7/B8/B20', bands5g: 'n78', plug: '欧规 Type C/F · 230V', cert: 'CE (BTK 认可)', matchCert: 'CE', matchBands: ['b1', 'b3', 'b7', 'b20'], tip: '直接沿用欧盟 CE 体系与欧版模组' },
+    { id: 'ZA', name: '南非（ZA）', tz: 'Africa/Johannesburg', city: '约翰内斯堡', bands4g: 'B1/B3/B7/B8/B20/B28/B38/B40', bands5g: 'n41/n78', plug: '南非规 Type M/N · 230V', cert: 'ICASA + NRCS', matchCert: 'CE', matchBands: ['b3', 'b8', 'b20', 'b40'], tip: '基于 CE 报告转 ICASA，电源需配南非插头' },
+    { id: 'RU', name: '俄罗斯（RU）', tz: 'Europe/Moscow', city: '莫斯科', bands4g: 'B1/B3/B7/B20/B38', bands5g: 'n79', plug: '欧规 Type C/F · 220V', cert: 'EAC + FAC', matchCert: '', matchBands: ['b3', 'b7', 'b20', 'b38'], tip: '欧版频段兼容，清关需客户办理 EAC / FSS 通知' },
+    { id: 'VN', name: '越南（VN）', tz: 'Asia/Ho_Chi_Minh', city: '胡志明市', bands4g: 'B1/B3/B8/B28', bands5g: 'n77/n78', plug: '美/欧规 Type A/C · 220V', cert: 'MIC (ICT)', matchCert: '', matchBands: ['b1', 'b3', 'b8'], tip: '220V 宽电压，亚太/欧版模组通用' },
+    { id: 'TH', name: '泰国（TH）', tz: 'Asia/Bangkok', city: '曼谷', bands4g: 'B1/B3/B5/B8/B28/B40', bands5g: 'n28/n41/n78', plug: '美/欧规 Type A/C · 220V', cert: 'NBTC', matchCert: '', matchBands: ['b1', 'b3', 'b8', 'b28'], tip: '无线产品需客户走 NBTC 注册' },
+    { id: 'ID', name: '印尼（ID）', tz: 'Asia/Jakarta', city: '雅加达', bands4g: 'B1/B3/B5/B8/B40', bands5g: 'n3/n40', plug: '欧规 Type C/F · 230V', cert: 'SDPPI (DJID)', matchCert: '', matchBands: ['b1', 'b3', 'b8', 'b40'], tip: '需注意当地 IMEI 注册与 SDPPI 认证' },
+    { id: 'KR', name: '韩国（KR）', tz: 'Asia/Seoul', city: '首尔', bands4g: 'B1/B3/B5/B7/B8', bands5g: 'n78', plug: '欧规 Type C/F · 220V', cert: 'KC', matchCert: '', matchBands: ['b1', 'b3', 'b5', 'b7'], tip: 'KC 需当地送测，周期约 4–6 周' },
+    { id: 'TW', name: '中国台湾（TW）', tz: 'Asia/Taipei', city: '台北', bands4g: 'B1/B3/B7/B8/B28', bands5g: 'n1/n28/n78', plug: '美规 Type A/B · 110V', cert: 'NCC + BSMI', matchCert: '', matchBands: ['b1', 'b3', 'b7', 'b8', 'b28'], tip: '无线需 NCC，电源/整机需 BSMI，支持 B28 很重要' },
+  ];
+
+  function formatZoneClock(tz, label = '') {
+    try {
+      const now = new Date();
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: tz, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false,
+      }).formatToParts(now);
+      const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
+      const h = Number(map.hour || 0);
+      const isWeekend = map.weekday === 'Sat' || map.weekday === 'Sun';
+      const isWork = !isWeekend && h >= 9 && h < 18;
+      return { time: `${map.hour}:${map.minute}`, isWork, isWeekend, label };
+    } catch { return null; }
+  }
+
+  function regionClockSpec(regionName) {
+    const r = String(regionName || '');
+    if (/英国|uk/i.test(r)) return { tz: 'Europe/London', label: '伦敦' };
+    if (/俄|东欧/i.test(r)) return { tz: 'Europe/Moscow', label: '莫斯科' };
+    if (/欧|eu/i.test(r)) return { tz: 'Europe/Berlin', label: '中欧' };
+    if (/北美|美国|加拿大/i.test(r)) return { tz: 'America/New_York', label: '美东' };
+    if (/拉美|南美|中美|巴西|墨/i.test(r)) return { tz: 'America/Sao_Paulo', label: '拉美' };
+    if (/中东|非|迪拜|mea/i.test(r)) return { tz: 'Asia/Dubai', label: '迪拜' };
+    if (/日本|日韩|东亚/i.test(r)) return { tz: 'Asia/Tokyo', label: '东京' };
+    if (/澳洲|澳新|大洋洲/i.test(r)) return { tz: 'Australia/Sydney', label: '悉尼' };
+    if (/南亚|印|巴基斯坦/i.test(r)) return { tz: 'Asia/Kolkata', label: '南亚' };
+    if (/东南亚|亚太|apac/i.test(r)) return { tz: 'Asia/Singapore', label: '亚太' };
+    if (/中国|国内|台湾|香港/i.test(r)) return { tz: 'Asia/Shanghai', label: '北京' };
+    return null;
+  }
+
+  function renderRegionClockBadge(regionName) {
+    const spec = regionClockSpec(regionName);
+    if (!spec) return '';
+    const info = formatZoneClock(spec.tz, spec.label);
+    if (!info) return '';
+    const tip = info.isWork ? `${spec.label}当地时间 ${info.time}（工作时间，适合联系）` : `${spec.label}当地时间 ${info.time}（${info.isWeekend ? '周末' : '非工作时间'}）`;
+    return `<span class="region-clock ${info.isWork ? 'is-work' : ''}" data-tz="${esc(spec.tz)}" data-tz-label="${esc(spec.label)}" title="${esc(tip)}"><i></i>${esc(info.time)} ${esc(spec.label)}</span>`;
+  }
   const RULE_CATS = ['常用链接', 'AI', '业务与流程', '商务规范', '账号与地址'];
   const normRuleCat = c => ({
     '常用链接与模板': '常用链接',
@@ -73,6 +138,8 @@
     catRam: 'all',
     catFlash: 'all',
     catCert: 'all',
+    catCountry: 'all',
+    catCountryFilterOn: true,
     catChip: 'all',
     catOnlyNoted: false,
     catFeats: new Set(),
@@ -1258,6 +1325,18 @@
         if (state.catCert === 'FCC+CE' && !(/\bfcc\b/.test(cs) && /\bce\b/.test(cs))) return false;
         else if (state.catCert !== 'FCC+CE' && !cs.includes(state.catCert.toLowerCase()) && !(p.features || []).includes(state.catCert)) return false;
       }
+      const countryInfo = state.catCountry !== 'all' ? CAT_COUNTRIES.find(c => c.id === state.catCountry) : null;
+      if (countryInfo && state.catCountryFilterOn) {
+        const hasCellular = Boolean((p.cellular || '').trim());
+        const hay = p._search || '';
+        const cs = (p.certs || '').toLowerCase();
+        if (hasCellular && countryInfo.matchBands?.length) {
+          const bandHit = countryInfo.matchBands.some(b => new RegExp(`\\b${b}\\b`, 'i').test(hay));
+          if (!bandHit) return false;
+        } else if (countryInfo.matchCert) {
+          if (!cs.includes(countryInfo.matchCert.toLowerCase()) && !(p.features || []).includes(countryInfo.matchCert)) return false;
+        }
+      }
       if (state.catChip !== 'all' && !matchCatChip(p, state.catChip, catNote(p.id))) return false;
       if (state.catOnlyNoted && !catNote(p.id)) return false;
       for (const f of state.catFeats) if (!(p.features || []).includes(f)) return false;
@@ -1287,7 +1366,9 @@
     const featOpts = ['TR-069', 'PoE', '室外防水', 'Mesh', 'VPN', 'OpenWrt', '工业级'];
     const notedCount = state.guest ? 0 : Object.values(state.catalogNotes || {}).filter(Boolean).length;
     const subDefs = CAT_SUB_FILTERS[state.catCategory] || [];
-    const hasFilter = state.catCategory !== 'all' || state.catWifi !== 'all' || state.catCell !== 'all' || state.catPort !== 'all' || state.catRam !== 'all' || state.catFlash !== 'all' || state.catCert !== 'all' || state.catChip !== 'all' || state.catOnlyNoted || state.catFeats.size > 0 || state.catSubFeats.size > 0 || !!state.query.trim();
+    const countryInfo = state.catCountry !== 'all' ? CAT_COUNTRIES.find(c => c.id === state.catCountry) : null;
+    const countryClock = countryInfo ? formatZoneClock(countryInfo.tz, countryInfo.city) : null;
+    const hasFilter = state.catCategory !== 'all' || state.catWifi !== 'all' || state.catCell !== 'all' || state.catPort !== 'all' || state.catRam !== 'all' || state.catFlash !== 'all' || state.catCert !== 'all' || state.catCountry !== 'all' || state.catChip !== 'all' || state.catOnlyNoted || state.catFeats.size > 0 || state.catSubFeats.size > 0 || !!state.query.trim();
     const sel = (label, key, val, optsHtml) => `<label class="cat-field"><span>${label}</span><select class="cat-sel ${val !== 'all' ? 'is-selected' : ''}" aria-label="${label}" onchange="CudyApp.catFilter('${key}',this.value)">${optsHtml}</select></label>`;
     const shown = filtered.slice(0, state.catLimit);
     return `
@@ -1313,8 +1394,28 @@
           ${sel('内存 RAM', 'ram', state.catRam, `<option value="all" ${state.catRam === 'all' ? 'selected' : ''}>不限</option><option value="512" ${state.catRam === '512' ? 'selected' : ''}>≥ 512 MB</option><option value="256" ${state.catRam === '256' ? 'selected' : ''}>≥ 256 MB</option><option value="128" ${state.catRam === '128' ? 'selected' : ''}>≥ 128 MB</option><option value="64" ${state.catRam === '64' ? 'selected' : ''}>≤ 64 MB</option>`)}
           ${sel('闪存 Flash', 'flash', state.catFlash, `<option value="all" ${state.catFlash === 'all' ? 'selected' : ''}>不限</option><option value="128" ${state.catFlash === '128' ? 'selected' : ''}>≥ 128 MB</option><option value="32" ${state.catFlash === '32' ? 'selected' : ''}>≥ 32 MB</option><option value="16" ${state.catFlash === '16' ? 'selected' : ''}>≥ 16 MB</option><option value="NAND" ${state.catFlash === 'NAND' ? 'selected' : ''}>NAND Flash</option><option value="NOR" ${state.catFlash === 'NOR' ? 'selected' : ''}>NOR Flash</option>`)}
           ${sel('合规认证', 'cert', state.catCert, `<option value="all" ${state.catCert === 'all' ? 'selected' : ''}>不限</option><option value="FCC+CE" ${state.catCert === 'FCC+CE' ? 'selected' : ''}>FCC + CE 双认证</option><option value="CE" ${state.catCert === 'CE' ? 'selected' : ''}>CE 认证</option><option value="FCC" ${state.catCert === 'FCC' ? 'selected' : ''}>FCC 认证</option><option value="RoHS" ${state.catCert === 'RoHS' ? 'selected' : ''}>RoHS</option><option value="REACH" ${state.catCert === 'REACH' ? 'selected' : ''}>REACH</option><option value="CCC" ${state.catCert === 'CCC' ? 'selected' : ''}>CCC</option><option value="VCCI" ${state.catCert === 'VCCI' ? 'selected' : ''}>VCCI</option>`)}
+          ${sel('目标国家 / 频段', 'country', state.catCountry, `<option value="all" ${state.catCountry === 'all' ? 'selected' : ''}>不限（选国家看频段/插头/认证）</option>${CAT_COUNTRIES.map(c => `<option value="${esc(c.id)}" ${state.catCountry === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}`)}
           ${sel('芯片 / CPU', 'chip', state.catChip, `<option value="all" ${state.catChip === 'all' ? 'selected' : ''}>不限</option><optgroup label="芯片厂商（官网 + 备注）"><option value="mtk" ${state.catChip === 'mtk' ? 'selected' : ''}>MTK / 联发科</option><option value="qualcomm" ${state.catChip === 'qualcomm' ? 'selected' : ''}>Qualcomm / 高通</option><option value="broadcom" ${state.catChip === 'broadcom' ? 'selected' : ''}>Broadcom / 博通</option><option value="realtek" ${state.catChip === 'realtek' ? 'selected' : ''}>Realtek / 瑞昱</option><option value="airoha" ${state.catChip === 'airoha' ? 'selected' : ''}>Airoha / 达发</option><option value="intel" ${state.catChip === 'intel' ? 'selected' : ''}>Intel</option></optgroup><optgroup label="官网 CPU 架构与核数"><option value="quad" ${state.catChip === 'quad' ? 'selected' : ''}>四核 (Quad-Core)</option><option value="dual" ${state.catChip === 'dual' ? 'selected' : ''}>双核 (Dual-Core)</option><option value="single" ${state.catChip === 'single' ? 'selected' : ''}>单核 (Single-Core)</option><option value="a55" ${state.catChip === 'a55' ? 'selected' : ''}>ARM Cortex-A55</option><option value="a53" ${state.catChip === 'a53' ? 'selected' : ''}>ARM Cortex-A53</option><option value="a7a9" ${state.catChip === 'a7a9' ? 'selected' : ''}>ARM Cortex-A7 / A9</option><option value="mips" ${state.catChip === 'mips' ? 'selected' : ''}>MIPS (1004Kc / 24KEC)</option></optgroup>`)}
         </div>
+        ${countryInfo ? `<div class="cat-country-bar">
+          <div class="cat-country-head">
+            <div class="cat-country-title">
+              <b>🌍 ${esc(countryInfo.name)} 准入速查</b>
+              ${countryClock ? `<span class="region-clock ${countryClock.isWork ? 'is-work' : ''}" data-tz="${esc(countryInfo.tz)}" data-tz-label="${esc(countryInfo.city)}"><i></i>${esc(countryClock.time)} ${esc(countryInfo.city)}</span>` : ''}
+            </div>
+            <div class="cat-country-acts">
+              <button type="button" class="cat-pill ${state.catCountryFilterOn ? 'is-active' : ''}" onclick="CudyApp.catFilter('countryToggle','')">${state.catCountryFilterOn ? '✓ 已按频段/认证联动筛选' : '仅看国家参数（未筛选机型）'}</button>
+              <button type="button" class="cat-reset" onclick="CudyApp.catFilter('country','all')">✕ 清除国家</button>
+            </div>
+          </div>
+          <div class="cat-country-grid">
+            <div><small>主流 4G 频段</small><b>${esc(countryInfo.bands4g)}</b></div>
+            <div><small>主流 5G 频段</small><b>${esc(countryInfo.bands5g)}</b></div>
+            <div><small>电源插头 / 电压</small><b>${esc(countryInfo.plug)}</b></div>
+            <div><small>强制认证</small><b>${esc(countryInfo.cert)}</b></div>
+          </div>
+          <p class="cat-country-tip">💡 ${esc(countryInfo.tip)}</p>
+        </div>` : ''}
         <div class="cat-feats">
           <span class="cat-feats-label">特性筛选</span>
           ${featOpts.map(f => { const on = state.catFeats.has(f); return `<button type="button" class="cat-pill ${on ? 'is-active' : ''}" onclick="CudyApp.catFilter('feat','${f}')">${on ? '✓ ' : ''}${f}</button>`; }).join('')}
@@ -1724,7 +1825,7 @@
             ${guest ? `<div class="region-demo-wrap">
               <div class="region-demo-bars" aria-hidden="true">
                 ${[['欧洲大区', 86], ['亚太大区', 68], ['拉美大区', 54], ['中东非大区', 42], ['北美大区', 30]].map(([rg, pct]) => `<div class="region-bar-row is-demo">
-                  <span class="region-bar-name">${rg}</span>
+                  <span class="region-bar-name">${rg}${renderRegionClockBadge(rg)}</span>
                   <span class="region-bar-track"><span class="region-bar-fill" style="width:${pct}%"></span></span>
                   <span class="region-bar-val"><b>—</b> 家</span>
                 </div>`).join('')}
@@ -1733,7 +1834,7 @@
                 <span class="region-demo-pill">🔒 示例示意图 · 真实客户分布仅团队可见</span>
               </div>
             </div>` : regionStats.map(([rg, info]) => `<button type="button" class="region-bar-row" onclick="CudyApp.openOdmPreset(${esc(JSON.stringify(rg))},'all')">
-              <span class="region-bar-name">${esc(rg)}</span>
+              <span class="region-bar-name">${esc(rg)}${renderRegionClockBadge(rg)}</span>
               <span class="region-bar-track"><span class="region-bar-fill" style="width:${Math.max(8, Math.round((info.total / maxRegion) * 100))}%"></span></span>
               <span class="region-bar-val"><b>${info.total}</b> 家${info.coop ? `<em> · ${info.coop} 合作</em>` : ''}</span>
             </button>`).join('') || '<p class="muted">暂无 ODM 数据</p>'}
@@ -2421,13 +2522,15 @@
       else if (key === 'ram') state.catRam = val;
       else if (key === 'flash') state.catFlash = val;
       else if (key === 'cert') state.catCert = val;
+      else if (key === 'country') { state.catCountry = val; if (val !== 'all') state.catCountryFilterOn = true; }
+      else if (key === 'countryToggle') state.catCountryFilterOn = !state.catCountryFilterOn;
       else if (key === 'chip') state.catChip = val;
       else if (key === 'noted') state.catOnlyNoted = !state.catOnlyNoted;
       else if (key === 'sub') { if (state.catSubFeats.has(val)) state.catSubFeats.delete(val); else state.catSubFeats.add(val); }
       else if (key === 'feat') { if (state.catFeats.has(val)) state.catFeats.delete(val); else state.catFeats.add(val); }
       else if (key === 'reset') {
         state.catCategory = 'all'; state.catWifi = 'all'; state.catCell = 'all'; state.catPort = 'all';
-        state.catRam = 'all'; state.catFlash = 'all'; state.catCert = 'all'; state.catChip = 'all'; state.catOnlyNoted = false; state.catFeats = new Set(); state.catSubFeats = new Set(); state.query = '';
+        state.catRam = 'all'; state.catFlash = 'all'; state.catCert = 'all'; state.catCountry = 'all'; state.catCountryFilterOn = true; state.catChip = 'all'; state.catOnlyNoted = false; state.catFeats = new Set(); state.catSubFeats = new Set(); state.query = '';
       }
       render();
     },
@@ -3625,7 +3728,17 @@
     if (document.visibilityState === 'visible' && state.token && !state.busy && Date.now()-lastSync>30000 && !isEditingActive()) loadData(true);
   });
 
+  function refreshRegionClocks() {
+    document.querySelectorAll('.region-clock[data-tz]').forEach(el => {
+      const info = formatZoneClock(el.dataset.tz, el.dataset.tzLabel || '');
+      if (!info) return;
+      el.classList.toggle('is-work', info.isWork);
+      el.innerHTML = `<i></i>${esc(info.time)} ${esc(el.dataset.tzLabel || '')}`;
+    });
+  }
+
   setInterval(() => {
+    refreshRegionClocks();
     if (document.visibilityState === 'visible' && state.token && !state.busy && Date.now()-lastSync>30000 && !isEditingActive()) loadData(true);
   }, 60000);
 
