@@ -1694,7 +1694,7 @@ function feedbackPanel(root,api){
   return i=>panels.forEach(({box,draw},j)=>{box.hidden=i!==j;if(i===j)draw();});
 }
 const fxCurrencies = {
-  USD:'美元', CNY:'人民币', EUR:'欧元', GBP:'英镑', HKD:'港元', JPY:'日元',
+  USD:'美元', CNY:'人民币', EUR:'欧元', GBP:'英镑', HKD:'港元', JPY:'日元', RUB:'俄罗斯卢布',
   KRW:'韩元', TWD:'新台币', INR:'印度卢比', AED:'阿联酋迪拉姆', AUD:'澳元', CAD:'加元',
   SGD:'新加坡元', THB:'泰铢', MYR:'马来西亚林吉特', IDR:'印尼盾', PHP:'菲律宾比索',
   VND:'越南盾', SAR:'沙特里亚尔', KES:'肯尼亚先令', ZAR:'南非兰特', BRL:'巴西雷亚尔',
@@ -1704,10 +1704,12 @@ const fxCache = new Map();
 function exchange(el){
   const options=Object.entries(fxCurrencies).map(([code,name])=>`<option value="${code}">${code} · ${name}</option>`).join('');
   el.className='ot-fx';
-  el.innerHTML=`<div class="ot-fx-shortcuts" aria-label="常用币种">
+  el.innerHTML=`<div class="ot-fx-shortcuts" role="group" aria-label="常用换算"><span>常用换算</span>
     <button type="button" data-pair="USD CNY">美元 → 人民币</button>
     <button type="button" data-pair="EUR CNY">欧元 → 人民币</button>
     <button type="button" data-pair="CNY USD">人民币 → 美元</button>
+    <button type="button" data-pair="RUB CNY">卢布 → 人民币</button>
+    <button type="button" data-pair="JPY CNY">日元 → 人民币</button>
   </div>
   <div class="ot-fx-entry">
     <label>金额<input data-amount type="text" inputmode="decimal" autocomplete="off" placeholder="例如 1,250.50 或 USD 1,250.50"></label>
