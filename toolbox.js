@@ -781,7 +781,7 @@ async function readFile(file){
       for(const r of [...populated.keys()].sort((a,b)=>a-b)){
         const cells=[];
         for(const [c,cell] of populated.get(r)){
-          const v=cell.t==='d'?X.utils.format_cell(cell):cell.t==='e'?'[公式错误]':cell.t==='n'&&/^0{2,}$/.test(cell.z||'')?cell.w:cell.v;
+          const v=cell.t==='d'&&cell.v instanceof Date?[cell.v.getFullYear(),String(cell.v.getMonth()+1).padStart(2,'0'),String(cell.v.getDate()).padStart(2,'0')].join('-'):cell.t==='e'?'[公式错误]':cell.t==='n'&&/^0{2,}$/.test(cell.z||'')?cell.w:cell.v;
           cells[c]=String(v).replace(/[\t\r\n]+/g,' ').trim();
         }
         if(!cells.some(Boolean))continue;
@@ -1088,8 +1088,18 @@ function extractBatch(text,dictionary=names){
   const packing=records.find(r=>/pallet/i.test(r.raw)&&/carton/i.test(r.raw)&&/description/i.test(r.raw)&&/q['’]?ty/i.test(r.raw));
   const declaration=records.some(r=>r.raw.includes('出口货物报关单')||r.raw.includes('进口货物报关单'));
   const palletSheet=records.find(r=>/PALLETS/i.test(r.raw)&&/UNIT\/CTN/i.test(r.raw)&&/TOTAL QUANTITY/i.test(r.raw));
-  for(const {c,loc,raw} of records){
+  const invoicePage=records.some(r=>r.c.some(v=>/^commercial invoice$/i.test(v)))||/^CI$/i.test(sheet);
+  const packingStart=records.indexOf(packing);
+  for(const [rowIndex,{c,loc,raw}] of records.entries()){
    const invoice=raw.match(/(?:^|\t)\s*(?:CI|INV(?:OICE)?)[. ]*(?:NO\.?|NUMBER|#)\s*[:：]?\s*([A-Za-z0-9][\w./-]*)/i);
+   if(invoicePage){
+    const date=raw.match(/(?:^|\t)(?:invoice\s+)?date\s*:?\s*(\d{4}-\d{2}-\d{2})/i);
+    if(date)put('发票日期',date[1],loc);
+   }
+   if(packing||/^CI$/i.test(sheet)){
+    const po=raw.match(/(?:^|\t)(?:(customer|[a-z0-9.-]+)\s+)?PO\s*No\.?\s*:?\s*([\w.-]+)/i);
+    if(po&&(!packing||rowIndex<packingStart))put(/^customer$/i.test(po[1])?'客户订单号':'订单号',po[2],loc);
+   }
    if(invoice){
     const tokens=raw.slice(invoice.index+invoice[0].length-invoice[1].length).split('\t')[0].split(/\s*&\s*/);
     put('发票号',tokens.length>1?tokens.join(' & '):invoice[1],loc);
@@ -1193,7 +1203,7 @@ function extractBatch(text,dictionary=names){
    const h=packing.c.map(keyOf),col=pattern=>h.findIndex(v=>pattern.test(v));
    const q=col(/^Q['’]?TY/),n=col(/^NW/),g=col(/^GW/),desc=col(/^DESCRIPTION/),box=col(/^CARTON/);
    const words='ZERO ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN FIFTEEN SIXTEEN SEVENTEEN EIGHTEEN NINETEEN TWENTY'.split(' ');
-   let pallets,wordCount,wordLoc,per,ctns,volume=0,items=0,qty=0;
+   let pallets,wordCount,wordLoc,per,ctns,span,volume=0,items=0,qty=0;
    for(const {c,loc,raw} of records){
     const count=c[0].match(/^(\d+)\s*PALLETS?\b/i);
     const written=raw.match(/PACKED IN\s+([A-Z]+)\s+PALLETS?\b/i);
@@ -1207,9 +1217,10 @@ function extractBatch(text,dictionary=names){
      per=num(c[q].slice(1));
      const range=c[box]?.match(/(\d+)\s*[~–-]\s*(\d+)/);
      ctns=range?Number(range[2])-Number(range[1])+1:null;
-     if(ctns>0)put('箱数',ctns,loc);
+     if(per>0)put('每箱数量',per,loc);
      const dims=raw.match(/(\d+(?:\.\d+)?)\s*[*×x]\s*(\d+(?:\.\d+)?)\s*[*×x]\s*(\d+(?:\.\d+)?)/i);
      const pr=c[0].match(/^(\d+)\s*[-~]\s*(\d+)$/);
+     span=pr?Number(pr[2])-Number(pr[1])+1:1;
      if(dims&&pr&&/[(（]cm[)）]/i.test(page)){
       put('含板尺寸 cm',dims.slice(1).map(Number).join(' × '),loc);
       volume+=dims[1]*dims[2]*dims[3]*(+pr[2]-pr[1]+1)/1e6;
@@ -1217,11 +1228,17 @@ function extractBatch(text,dictionary=names){
     }else if(c[desc]&&num(c[q]||'')!==null){
      const id=tidy(c[desc]);items++;qty+=num(c[q]);
      put('料号 / 型号',id,loc);put(id+' · 数量',c[q],loc);
+     const full=c[box]?.match(/^(\d+)\s*[~–-]\s*(\d+)$/);
+     const listed=full?Number(full[2])-Number(full[1])+1:null;
+     if(listed>0){
+      if(ctns&&listed!==ctns&&listed!==ctns*span)warnings.push(loc+' 总箱号范围与托盘分箱不符');
+      ctns=listed;
+     }else if(per&&ctns&&span>1&&ctns*span*per===num(c[q]))ctns*=span;
+     if(ctns>0)put('箱数',ctns,loc);
      if(per&&ctns&&per*ctns!==num(c[q]))warnings.push(loc+' 每箱数量 × 箱数与明细不符，请检查尾箱');
      if(num(c[g]||'')!=null&&num(c[n]||'')>num(c[g]))warnings.push(loc+' 毛重小于净重');
      per=ctns=null;
     }
-    if(/^(?:.*? )?PO No/i.test(raw)&&c[1])put('订单号',c[1],loc);
     if(/^Customer Order No/i.test(raw))put('客户订单号',c[1],loc);
    }
    if(!items||!pallets||items>1)warnings.push(prefix+' 多行或不完整的托盘明细，请复核分箱和合计');
