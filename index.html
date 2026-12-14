@@ -5,24 +5,44 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>CudyODM客户工作台</title>
-  <script>try{if(localStorage.getItem('cudy_color_mode_v1')==='dark')document.documentElement.dataset.mode='dark'}catch{}</script>
+  <script>try{if(localStorage.getItem('cudy_color_mode_v1')==='dark')document.documentElement.dataset.mode='dark';var t=localStorage.getItem('cudy_last_theme_v1');if(t)document.documentElement.dataset.theme=t;}catch{}</script>
   <link rel="preconnect" href="https://cudy-odm-members.louie-zhuo-lv.workers.dev" crossorigin>
   <script src="./members.js?v=11" defer></script>
   <script src="./meeting.js?v=1" defer></script>
-  <script src="./app.js?v=120" defer onerror="window.showStartupRetry?.()"></script>
-  <link rel="stylesheet" href="./style.css?v=79">
+  <script src="./app.js?v=121" defer onerror="window.showStartupRetry?.()"></script>
+  <link rel="stylesheet" href="./style.css?v=80">
   <link rel="stylesheet" href="./members.css?v=2">
 </head>
 <body>
   <div id="app">
-    <main class="login-shell">
-      <section class="login-card">
-        <span class="login-badge">Cudy Workspace</span>
-        <h1>CudyODM客户工作台</h1>
-        <p id="boot-status" role="status">正在连接工作台…</p>
-        <a href="./" id="boot-retry" hidden>重新加载</a>
-        <noscript><p>请启用 JavaScript 后重新打开工作台。</p></noscript>
-      </section>
+    <main class="boot-stage" id="bootStage">
+      <div class="boot-grid" aria-hidden="true"></div>
+      <div class="boot-aura" aria-hidden="true"></div>
+      <div class="boot-core">
+        <div class="boot-emblem" aria-hidden="true">
+          <div class="boot-emblem-sheen"></div>
+          <svg class="boot-svg" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="bootArcGrad" x1="10" y1="10" x2="70" y2="70" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="currentColor" stop-opacity="1"/>
+                <stop offset="55%" stop-color="currentColor" stop-opacity=".45"/>
+                <stop offset="100%" stop-color="currentColor" stop-opacity=".06"/>
+              </linearGradient>
+            </defs>
+            <circle class="boot-ring-bg" cx="40" cy="40" r="30" stroke="currentColor" stroke-opacity=".14" stroke-width="1.2"/>
+            <circle class="boot-ring-outer" cx="40" cy="40" r="30" stroke="url(#bootArcGrad)" stroke-width="2" stroke-linecap="round"/>
+            <circle class="boot-ring-inner" cx="40" cy="40" r="20.5" stroke="currentColor" stroke-opacity=".42" stroke-width="1.35" stroke-dasharray="28 36 14 50" stroke-linecap="round"/>
+            <path class="boot-mark" d="M40 28.5L51.5 40L40 51.5L28.5 40L40 28.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <circle class="boot-dot" cx="40" cy="40" r="3.4" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="boot-eyebrow">CUDY · ODM WORKSPACE</div>
+        <h1 class="boot-title">团队业务工作台</h1>
+        <div class="boot-rail" aria-hidden="true"><i></i></div>
+        <p class="boot-status" id="boot-status" role="status">正在连接工作台…</p>
+        <a href="./" class="boot-retry" id="boot-retry" hidden>重新加载</a>
+        <noscript><p class="boot-status">请启用 JavaScript 后重新打开工作台。</p></noscript>
+      </div>
     </main>
   </div>
   <dialog id="modal"></dialog>

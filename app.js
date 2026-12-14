@@ -69,7 +69,7 @@
     const next = validTheme(id);
     state.theme = next;
     document.documentElement.dataset.theme = next;
-    try { localStorage.setItem(themeCacheKey(), next); } catch {}
+    try { localStorage.setItem(themeCacheKey(), next); localStorage.setItem('cudy_last_theme_v1', next); } catch {}
     document.querySelectorAll('.ud-swatch[data-theme-id]').forEach(el => {
       const on = el.dataset.themeId === next;
       el.classList.toggle('is-active', on);
@@ -695,12 +695,12 @@
       else modalEl.dispatchEvent(new Event('team-data-updated'));
     }).catch(() => {});
   }
-  async function loadData(silent = false) {
+  async function loadData(silent = false, { skipRender = false } = {}) {
     if (!state.token) return;
     const session = state.token;
     if (state.tab === 'meetings' || document.getElementById('teamSearchInput')) void loadMeetings();
     state.busy = true;
-    if (!silent) render();
+    if (!silent && !skipRender) render();
     let unchanged = false;
     try {
       const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${DATA_PATH}?ref=main&t=${Date.now()}`;
@@ -765,7 +765,7 @@
     } finally {
       if (session === state.token) {
         state.busy = false;
-        if (!unchanged) render();
+        if (!unchanged && !skipRender) render();
       }
     }
   }
@@ -953,7 +953,7 @@
     return (history || []).reduce((a, b) => (b.date > a ? b.date : a), '');
   }
 
-  function enterAccount(name,token,remoteTheme=''){
+  function enterAccount(name,token,remoteTheme='',{ deferRender = false } = {}){
     state.editor=name;state.guest=false;state.token=token;state.tab='home';
     document.documentElement.dataset.role = name === 'Louie' ? 'admin' : 'member';
     let cached = '';
@@ -970,7 +970,7 @@
     } else {
       applyTheme(remoteTheme || cached || 'blue');
     }
-    void loadData();
+    return loadData(deferRender, { skipRender: deferRender });
   }
   function renderLogin(){
     window.ODMMember.login(appEl,enterAccount,(guestName='')=>{
@@ -4107,7 +4107,27 @@
 
   (async () => {
     clearStoredToken();
-    if(!await window.ODMMember.restore(enterAccount))render();
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const minBeat = reduced ? Promise.resolve() : new Promise(r => setTimeout(r, 780));
+    let dataPromise = null;
+    const restoreFlow = window.ODMMember.restore((name, token, remoteTheme) => {
+      const statusEl = document.getElementById('boot-status');
+      if (statusEl) statusEl.textContent = '正在同步团队数据…';
+      dataPromise = enterAccount(name, token, remoteTheme, { deferRender: true });
+    });
+    const [restored] = await Promise.all([restoreFlow, minBeat]);
+    if (restored && dataPromise) {
+      await Promise.race([dataPromise, new Promise(r => setTimeout(r, 4500))]);
+    }
+    const stage = document.getElementById('bootStage');
+    if (stage && !reduced) {
+      stage.classList.add('is-leaving');
+      await new Promise(r => setTimeout(r, 230));
+    }
+    render();
+    appEl.classList.add('is-entering');
+    setTimeout(() => appEl.classList.remove('is-entering'), 420);
+    if (dataPromise && !state.loaded) dataPromise.then(() => { if (state.token) render(); });
   })().catch(error => {
     console.error('工作台初始化失败', error);
     const status = document.getElementById('boot-status');
