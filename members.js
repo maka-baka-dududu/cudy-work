@@ -3,14 +3,15 @@
 const endpoint='https://api.louiehub.win';
 const encode=new TextEncoder(),cache='odm.member.v1';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let visitor=null;
 let active,doc={projects:[],note:''},revision=0,userTheme='blue',prefetchedData=null;
 async function call(user,action,body={},sid=''){
  const r=await fetch(endpoint+'/'+encodeURIComponent(user)+'/'+action,{method:'POST',headers:{'Content-Type':'application/json',...(sid?{Authorization:'Bearer '+sid}:{})},cache:'no-store',body:JSON.stringify(body),signal:AbortSignal.timeout(action==='translate'?52000:20000)});
  const result=await r.json().catch(()=>({}));
- if(!r.ok){if(r.status===401&&sid&&active?.sid===sid){forget();location.reload()}throw Error(result.error||'服务暂不可用')}
+ if(!r.ok){if(r.status===401&&sid&&(active?.sid===sid||visitor?.sid===sid)){forget();location.reload()}throw Object.assign(Error(result.error||'服务暂不可用'),{status:r.status})}
  return result;
 }
-function forget(){active=null;prefetchedData=null;doc={projects:[],note:''};userTheme='blue';try{sessionStorage.removeItem(cache)}catch{}}
+function forget(){visitor=null;active=null;prefetchedData=null;doc={projects:[],note:''};userTheme='blue';try{sessionStorage.removeItem(cache)}catch{}}
 async function derive(user,pass){
  const key=await crypto.subtle.importKey('raw',encode.encode(pass),'PBKDF2',false,['deriveBits']);
  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:encode.encode('Cudy-ODM-v1/'+user.toLowerCase()),iterations:600000},key,256));
@@ -41,8 +42,15 @@ async function start(session,enter){
  try{sessionStorage.setItem(cache,JSON.stringify(session))}catch{}
  enter(result.user,sid,userTheme);
 }
-async function restore(enter){
+async function restore(enter,guest){
  let session;try{session=JSON.parse(sessionStorage.getItem(cache))}catch{}
+ if(session?.guest===true&&session.sid&&guest){
+  try{
+   const result=await call('guest','check',{},session.sid);
+   if(result.guest!==true)throw Error('请重新登录');
+   visitor=session;guest(result.name);return true;
+  }catch{forget();return false}
+ }
  if(!session?.sid||!session?.user)return false;
  const p=fetch(endpoint+'/'+encodeURIComponent(session.user)+'/team?path=contents%2Fdata.json&method=GET',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+session.sid,'Content-Type':'application/json'},body:'{}'});
  p.catch(()=>{});
@@ -53,48 +61,61 @@ function login(host,enter,guest,mode='normal',name=''){
  const first=mode==='first',reset=mode==='reset';
  host.innerHTML=`<main class="login-shell"><form id="loginForm" class="login-card">
  <span class="login-badge">Cudy · ODM</span><h1>${reset?'重置成员密码':first?'设置个人密码':'Cudy ODM部门工作台'}</h1>
- <p>${reset?'仅限管理员。重置后旧密码和所有会话失效，个人项目保留。':first?'请设置新的个人密码，下次用英文名和新密码登录。':'团队成员请用英文名和密码登录；访客可填写称呼（选填，留空为匿名）后直接点「访客」进入，方便留言时区分是谁的反馈。'}</p>
+ <p>${reset?'仅限管理员。重置后旧密码和所有会话失效，个人项目保留。':first?'请输入管理员给你的临时密码，再设置个人密码。':'团队成员请用英文名和个人密码登录。访客请输入访客密码，称呼可以留空。'}</p>
  <label>${mode==='normal'?'姓名 / 访客称呼':'英文名'}<input name="name" autocomplete="username" maxlength="30" value="${esc(name)}" placeholder="${mode==='normal'?'团队成员填英文名；访客可填昵称或留空':'例如 Louie'}" ${mode==='normal'?'':'required'}></label>
- <label>${reset?'管理员密码':first?'初始密码或临时密码':'个人密码'}<input name="password" type="password" autocomplete="${reset?'off':'current-password'}" ${mode==='normal'?'':'required'}></label>
+ <label>${reset?'管理员密码':first?'临时密码':'密码'}<input name="password" type="password" autocomplete="${reset?'off':'current-password'}" required></label>
  ${first?'<label>新密码<input type="password" autocomplete="new-password" name="next" required></label><label>确认新密码<input type="password" name="repeat" required autocomplete="new-password"></label>':''}
  <div class="login-err" role="status"></div>
  <button class="primary" type="submit">${reset?'生成临时密码':first?'确认改密并登录':'进入工作台'}</button>
- <div class="mb-links">${mode==='normal'?'<button type="button" data-mode="first">首次登录 / 重置后</button><button type="button" data-guest>访客</button><button type="button" data-mode="reset">管理员重置</button>':'<button type="button" data-mode="normal">← 返回登录</button>'}</div></form></main>`;
+ <div class="mb-links">${mode==='normal'?'<button type="button" data-mode="first">首次登录 / 重置后</button><button type="button" data-mode="reset">管理员重置</button>':'<button type="button" data-mode="normal">← 返回登录</button>'}</div></form></main>`;
  const f=host.querySelector('form'),msg=f.querySelector('[role=status]');
  const change=m=>login(host,enter,guest,m,f.elements.namedItem('name').value.trim());
  f.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>change(b.dataset.mode));
- if(f.querySelector('[data-guest]'))f.querySelector('[data-guest]').onclick=()=>guest(f.elements.namedItem('name').value.trim().slice(0,24));
  f.onsubmit=async e=>{
   e.preventDefault();
   const d=Object.fromEntries(new FormData(f)),user=d.name.trim();
-  if(mode==='normal'&&(!user||!d.password))return guest(user.slice(0,24));
-  if(!/^[a-zA-Z]{1,30}$/.test(user)||!d.password){msg.textContent='请填写英文名和密码';return}
+  const memberFormat=/^[a-zA-Z]{1,30}$/.test(user)&&user.toLowerCase()!=='guest';
+  if(!d.password){msg.textContent='请输入密码';return}
+  if(mode!=='normal'&&!memberFormat){msg.textContent='请填写成员英文名';return}
 
   const btn=f.querySelector('[type=submit]');if(btn.disabled)return;
   f.querySelectorAll('button').forEach(b=>b.disabled=true);
   msg.textContent='正在验证…';
   try{
+   if(mode==='normal'){
+    // The server owns the roster and rejects member names on the guest endpoint.
+    if(memberFormat){
+     let member;
+     try{member=await call(user,'login',await derive(user,d.password))}
+     catch(error){if(error.status!==403)throw error}
+     if(member){
+      if(!member.sid||!member.user)throw Error('请用个人密码登录或点「首次登录」。');
+      await start(member,enter);return;
+     }
+    }
+    const {proof}=await derive('guest',d.password);
+    const result=await call('guest','login',{name:user,proof});
+    if(result.guest!==true||!result.sid)throw Error('访客登录失败');
+    forget();visitor={guest:true,sid:result.sid};
+    try{sessionStorage.setItem(cache,JSON.stringify(visitor))}catch{}
+    guest(result.name);return;
+   }
    if(reset){
     if(!confirm('确认重置 '+user+' 的密码并退出其所有登录设备？')){msg.textContent='';return}
     const {temp}=await call(user,'reset',{admin:d.password});
     f.querySelector('[name=password]').value='';
     msg.textContent='请私下转交 '+user+'，24 小时内仅可使用一次。临时密码为 '+temp;btn.hidden=true;f.querySelector('[name=name]').readOnly=true;return;
    }
-   if(first&&(d.next!==d.repeat||!d.next.trim()||d.next===d.password))throw Error('新密码不能为空，两次输入需一致，且不能沿用初始密码或临时密码');
-   const {proof}=await derive(user,first?d.next:d.password);
-   const body={proof};
-   if(first){
-    body.initial=d.password;
-   }
-   const result=await call(user,first?'activate':'login',body);
-   if(result.first){change('first');host.querySelector('[name=password]').value=d.password;return}
-   if(first)msg.textContent='已改密，正在登录。如连接中断，请使用新密码登录。';
+   if(d.next!==d.repeat||!d.next.trim()||d.next===d.password)throw Error('新密码不能为空，两次输入需一致，且不能沿用临时密码');
+   const {proof}=await derive(user,d.next);
+   const result=await call(user,'activate',{proof,initial:d.password});
+   msg.textContent='已改密，正在登录。如连接中断，请使用新密码登录。';
    await start({user:result.user,sid:result.sid},enter);
   }catch(error){msg.textContent=error.name==='TypeError'||error.name==='TimeoutError'?'账号服务连接失败，请重试。':error.message}
   finally{f.querySelectorAll('button').forEach(b=>b.disabled=false)}
  };
 }
-async function logout(){const prev=active;forget();if(prev)await call(prev.user,'logout',{},prev.sid).catch(()=>{})}
+async function logout(){const prev=active||visitor;forget();if(prev)await call(prev.user||'guest','logout',{},prev.sid).catch(()=>{})}
 async function save(next){
  if(!active){doc=next;return}
  const prev=active;
@@ -179,7 +200,7 @@ function open(m,guest=false){
    steps:p.steps.map(({name,from,to,notice,owner})=>({name,from,to,notice,owner}))
  });
  if(page)window.addEventListener('beforeunload',e=>{if(dirty||pending){e.preventDefault();e.returnValue=''}});
- if(m.open||(!active&&!guest)||(guest&&active))return;
+ if(m.open||(guest?!visitor:!active))return;
  const startUser=active;
  let dirty=false,pending=false;
  const ok=()=>!pending&&(!dirty||confirm('还有修改未保存，确认放弃吗？'));
@@ -350,10 +371,16 @@ async function translate(input){
  if(typeof result.translation!=='string'||!result.translation.trim())throw Error('没有收到译文。');
  return result.translation;
 }
+async function visitorRequest(path,input={}){
+ const sid=visitor?.sid;
+ if(!sid)throw Error('请先输入访客密码登录');
+ const response=await fetch(endpoint+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+sid},body:JSON.stringify(input),cache:'no-store',signal:AbortSignal.timeout(20000)});
+ if(response.status===401&&visitor?.sid===sid){forget();location.reload()}
+ if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'访客服务暂不可用，请重试。');
+ return response;
+}
 async function guestMaterials() {
- const response=await fetch(endpoint+'/guest-materials',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',cache:'no-store',signal:AbortSignal.timeout(12000)});
- if(!response.ok)throw Error('访客资料暂不可用，请重试。');
- const result=await response.json();
+ const result=active?.user==='Louie'?await changeGuestMaterial({action:'list'}):await (await visitorRequest('/guest-materials')).json();
  if(!Array.isArray(result.records))throw Error('访客资料暂不可用，请重试。');
  return result.records;
 }
@@ -361,12 +388,14 @@ function changeGuestMaterial(input) {
  if(active?.user!=='Louie')throw Error('仅 Louie 可管理访客资料。');
  return call(active.user,'guest-materials',input,active.sid);
 }
-function guestFileUrl(id) { return endpoint+'/guest-materials/'+encodeURIComponent(id); }
+async function downloadGuestFile(id,name) {
+ const response=await visitorRequest('/guest-materials/'+encodeURIComponent(id));
+ const url=URL.createObjectURL(await response.blob());
+ const a=document.createElement('a');a.href=url;a.download=name;a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
 async function submitGuestFeedback(input) {
- const response=await fetch(endpoint+'/guest-feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input||{}),cache:'no-store',signal:AbortSignal.timeout(12000)});
- const result=await response.json().catch(()=>({}));
- if(!response.ok)throw Error(result.error||'留言提交失败，请重试。');
- return result;
+ return (await visitorRequest('/guest-feedback',input)).json();
 }
 function guestFeedback(input={action:'list'}) {
  if(!active)throw Error('请重新登录');
@@ -391,5 +420,5 @@ async function setTheme(theme){
  if(!active)return {ok:true,theme:userTheme};
  return call(active.user,'theme',{theme:userTheme},active.sid);
 }
-window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,guestFileUrl,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
+window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
 })();

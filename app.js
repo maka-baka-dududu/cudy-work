@@ -1017,12 +1017,13 @@
     const hydrated = loadDataSnapshot(name);
     return loadData(deferRender || hydrated, { skipRender: deferRender });
   }
-  function renderLogin(){
-    window.ODMMember.login(appEl,enterAccount,(guestName='')=>{
+  function enterGuest(guestName=''){
       delete document.documentElement.dataset.role;
       delete document.documentElement.dataset.theme;
-      state.guest=true;state.guestName=String(guestName||'').trim().slice(0,24);state.tab='home';state.query='';state.catOnlyNoted=false;render();
-    });
+      state.guest=true;state.guestName=String(guestName||'').trim().slice(0,24);state.tab='home';state.query='';state.catOnlyNoted=false;
+  }
+  function renderLogin(){
+    window.ODMMember.login(appEl,enterAccount,name=>{enterGuest(name);render()});
   }
 
   function renderMailAttachments(customerId, mail) {
@@ -2135,7 +2136,14 @@
         return;
       }
       guestDialog(record.title, `<div class="guest-copy">${esc(record.text)}</div>${record.file ?
-        `<a class="ghost-btn" href="${esc(window.ODMMember.guestFileUrl(record.id))}">下载 ${esc(record.file.name)}</a>` : ''}`);
+        `<button type="button" id="guestDownload" class="ghost-btn">下载 ${esc(record.file.name)}</button>` : ''}`);
+      const download=modalEl.querySelector('#guestDownload');
+      if(download)download.onclick=async()=>{
+        download.disabled=true;
+        try{await window.ODMMember.downloadGuestFile(record.id,record.file.name)}
+        catch(e){toast(e.message)}
+        finally{download.disabled=false}
+      };
     } catch {
       if (pending.isConnected && modalEl.open) pending.textContent = '访客资料暂不可用，请重试。';
     }
@@ -2201,7 +2209,7 @@
       ${record?.file ? `<label class="guest-check"><input type="checkbox" name="keepFile" checked> 保留已开放附件 ${esc(record.file.name)}</label>` : ''}
       <label>从选中的资料取一个附件<select name="existing" disabled><option value="">不开放原附件</option></select></label>
       <label>或选择一个本地文件（最多 2 MiB）<input name="file" type="file" accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.png,.jpeg,.jpg,.webp"></label>
-      <label class="guest-check"><input name="confirmed" type="checkbox" required> 我已核对标题、正文和附件，允许无需登录的访客查看或下载。</label>
+      <label class="guest-check"><input name="confirmed" type="checkbox" required> 我已核对标题、正文和附件，允许通过密码验证的访客查看或下载。</label>
       <p role="status" class="muted"></p>
       <div class="modal-foot"><div>${record ? '<button type="button" class="danger" id="withdrawGuest">撤回访客访问</button>' : ''}</div>
         <div class="actions"><button type="button" id="backGuestManager">返回</button><button class="primary" type="submit">开放给访客</button></div></div>
@@ -4206,7 +4214,7 @@
       const statusEl = document.getElementById('boot-status');
       if (statusEl) statusEl.textContent = '正在同步团队数据…';
       dataPromise = enterAccount(name, token, remoteTheme, { deferRender: true });
-    });
+    },enterGuest);
     const [restored] = await Promise.all([restoreFlow, minBeat]);
     if (restored && dataPromise && !state.loaded) {
       await Promise.race([dataPromise, new Promise(r => setTimeout(r, isMobile ? 1200 : 1800))]);
