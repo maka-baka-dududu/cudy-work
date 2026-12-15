@@ -13,7 +13,7 @@
   <link rel="dns-prefetch" href="https://cudy-odm-members.louie-zhuo-lv.workers.dev">
   <link rel="preconnect" href="https://cudy-odm-members.louie-zhuo-lv.workers.dev" crossorigin>
   <script src="./members.js?v=13" defer fetchpriority="high"></script>
-  <script src="./app.js?v=124" defer fetchpriority="high" onerror="window.showStartupRetry?.()"></script>
+  <script src="./app.js?v=125" defer fetchpriority="high" onerror="window.showStartupRetry?.()"></script>
   <link rel="stylesheet" href="./style.css?v=83" fetchpriority="high">
   <link rel="stylesheet" href="./members.css?v=3">
   <link rel="stylesheet" href="./toolbox.css?v=27" media="print" onload="this.media='all'">
@@ -59,6 +59,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <script>
     (function initBootParticles() {
+      window.__bootPaintAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const canvas = document.getElementById('bootParticles');
       if (!canvas) return;
       const ctx = canvas.getContext('2d');

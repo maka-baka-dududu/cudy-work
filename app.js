@@ -4196,9 +4196,11 @@
     clearStoredToken();
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const isMobile = window.innerWidth <= 768;
-    const targetBeat = isMobile ? 420 : 750;
-    const elapsed = typeof performance !== 'undefined' ? performance.now() : 0;
-    const minBeat = reduced ? Promise.resolve() : new Promise(r => setTimeout(r, Math.max(0, targetBeat - elapsed)));
+    const minVisibleMs = isMobile ? 1350 : 1650;
+    const paintStart = typeof window.__bootPaintAt === 'number' ? window.__bootPaintAt : (typeof performance !== 'undefined' ? performance.now() : 0);
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const waitMs = Math.max(0, minVisibleMs - Math.max(0, nowMs - paintStart));
+    const minBeat = reduced ? Promise.resolve() : new Promise(r => setTimeout(r, waitMs));
     let dataPromise = null;
     const restoreFlow = window.ODMMember.restore((name, token, remoteTheme) => {
       const statusEl = document.getElementById('boot-status');
@@ -4212,7 +4214,7 @@
     const stage = document.getElementById('bootStage');
     if (stage && !reduced) {
       stage.classList.add('is-leaving');
-      await new Promise(r => setTimeout(r, isMobile ? 160 : 220));
+      await new Promise(r => setTimeout(r, 300));
     }
     window.stopBootParticles?.();
     const prevSha = state.sha;
