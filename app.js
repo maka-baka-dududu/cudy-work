@@ -5,7 +5,7 @@
   const DATA_REPO = 'cudy-work-data';
   const DATA_PATH = 'data.json';
   const VPN_GUIDES_PATH = 'vpn-guides.json';
-  const ATTACHMENT_ORIGIN = 'https://louie-study-access.louie-zhuo-lv.workers.dev';
+  const ATTACHMENT_ORIGIN = 'https://me.louiehub.win';
   const TOKEN_KEY = 'cudy_gh_work_token_v1';
   const EDITOR_KEY = 'cudy_gh_work_editor_v1';
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];

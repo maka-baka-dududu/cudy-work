@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const endpoint='https://cudy-odm-members.louie-zhuo-lv.workers.dev';
+const endpoint='https://api.louiehub.win';
 const encode=new TextEncoder(),cache='odm.member.v1';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let active,doc={projects:[],note:''},revision=0,userTheme='blue',prefetchedData=null;
