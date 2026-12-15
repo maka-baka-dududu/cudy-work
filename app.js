@@ -2382,9 +2382,6 @@
           <button type="button" class="ud-item" role="menuitem" onclick="CudyApp.closeUserMenu();CudyApp.openChangePassword()">
             <span>🔑 修改个人密码</span>
           </button>
-          ${name === 'Louie' && window.ODMMember.passkeysAvailable() ? `<button type="button" class="ud-item" role="menuitem" onclick="CudyApp.closeUserMenu();CudyApp.managePasskeys()">
-            <span>通行密钥</span><small>绑定设备</small>
-          </button>` : ''}
           <div class="ud-divider"></div>
           <button type="button" class="ud-item ud-danger" role="menuitem" onclick="CudyApp.closeUserMenu();CudyApp.logout()">
             <span>退出登录</span>
@@ -2809,15 +2806,12 @@
         setTimeout(() => el.classList.remove('is-flash'), 1800);
       }
     },
-    managePasskeys() {
-      if (state.token && state.editor === 'Louie') window.ODMMember.managePasskeys(modalEl, openModal);
-    },
     openChangePassword() {
       if (state.guest || !state.token) return;
       openModal(`
         <div class="modal-head"><h2>修改个人密码</h2><button type="button" onclick="document.getElementById('modal').close()" aria-label="关闭">✕</button></div>
         <form id="changePassForm" class="form-stack">
-          <p class="muted" style="margin:0;font-size:13px">当前账号：<b>${esc(state.editor)}</b>。修改后其他已登录设备将自动退出。${state.editor === 'Louie' ? '通行密钥也需要重新绑定。' : ''}</p>
+          <p class="muted" style="margin:0;font-size:13px">当前账号：<b>${esc(state.editor)}</b>。修改后其他已登录设备将自动退出。</p>
           <label>当前密码 *<input type="password" name="oldPass" autocomplete="current-password" required></label>
           <label>新密码 *<input type="password" name="newPass" autocomplete="new-password" minlength="4" required placeholder="输入新密码"></label>
           <label>确认新密码 *<input type="password" name="repeatPass" autocomplete="new-password" minlength="4" required placeholder="再次输入新密码"></label>
