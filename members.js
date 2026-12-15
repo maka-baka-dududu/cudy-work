@@ -22,13 +22,14 @@ async function teamFetch(url,opts={}){
  const {user,sid}=active;
  const path=decodeURIComponent(new URL(url).pathname.replace(/^\/repos\/maka-baka-dududu\/cudy-work-data\/|^\//,''));
  const method=opts.method||'GET';
- if(method==='GET'&&path==='contents/data.json'&&prefetchedData&&prefetchedData.user===user&&prefetchedData.sid===sid){
+ const reqSha=method==='GET'&&typeof opts.sha==='string'&&/^[a-f0-9]{40}$/.test(opts.sha)?opts.sha:'';
+ if(method==='GET'&&path==='contents/data.json'&&prefetchedData&&prefetchedData.user===user&&prefetchedData.sid===sid&&prefetchedData.sha===reqSha){
   const p=prefetchedData.promise;prefetchedData=null;
   const res=await p;
   if(res.status===401&&active?.sid===sid){forget();location.reload()}
   return res;
  }
- const query=new URLSearchParams({path,method});
+ const query=new URLSearchParams({path,method,...(reqSha?{sha:reqSha}:{})});
  const signal=opts.signal||AbortSignal.timeout(method==='PUT'?45000:25000);
  const res=await fetch(endpoint+'/'+user+'/team?'+query,{method:'POST',cache:'no-store',signal,headers:{Authorization:'Bearer '+sid,'Content-Type':'application/json'},body:opts.body||'{}'});
  if(res.status===401&&active?.sid===sid){forget();location.reload()}
@@ -36,11 +37,13 @@ async function teamFetch(url,opts={}){
 }
 async function start(session,enter){
  const {user,sid}=session;
- const result=await call(user,'read',{},sid);
- session={user,sid};
- active=session;doc=result.data;revision=result.revision;userTheme=result.theme||'blue';
- try{sessionStorage.setItem(cache,JSON.stringify(session))}catch{}
- enter(result.user,sid,userTheme);
+ const result=(session.data&&typeof session.data==='object')
+  ?{user,revision:session.revision||0,theme:session.theme||'blue',data:session.data}
+  :await call(user,'read',{},sid);
+ const stored={user:result.user||user,sid};
+ active=stored;doc=result.data;revision=result.revision;userTheme=result.theme||'blue';
+ try{sessionStorage.setItem(cache,JSON.stringify(stored))}catch{}
+ enter(stored.user,sid,userTheme);
 }
 async function restore(enter,guest){
  let session;try{session=JSON.parse(sessionStorage.getItem(cache))}catch{}
@@ -52,9 +55,15 @@ async function restore(enter,guest){
   }catch{forget();return false}
  }
  if(!session?.sid||!session?.user)return false;
- const p=fetch(endpoint+'/'+encodeURIComponent(session.user)+'/team?path=contents%2Fdata.json&method=GET',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+session.sid,'Content-Type':'application/json'},body:'{}'});
+ let snapSha='';
+ try{
+  const snap=JSON.parse(sessionStorage.getItem('cudy_data_snap_v1_'+String(session.user).toLowerCase())||'null');
+  if(snap&&typeof snap.sha==='string'&&/^[a-f0-9]{40}$/.test(snap.sha)&&Array.isArray(snap.odmCustomers)&&Array.isArray(snap.teamRules))snapSha=snap.sha;
+ }catch{}
+ const q=new URLSearchParams({path:'contents/data.json',method:'GET',...(snapSha?{sha:snapSha}:{})});
+ const p=fetch(endpoint+'/'+encodeURIComponent(session.user)+'/team?'+q,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+session.sid,'Content-Type':'application/json'},body:'{}'});
  p.catch(()=>{});
- prefetchedData={user:session.user,sid:session.sid,promise:p};
+ prefetchedData={user:session.user,sid:session.sid,sha:snapSha,promise:p};
  try{await start(session,enter);return true}catch{forget();return false}
 }
 function login(host,enter,guest,mode='normal',name=''){
@@ -113,7 +122,7 @@ function login(host,enter,guest,mode='normal',name=''){
    const {proof}=await derive(user,d.next);
    const result=await call(user,'activate',{proof,initial:d.password});
    msg.textContent='已改密，正在登录。如连接中断，请使用新密码登录。';
-   await start({user:result.user,sid:result.sid},enter);
+   await start(result,enter);
   }catch(error){msg.textContent=error.name==='TypeError'||error.name==='TimeoutError'?'账号服务连接失败，请重试。':error.message}
   finally{f.querySelectorAll('button').forEach(b=>b.disabled=false)}
  };

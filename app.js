@@ -225,6 +225,7 @@
     catalogNotes: {},
     teamRules: [],
     vpnGuides: [],
+    vpnGuidesSha: '',
     meetings: [], meetingReady: false, meetingError: false,
     teamDiscussions: [],
     guestFeedbacks: [],
@@ -652,10 +653,15 @@
 
   const vpnGuidesURL = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${VPN_GUIDES_PATH}`;
 
-  async function readVpnGuides() {
-    const result = await ghApi(vpnGuidesURL + '?ref=main&t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  async function readVpnGuides(silent = false) {
+    const opts = { cache: 'no-store', signal: AbortSignal.timeout(15000) };
+    if (silent && state.vpnGuidesSha) opts.sha = state.vpnGuidesSha;
+    const result = await ghApi(vpnGuidesURL + '?ref=main', opts);
     if (result.status === 404) return { teamRules: [], sha: '' };
     if (!result.ok) throw new Error('暂时无法读取 VPN 资料');
+    if (silent && result.data?.unchanged && result.data.sha === state.vpnGuidesSha) {
+      return { unchanged: true, teamRules: state.vpnGuides, sha: state.vpnGuidesSha };
+    }
     const document = JSON.parse(b64ToUtf8(result.data.content || ''));
     if (!Array.isArray(document.teamRules)) throw new Error('VPN 资料格式不正确');
     return { teamRules: document.teamRules, sha: result.data.sha };
@@ -679,6 +685,8 @@
       if (!result.ok) throw new Error(result.data.message || 'VPN 资料保存失败');
       guideVersion++;
       state.vpnGuides = next;
+      state.vpnGuidesSha = result.data?.content?.sha || '';
+      saveDataSnapshot();
       render();
       return true;
     }
@@ -686,11 +694,14 @@
   }
 
   let guideRequest, guideVersion = 0, lastSync = 0;
-  function refreshGuides() {
+  function refreshGuides(silent = false) {
     const token = state.token, version = ++guideVersion;
-    guideRequest = readVpnGuides().then(result => {
+    guideRequest = readVpnGuides(silent).then(result => {
       if (version !== guideVersion || token !== state.token) return;
+      if (result.unchanged) return;
       state.vpnGuides = result.teamRules;
+      state.vpnGuidesSha = result.sha || '';
+      saveDataSnapshot();
       if (!state.busy && (state.tab === 'home' || state.tab === 'rules')) render();
       else modalEl.dispatchEvent(new Event('team-data-updated'));
     }).catch(() => {});
@@ -703,13 +714,19 @@
     if (!silent && !skipRender) render();
     let unchanged = false;
     try {
-      const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${DATA_PATH}?ref=main&t=${Date.now()}`;
+      const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/${DATA_PATH}?ref=main`;
       let parsed, sha;
+      let useShaHint = Boolean(silent && state.loaded && state.sha && !state.syncError);
       for (let attempt = 0; attempt < 3; attempt++) {
         if (session !== state.token) return;
         try {
-          const request = ghApi(url, {cache:'no-store', signal:AbortSignal.timeout(15000)});
-          if (!attempt) refreshGuides();
+          const reqOpts = {cache:'no-store', signal:AbortSignal.timeout(15000)};
+          if (useShaHint && state.sha) reqOpts.sha = state.sha;
+          const request = ghApi(url, reqOpts);
+          if (!attempt) {
+            refreshGuides(Boolean(silent && state.vpnGuidesSha));
+            void loadGuestFeedbacks();
+          }
           const read = async promise => {
             const {ok, status, data} = await promise;
             if (!ok) throw Object.assign(new Error(data.message || '读取团队资料失败'), {status});
@@ -720,6 +737,10 @@
             sha = data.sha;
             unchanged = true;
             break;
+          }
+          if (data?.unchanged && !state.loaded) {
+            useShaHint = false;
+            continue;
           }
           let b64 = data?.content;
           if (!b64 && data?.git_url) b64 = (await read(ghApi(data.git_url, {signal:AbortSignal.timeout(15000)})))?.content;
@@ -734,6 +755,7 @@
           const timeout = ['TimeoutError','AbortError'].includes(error.name);
           const network = error.name === 'TypeError';
           if (attempt < 2 && (incomplete || timeout || network || error.status >= 500)) {
+            useShaHint = false;
             await new Promise(resolve => setTimeout(resolve, 600 * (attempt + 1)));
             continue;
           }
@@ -744,10 +766,7 @@
       if (session !== state.token) return;
       state.syncError = '';
       lastSync = Date.now();
-      if (unchanged) {
-        void loadGuestFeedbacks();
-        return true;
-      }
+      if (unchanged) return true;
       state.sha = sha;
       state.customers = Array.isArray(parsed.customers) ? parsed.customers : [];
       state.odmCustomers = Array.isArray(parsed.odmCustomers) ? parsed.odmCustomers : [];
@@ -757,7 +776,6 @@
       state.updatedAt = parsed.updatedAt || '';
       state.loaded = true;
       saveDataSnapshot();
-      void loadGuestFeedbacks();
       return true;
     } catch (e) {
       if (session !== state.token) return;
@@ -966,7 +984,10 @@
         odmCustomers: state.odmCustomers,
         catalogNotes: state.catalogNotes,
         teamRules: state.teamRules,
+        vpnGuides: state.vpnGuides,
+        vpnGuidesSha: state.vpnGuidesSha || '',
         teamDiscussions: state.teamDiscussions,
+        guestFeedbacks: state.guestFeedbacks,
       }));
     } catch {}
   }
@@ -983,7 +1004,10 @@
       state.odmCustomers = snap.odmCustomers;
       state.catalogNotes = (snap.catalogNotes && typeof snap.catalogNotes === 'object' && !Array.isArray(snap.catalogNotes)) ? snap.catalogNotes : {};
       state.teamRules = snap.teamRules;
+      state.vpnGuides = Array.isArray(snap.vpnGuides) ? snap.vpnGuides : [];
+      state.vpnGuidesSha = typeof snap.vpnGuidesSha === 'string' ? snap.vpnGuidesSha : '';
       state.teamDiscussions = Array.isArray(snap.teamDiscussions) ? snap.teamDiscussions : [];
+      state.guestFeedbacks = Array.isArray(snap.guestFeedbacks) ? snap.guestFeedbacks : [];
       state.loaded = true;
       return true;
     } catch { return false; }
@@ -2033,7 +2057,10 @@
       const next = Array.isArray(res?.records) ? res.records : [];
       const changed = JSON.stringify(next) !== JSON.stringify(state.guestFeedbacks || []);
       state.guestFeedbacks = next;
-      if (changed && (state.tab === 'discussions' || state.tab === 'home')) render();
+      if (changed) {
+        saveDataSnapshot();
+        if (state.tab === 'discussions' || state.tab === 'home') render();
+      }
     } catch { /* ignore background feedback fetch error */ }
   }
 
@@ -2438,7 +2465,7 @@
     if (!state.token && !state.guest) {
       guideVersion++;
       state.loaded=false; state.syncError='';
-      state.sha='';
+      state.sha=''; state.vpnGuidesSha='';
       state.odmCustomers=[]; state.customers=[]; state.teamRules=[]; state.vpnGuides=[];
       state.teamDiscussions=[]; state.catalogNotes={}; state.updatedAt='';
       meetingRequest++;
@@ -2635,10 +2662,13 @@
     const more = modalEl.querySelector('.team-search-more');
     let matches = [];
     let limit = 25;
+    let cachedRows = null;
+    let searchTimer = null;
+    const getRows = () => (cachedRows ||= teamSearchRows());
     const draw = () => {
       if (!modalEl.open || !input.isConnected || !state.token) return;
       const query = input.value.trim();
-      const all = findTeamResults(teamSearchRows(), query, scope.value);
+      const all = query ? findTeamResults(getRows(), query, scope.value) : [];
       matches = all.slice(0, limit);
       status.textContent = query ? [
         all.length ? `找到 ${all.length} 项` : state.catLoading && ['all', 'catalog'].includes(scope.value) ? '' : '没有匹配的结果',
@@ -2651,6 +2681,7 @@
       </button></li>`).join('');
       more.hidden = matches.length >= all.length;
     };
+    const refreshRowsAndDraw = () => { cachedRows = null; draw(); };
     const choose = index => {
       const row = matches[index];
       if (!row || !state.token) return;
@@ -2663,9 +2694,15 @@
       modalEl.close();
       openTeamResult(row);
     };
-    input.addEventListener('input', event => { if (!event.isComposing) { limit = 25; draw(); } });
-    input.addEventListener('compositionend', () => { limit = 25; draw(); });
-    scope.addEventListener('change', () => { limit = 25; draw(); });
+    input.addEventListener('input', event => {
+      if (event.isComposing) return;
+      clearTimeout(searchTimer);
+      limit = 25;
+      if (!input.value.trim()) { draw(); return; }
+      searchTimer = setTimeout(draw, 90);
+    });
+    input.addEventListener('compositionend', () => { clearTimeout(searchTimer); limit = 25; draw(); });
+    scope.addEventListener('change', () => { clearTimeout(searchTimer); limit = 25; draw(); });
     modalEl.querySelector('[data-team-search-close]').onclick = () => modalEl.close();
     more.onclick = () => { const first = matches.length; limit += 25; draw(); list.querySelector(`[data-team-result="${first}"]`)?.focus(); };
     list.onclick = event => {
@@ -2673,7 +2710,9 @@
       if (button) choose(Number(button.dataset.teamResult));
     };
     const onKey = event => {
-      if (event.isComposing || !matches.length) return;
+      if (event.isComposing) return;
+      if (event.key === 'Enter' && event.target === input) { clearTimeout(searchTimer); draw(); }
+      if (!matches.length) return;
       const current = event.target.closest('[data-team-result]');
       if (event.key === 'Enter' && event.target === input) { event.preventDefault(); choose(0); }
       if ((current || event.target === input) && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
@@ -2684,10 +2723,11 @@
       }
     };
     modalEl.addEventListener('keydown', onKey);
-    modalEl.addEventListener('team-data-updated', draw);
+    modalEl.addEventListener('team-data-updated', refreshRowsAndDraw);
     modalEl.addEventListener('close', () => {
+      clearTimeout(searchTimer);
       modalEl.removeEventListener('keydown', onKey);
-      modalEl.removeEventListener('team-data-updated', draw);
+      modalEl.removeEventListener('team-data-updated', refreshRowsAndDraw);
       if (input.isConnected) {
         modalEl.removeAttribute('aria-labelledby');
         modalEl.replaceChildren();
@@ -2696,7 +2736,7 @@
     draw();
     input.focus();
     void loadMeetings();
-    void ensureCatalogLoaded();
+    void ensureCatalogLoaded().then(refreshRowsAndDraw);
   }
 
   document.addEventListener('keydown', event => {
@@ -2716,10 +2756,11 @@
       document.head.append(script);
     });
   }
-  // Warm the small tool bundle on intent, without blocking the dashboard.
+  // Warm the small tool bundle & product catalog on intent, without blocking the dashboard.
   for (const event of ['pointerover','focusin','pointerdown']) {
     appEl.addEventListener(event,e=>{
       if (state.token && e.target.closest?.('.ot-home') && !window.ODMTools) void ensureToolbox().catch(()=>{});
+      if ((state.token || state.guest) && !state.catData && !state.catLoading && e.target.closest?.('[onclick*="switchTab(\'catalog\')"],[onclick*="tools(2)"]')) void ensureCatalogLoaded();
     });
   }
   let toolClick=0;
@@ -4204,7 +4245,9 @@
     clearStoredToken();
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const isMobile = window.innerWidth <= 768;
-    const minVisibleMs = isMobile ? 1350 : 1650;
+    let splashSeen = false;
+    try { splashSeen = sessionStorage.getItem('cudy_splash_seen') === '1'; } catch {}
+    const minVisibleMs = splashSeen ? 450 : (isMobile ? 1350 : 1650);
     const paintStart = typeof window.__bootPaintAt === 'number' ? window.__bootPaintAt : (typeof performance !== 'undefined' ? performance.now() : 0);
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const waitMs = Math.max(0, minVisibleMs - Math.max(0, nowMs - paintStart));
@@ -4219,10 +4262,11 @@
     if (restored && dataPromise && !state.loaded) {
       await Promise.race([dataPromise, new Promise(r => setTimeout(r, isMobile ? 1200 : 1800))]);
     }
+    try { sessionStorage.setItem('cudy_splash_seen', '1'); } catch {}
     const stage = document.getElementById('bootStage');
     if (stage && !reduced) {
       stage.classList.add('is-leaving');
-      await new Promise(r => setTimeout(r, 300));
+      await new Promise(r => setTimeout(r, splashSeen ? 180 : 300));
     }
     window.stopBootParticles?.();
     const prevSha = state.sha;
