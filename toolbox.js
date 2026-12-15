@@ -1361,16 +1361,19 @@ function reconcile(items,force=false){
 }
 function docs(el){
  el.classList.add('audit');
- el.innerHTML=`<label class="au-drop"><strong>一次拖入多份单据，或点击这里多选</strong><small>Mac 按住 ⌘ 逐个点选，Windows 按住 Ctrl，连续选择用 Shift。<br>支持 XLS、XLSX、文字 PDF、CSV、TSV、TXT，每份最大 12 MB。</small><input aria-label="批量选择单据" multiple type="file" accept=".xls,.xlsx,.pdf,.csv,.tsv,.txt"></label>
- <div class="ot-actions"><button class="au-choose" type="button" data-choose>＋ 批量选择单据</button><button data-paste>＋ 粘贴文字</button><button data-sample>试用示例</button><button data-clear>清空</button></div>
+ el.innerHTML=`<label class="au-drop"><strong>拖入多份单据 / 整个出货文件夹，或点击这里多选</strong><small>Mac 弹窗内需<strong>按住 ⌘ 键</strong>多选、或按 <strong>Shift</strong> 连选，也可以直接点下方「导入整个文件夹」一键全选。<br>支持 XLS、XLSX、文字 PDF、CSV、TSV、TXT，每份最大 12 MB（可分多次继续添加）。</small><input aria-label="批量选择单据" multiple type="file" accept=".xls,.xlsx,.pdf,.csv,.tsv,.txt"></label>
+ <input type="file" data-dir-input webkitdirectory multiple hidden>
+ <div class="ot-actions"><button class="au-choose" type="button" data-choose>＋ 批量选择单据</button><button type="button" data-choose-dir>📁 导入整个文件夹</button><button data-paste>＋ 粘贴文字</button><button data-sample>试用示例</button><button data-clear>清空</button></div>
  <div data-files></div><div role="status" data-status></div>
  <details class="au-help"><summary>自定义表头</summary><textarea aria-label="自定义表头" placeholder="货品编号=型号&#10;订购量=数量"></textarea><small>每行一条，适用于本次核对。可选字段　${Object.keys(aliases).join('、')}</small></details>
  <div class="ot-actions"><button class="primary">重新核对</button><select aria-label="比较方式"><option>按发票号自动分组</option><option>全部文件放在一起比较</option></select></div>
  <div data-result aria-live="polite"></div>
  <small>仅核对读到的字段。扫描件请先转文字。金额、收款资料及申报信息请对照原件确认。关闭后清空本次文件。</small>`;
- const $=q=>el.querySelector(q),out=$('[data-result]'),list=$('[data-files]'),status=$('[data-status]'),input=$('input'),drop=$('.au-drop'),mapping=$('.au-help textarea');
- const choose=$('[data-choose]'),queue=[];
+ const $=q=>el.querySelector(q),out=$('[data-result]'),list=$('[data-files]'),status=$('[data-status]'),input=$('input[accept]'),dirInput=$('[data-dir-input]'),drop=$('.au-drop'),mapping=$('.au-help textarea');
+ const choose=$('[data-choose]'),chooseDir=$('[data-choose-dir]'),queue=[];
+ const docExt=/\.(?:xlsx?|pdf|csv|tsv|txt)$/i;
  choose.onclick=()=>input.click();
+ chooseDir.onclick=()=>dirInput.click();
  let files=[],busy=false,timer,seq=0;
  function openSource(button){
   const file=files[Number(button.dataset.source)];
@@ -1455,7 +1458,7 @@ function docs(el){
  });
 
  function draw(){
-  choose.textContent=files.length?'＋ 继续添加单据':'＋ 批量选择单据';
+  choose.textContent=files.length?`＋ 继续添加单据（已选 ${files.length} 份）`:'＋ 批量选择单据';
   list.innerHTML=files.map((f,i)=>`<div class="au-file"><details><summary>${esc(f.name)}</summary><textarea aria-label="单据文字 ${i+1}" maxlength="10000000" placeholder="粘贴单据，保留表头和分列">${esc(f.text)}</textarea></details><small data-meta></small><button aria-label="移除第 ${i+1} 份文件" data-remove>移除</button></div>`).join('');
   Array.from(list.children).forEach((row,i)=>{
    row.querySelector('textarea').oninput=e=>{files[i].text=e.target.value;files[i].error='';schedule()};
@@ -1542,7 +1545,7 @@ function docs(el){
   for(const file of selection)queue.push(file);
   if(busy)return;
   busy=true;clearTimeout(timer);out.replaceChildren();list.inert=true;
-  const actions=el.querySelectorAll('button:not([data-choose])');actions.forEach(b=>b.disabled=true);
+  const actions=el.querySelectorAll('button:not([data-choose]):not([data-choose-dir])');actions.forEach(b=>b.disabled=true);
   try{
    while(queue.length){
     const file=queue.shift();
@@ -1555,14 +1558,42 @@ function docs(el){
     }catch(e){f.error='读取失败 · '+e.message}
     files.push(f);
    }
-  }finally{busy=false;list.inert=false;actions.forEach(b=>b.disabled=false);draw();run()}
+  }finally{busy=false;list.inert=false;actions.forEach(b=>b.disabled=false);choose.textContent=files.length?`＋ 继续添加单据（已选 ${files.length} 份）`:'＋ 批量选择单据';draw();run()}
+ }
+ async function collectDroppedFiles(dt){
+  const items=Array.from(dt?.items||[]);
+  const entries=items.map(it=>it.webkitGetAsEntry?.()).filter(Boolean);
+  if(!entries.length)return Array.from(dt?.files||[]);
+  const outFiles=[];
+  const walk=async entry=>{
+   if(entry.isFile){
+    const file=await new Promise(res=>entry.file(res,()=>res(null)));
+    if(file&&!file.name.startsWith('~$')&&!file.name.startsWith('.')&&docExt.test(file.name))outFiles.push(file);
+   }else if(entry.isDirectory){
+    const reader=entry.createReader();
+    for(;;){
+     const batch=await new Promise(res=>reader.readEntries(res,()=>res([])));
+     if(!batch.length)break;
+     for(const child of batch)await walk(child);
+    }
+   }
+  };
+  for(const e of entries)await walk(e);
+  return outFiles.length?outFiles:Array.from(dt?.files||[]);
  }
  input.onchange=()=>{const selected=Array.from(input.files);input.value='';return add(selected)};
- drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
- drop.ondragleave=()=>drop.classList.remove('over');
- drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');return add([...e.dataTransfer.files])};
- $('[data-paste]').onclick=()=>{files.push({name:'粘贴单据 '+(++seq),text:''});draw();run();list.lastElementChild.querySelector('details').open=true;list.lastElementChild.querySelector('textarea').focus()};
- $('[data-clear]').onclick=()=>{files=[];mapping.value='';draw();run()};
+ dirInput.onchange=()=>{
+  const raw=Array.from(dirInput.files||[]);dirInput.value='';
+  const valid=raw.filter(f=>!f.name.startsWith('~$')&&!f.name.startsWith('.')&&docExt.test(f.name));
+  if(!valid.length){status.textContent='所选文件夹里未找到 XLS/XLSX/PDF/CSV/TXT 单据。';return}
+  return add(valid);
+ };
+ const onOver=e=>{e.preventDefault();drop.classList.add('over')};
+ const onLeave=e=>{if(!el.contains(e.relatedTarget))drop.classList.remove('over')};
+ const onDrop=async e=>{e.preventDefault();drop.classList.remove('over');const picked=await collectDroppedFiles(e.dataTransfer);if(!picked.length){status.textContent='未检测到支持的单据文件（支持 XLS/XLSX/PDF/CSV/TXT）。';return}return add(picked)};
+ el.ondragover=onOver;el.ondragleave=onLeave;el.ondrop=onDrop;
+ $('[data-paste]').onclick=()=>{files.push({name:'粘贴单据 '+(++seq),text:''});choose.textContent=`＋ 继续添加单据（已选 ${files.length} 份）`;draw();run();list.lastElementChild.querySelector('details').open=true;list.lastElementChild.querySelector('textarea').focus()};
+ $('[data-clear]').onclick=()=>{files=[];mapping.value='';choose.textContent='＋ 批量选择单据';draw();run()};
  $('[data-sample]').onclick=()=>{
   if(files.length){status.textContent='请先清空文件再试用示例';return}
   files=['Model\tQty\tUnit Price\tAmount\nDEMO1\t3000\t20\t60000','SKU,Quantity,Unit Price,Amount\nDEMO1,2800,20,60000','型号\t数量\t箱数\nDEMO1\t3000\t150'].map((text,i)=>({name:['采购订单','形式发票','装箱单'][i],text}));
