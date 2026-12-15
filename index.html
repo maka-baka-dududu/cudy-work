@@ -64,11 +64,11 @@
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
+      const emblem = document.querySelector('.boot-emblem');
       const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      let w = 0, h = 0, dpr = 1, raf = 0, alive = true;
-      const pts = [];
-      const colorsDark = ['#38bdf8', '#008cff', '#60a5fa', '#bae6fd'];
-      const colorsLight = ['#008cff', '#0284c7', '#38bdf8', '#2563eb'];
+      let w = 0, h = 0, cx = 0, cy = 0, maxR = 480, dpr = 1, raf = 0, alive = true, lastT = 0;
+      const colorsDark = ['#38bdf8', '#008cff', '#7dd3fc', '#60a5fa', '#e0f2fe'];
+      const colorsLight = ['#008cff', '#0066ff', '#0284c7', '#38bdf8', '#2563eb'];
       const resize = () => {
         const mobile = window.innerWidth <= 768;
         dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
@@ -77,67 +77,100 @@
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (emblem) {
+          const rect = emblem.getBoundingClientRect();
+          cx = rect.left + rect.width * .5;
+          cy = rect.top + rect.height * .5;
+        } else {
+          cx = w * .5;
+          cy = h * .42;
+        }
+        maxR = Math.max(280, Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy)) * 1.04);
       };
       resize();
       const mobileInit = w <= 768;
-      const count = mobileInit ? 24 : Math.max(40, Math.min(64, Math.round((w * h) / 18000)));
-      const maxD = mobileInit ? 96 : 118;
-      const maxD2 = maxD * maxD;
-      for (let i = 0; i < count; i++) {
-        pts.push({
-          x: Math.random() * w,
-          y: Math.random() * h,
-          vx: (Math.random() - .5) * .42,
-          vy: -(0.18 + Math.random() * .55),
-          r: 1.1 + Math.random() * 2.1,
-          a: .28 + Math.random() * .58,
-          c: i % 4,
-          p: Math.random() * Math.PI * 2,
-        });
-      }
+      const count = mobileInit ? 56 : 96;
+      const pts = [];
+      const spawn = (initial) => {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = initial ? (48 + Math.pow(Math.random(), .65) * (maxR - 48)) : (maxR * (.76 + Math.random() * .32));
+        return {
+          angle,
+          dist,
+          speed: 78 + Math.random() * 145,
+          swirl: (Math.random() < .82 ? 1 : -1) * (.18 + Math.random() * .42),
+          size: 1.1 + Math.random() * 2.1,
+          tail: 14 + Math.random() * 28,
+          alpha: .42 + Math.random() * .56,
+          c: Math.floor(Math.random() * 5),
+        };
+      };
+      for (let i = 0; i < count; i++) pts.push(spawn(true));
       const draw = (t) => {
         if (!alive || !canvas.isConnected) return;
+        const dt = lastT ? Math.min(.045, (t - lastT) / 1000) : .016;
+        lastT = t;
         const dark = document.documentElement.dataset.mode === 'dark';
         const palette = dark ? colorsDark : colorsLight;
         ctx.clearRect(0, 0, w, h);
-        const cx = w * .5, cy = h * .46;
+
+        // Subtle inward-pulling gravity core pulse around Cudy emblem
+        const pulse = (t * .00075) % 1;
+        const pulseR = 98 - pulse * 58;
+        ctx.beginPath();
+        ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
+        ctx.strokeStyle = dark ? '#38bdf8' : '#008cff';
+        ctx.lineWidth = 1.2;
+        ctx.globalAlpha = Math.sin(pulse * Math.PI) * (dark ? .26 : .2);
+        ctx.stroke();
+
+        ctx.lineCap = 'round';
         for (let i = 0; i < pts.length; i++) {
           const p = pts[i];
+          const norm = Math.max(0, Math.min(1, p.dist / maxR));
+          const pull = 1 - norm; // 0 at outer edge -> 1 at center
           if (!reduced) {
-            p.x += p.vx + Math.sin(t * .0008 + p.p) * .12;
-            p.y += p.vy;
-            if (p.y < -16) { p.y = h + 16; p.x = Math.random() * w; }
-            if (p.x < -16) p.x = w + 16;
-            if (p.x > w + 16) p.x = -16;
+            p.dist -= p.speed * (.55 + pull * pull * 3.2) * dt;
+            p.angle += p.swirl * (.26 + pull * 1.45) * dt;
+            if (p.dist < 28) {
+              pts[i] = spawn(false);
+              continue;
+            }
           }
-          const dcx = p.x - cx, dcy = p.y - cy;
-          const focusBoost = (dcx * dcx + dcy * dcy) < 67600 ? 1.25 : .88;
-          const alpha = Math.min(1, p.a * focusBoost * (dark ? .95 : .78));
+          const x = cx + Math.cos(p.angle) * p.dist;
+          const y = cy + Math.sin(p.angle) * p.dist;
+          const streak = p.tail * (.45 + pull * 1.45);
+          const tailDist = Math.min(maxR * 1.08, p.dist + streak);
+          const tailAngle = p.angle - p.swirl * (.025 + pull * .07);
+          const tx = cx + Math.cos(tailAngle) * tailDist;
+          const ty = cy + Math.sin(tailAngle) * tailDist;
+
+          const edgeFade = Math.min(1, (maxR - p.dist) / (maxR * .22));
+          const coreFade = Math.min(1, (p.dist - 28) / 24);
+          const alpha = Math.max(0, Math.min(1, p.alpha * edgeFade * coreFade * (.55 + pull * .75) * (dark ? 1 : .88)));
+          const color = palette[p.c];
+
+          // Luminous converging comet streak toward center
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-          ctx.fillStyle = palette[p.c];
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(x, y);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = p.size * (.6 + pull * .45);
+          ctx.globalAlpha = alpha * .58;
+          ctx.stroke();
+
+          // Bright particle head
+          ctx.beginPath();
+          ctx.arc(x, y, p.size * (.8 + pull * .42), 0, Math.PI * 2);
+          ctx.fillStyle = color;
           ctx.globalAlpha = alpha;
           ctx.fill();
-          if (p.r > 2.2) {
+
+          if (p.size > 2.2) {
             ctx.beginPath();
-            ctx.arc(p.x, p.y, p.r * 2.6, 0, Math.PI * 2);
+            ctx.arc(x, y, p.size * 2.5, 0, Math.PI * 2);
             ctx.globalAlpha = alpha * .18;
             ctx.fill();
-          }
-          for (let j = i + 1; j < pts.length; j++) {
-            const q = pts[j];
-            const dx = p.x - q.x, dy = p.y - q.y;
-            const d2 = dx * dx + dy * dy;
-            if (d2 < maxD2) {
-              const d = Math.sqrt(d2);
-              ctx.beginPath();
-              ctx.moveTo(p.x, p.y);
-              ctx.lineTo(q.x, q.y);
-              ctx.strokeStyle = dark ? '#38bdf8' : '#008cff';
-              ctx.lineWidth = .75;
-              ctx.globalAlpha = (1 - d / maxD) * (dark ? .22 : .16);
-              ctx.stroke();
-            }
           }
         }
         ctx.globalAlpha = 1;
