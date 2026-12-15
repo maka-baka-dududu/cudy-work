@@ -756,6 +756,7 @@
       state.teamDiscussions = Array.isArray(parsed.teamDiscussions) ? parsed.teamDiscussions : [];
       state.updatedAt = parsed.updatedAt || '';
       state.loaded = true;
+      saveDataSnapshot();
       void loadGuestFeedbacks();
       return true;
     } catch (e) {
@@ -807,6 +808,7 @@
       state.teamRules = nextDoc.teamRules;
       state.teamDiscussions = nextDoc.teamDiscussions;
       state.updatedAt = nextDoc.updatedAt;
+      saveDataSnapshot();
       toast('已保存至私有云端');
       return true;
     } catch (e) {
@@ -953,6 +955,48 @@
     return (history || []).reduce((a, b) => (b.date > a ? b.date : a), '');
   }
 
+  const SNAP_KEY_PREFIX = 'cudy_data_snap_v1_';
+  function saveDataSnapshot() {
+    if (!state.token || state.guest || !state.editor || !state.loaded || !state.sha) return;
+    try {
+      sessionStorage.setItem(SNAP_KEY_PREFIX + state.editor.toLowerCase(), JSON.stringify({
+        sha: state.sha,
+        updatedAt: state.updatedAt || '',
+        customers: state.customers,
+        odmCustomers: state.odmCustomers,
+        catalogNotes: state.catalogNotes,
+        teamRules: state.teamRules,
+        teamDiscussions: state.teamDiscussions,
+      }));
+    } catch {}
+  }
+  function loadDataSnapshot(name) {
+    if (!name) return false;
+    try {
+      const raw = sessionStorage.getItem(SNAP_KEY_PREFIX + String(name).toLowerCase());
+      if (!raw) return false;
+      const snap = JSON.parse(raw);
+      if (!snap?.sha || !Array.isArray(snap.odmCustomers) || !Array.isArray(snap.teamRules)) return false;
+      state.sha = snap.sha;
+      state.updatedAt = snap.updatedAt || '';
+      state.customers = Array.isArray(snap.customers) ? snap.customers : [];
+      state.odmCustomers = snap.odmCustomers;
+      state.catalogNotes = (snap.catalogNotes && typeof snap.catalogNotes === 'object' && !Array.isArray(snap.catalogNotes)) ? snap.catalogNotes : {};
+      state.teamRules = snap.teamRules;
+      state.teamDiscussions = Array.isArray(snap.teamDiscussions) ? snap.teamDiscussions : [];
+      state.loaded = true;
+      return true;
+    } catch { return false; }
+  }
+  function clearDataSnapshots() {
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith(SNAP_KEY_PREFIX)) sessionStorage.removeItem(k);
+      }
+    } catch {}
+  }
+
   function enterAccount(name,token,remoteTheme='',{ deferRender = false } = {}){
     state.editor=name;state.guest=false;state.token=token;state.tab='home';
     document.documentElement.dataset.role = name === 'Louie' ? 'admin' : 'member';
@@ -970,7 +1014,8 @@
     } else {
       applyTheme(remoteTheme || cached || 'blue');
     }
-    return loadData(deferRender, { skipRender: deferRender });
+    const hydrated = loadDataSnapshot(name);
+    return loadData(deferRender || hydrated, { skipRender: deferRender });
   }
   function renderLogin(){
     window.ODMMember.login(appEl,enterAccount,(guestName='')=>{
@@ -1579,11 +1624,29 @@
     else modalEl.dispatchEvent(new Event('team-data-updated'));
   }
 
-  function previewMeeting() {
+  let meetingScriptRequest;
+  function ensureMeeting() {
+    if (window.ODMMeeting) return Promise.resolve();
+    return meetingScriptRequest ||= new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = './meeting.js?v=1';
+      script.onerror = () => { meetingScriptRequest = null; script.remove(); reject(Error('会议录音组件加载失败，请重试')); };
+      script.onload = () => window.ODMMeeting ? resolve() : script.onerror();
+      document.head.append(script);
+    });
+  }
+
+  async function previewMeeting() {
     if (modalEl.open) return;
     if (state.guest) return window.CudyApp.guestLocked('会议录音与纪要');
     if (!state.token) return;
-    if (!window.ODMMeeting) return toast('会议组件未加载，请刷新工作台重试。');
+    if (!window.ODMMeeting) {
+      const indicator = setTimeout(() => toast('正在加载录音组件…'), 350);
+      try { await ensureMeeting(); }
+      catch (err) { toast(err.message); return; }
+      finally { clearTimeout(indicator); }
+      if (modalEl.open || !state.token) return;
+    }
     window.ODMMeeting.mount(modalEl, {
       show: openModal,
       date: workDate.format(new Date()),
@@ -3097,6 +3160,7 @@
     },
     async logout(){
       guestRequest++;state.guestRecords=[];state.guestStatus='';
+      clearDataSnapshots();
       state.token='';state.guest=false;state.guestName='';state.theme='blue';delete document.documentElement.dataset.theme;delete document.documentElement.dataset.role;clearStoredToken();appEl.replaceChildren();modalEl.close();modalEl.replaceChildren();
       const end=window.ODMMember.logout();await Promise.race([end,new Promise(r=>setTimeout(r,1500))]);location.reload();
     },
@@ -4131,7 +4195,10 @@
   (async () => {
     clearStoredToken();
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const minBeat = reduced ? Promise.resolve() : new Promise(r => setTimeout(r, 1050));
+    const isMobile = window.innerWidth <= 768;
+    const targetBeat = isMobile ? 420 : 750;
+    const elapsed = typeof performance !== 'undefined' ? performance.now() : 0;
+    const minBeat = reduced ? Promise.resolve() : new Promise(r => setTimeout(r, Math.max(0, targetBeat - elapsed)));
     let dataPromise = null;
     const restoreFlow = window.ODMMember.restore((name, token, remoteTheme) => {
       const statusEl = document.getElementById('boot-status');
@@ -4139,19 +4206,25 @@
       dataPromise = enterAccount(name, token, remoteTheme, { deferRender: true });
     });
     const [restored] = await Promise.all([restoreFlow, minBeat]);
-    if (restored && dataPromise) {
-      await Promise.race([dataPromise, new Promise(r => setTimeout(r, 4500))]);
+    if (restored && dataPromise && !state.loaded) {
+      await Promise.race([dataPromise, new Promise(r => setTimeout(r, isMobile ? 1200 : 1800))]);
     }
     const stage = document.getElementById('bootStage');
     if (stage && !reduced) {
       stage.classList.add('is-leaving');
-      await new Promise(r => setTimeout(r, 240));
+      await new Promise(r => setTimeout(r, isMobile ? 160 : 220));
     }
     window.stopBootParticles?.();
+    const prevSha = state.sha;
     render();
     appEl.classList.add('is-entering');
-    setTimeout(() => appEl.classList.remove('is-entering'), 420);
-    if (dataPromise && !state.loaded) dataPromise.then(() => { if (state.token) render(); });
+    setTimeout(() => appEl.classList.remove('is-entering'), 380);
+    if (dataPromise) dataPromise.then(() => { if (state.token && (!prevSha || state.sha !== prevSha || state.syncError)) render(); });
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      const reg = () => navigator.serviceWorker.register('./sw.js').catch(() => {});
+      if (document.readyState === 'complete') reg();
+      else window.addEventListener('load', reg, { once: true });
+    }
   })().catch(error => {
     console.error('工作台初始化失败', error);
     const status = document.getElementById('boot-status');

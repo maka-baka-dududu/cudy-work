@@ -3,14 +3,14 @@
 const endpoint='https://cudy-odm-members.louie-zhuo-lv.workers.dev';
 const encode=new TextEncoder(),cache='odm.member.v1';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let active,doc={projects:[],note:''},revision=0,userTheme='blue';
+let active,doc={projects:[],note:''},revision=0,userTheme='blue',prefetchedData=null;
 async function call(user,action,body={},sid=''){
  const r=await fetch(endpoint+'/'+encodeURIComponent(user)+'/'+action,{method:'POST',headers:{'Content-Type':'application/json',...(sid?{Authorization:'Bearer '+sid}:{})},cache:'no-store',body:JSON.stringify(body),signal:AbortSignal.timeout(action==='translate'?52000:20000)});
  const result=await r.json().catch(()=>({}));
  if(!r.ok){if(r.status===401&&sid&&active?.sid===sid){forget();location.reload()}throw Error(result.error||'服务暂不可用')}
  return result;
 }
-function forget(){active=null;doc={projects:[],note:''};userTheme='blue';try{sessionStorage.removeItem(cache)}catch{}}
+function forget(){active=null;prefetchedData=null;doc={projects:[],note:''};userTheme='blue';try{sessionStorage.removeItem(cache)}catch{}}
 async function derive(user,pass){
  const key=await crypto.subtle.importKey('raw',encode.encode(pass),'PBKDF2',false,['deriveBits']);
  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:encode.encode('Cudy-ODM-v1/'+user.toLowerCase()),iterations:600000},key,256));
@@ -21,6 +21,12 @@ async function teamFetch(url,opts={}){
  const {user,sid}=active;
  const path=decodeURIComponent(new URL(url).pathname.replace(/^\/repos\/maka-baka-dududu\/cudy-work-data\/|^\//,''));
  const method=opts.method||'GET';
+ if(method==='GET'&&path==='contents/data.json'&&prefetchedData&&prefetchedData.user===user&&prefetchedData.sid===sid){
+  const p=prefetchedData.promise;prefetchedData=null;
+  const res=await p;
+  if(res.status===401&&active?.sid===sid){forget();location.reload()}
+  return res;
+ }
  const query=new URLSearchParams({path,method});
  const signal=opts.signal||AbortSignal.timeout(method==='PUT'?45000:25000);
  const res=await fetch(endpoint+'/'+user+'/team?'+query,{method:'POST',cache:'no-store',signal,headers:{Authorization:'Bearer '+sid,'Content-Type':'application/json'},body:opts.body||'{}'});
@@ -37,7 +43,10 @@ async function start(session,enter){
 }
 async function restore(enter){
  let session;try{session=JSON.parse(sessionStorage.getItem(cache))}catch{}
- if(!session?.sid)return false;
+ if(!session?.sid||!session?.user)return false;
+ const p=fetch(endpoint+'/'+encodeURIComponent(session.user)+'/team?path=contents%2Fdata.json&method=GET',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+session.sid,'Content-Type':'application/json'},body:'{}'});
+ p.catch(()=>{});
+ prefetchedData={user:session.user,sid:session.sid,promise:p};
  try{await start(session,enter);return true}catch{forget();return false}
 }
 function login(host,enter,guest,mode='normal',name=''){

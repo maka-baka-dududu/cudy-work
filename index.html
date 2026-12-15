@@ -4,15 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#008cff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Cudy ODM">
   <title>Cudy ODM部门工作台</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 500'%3E%3Crect width='500' height='500' rx='120' fill='%23008CFF'/%3E%3Cpath fill='%23FFF' fill-rule='evenodd' d='M329.5 178Q299.3 147.8 256.6 147.8T183.8 178Q153.7 208.3 153.7 251t30.1 73q30.2 30.2 72.8 30.2t72.9-30.2L378 372.6Q327.7 423 256.6 423t-121.3-50.4Q85 322.2 85 251t50.3-121.6Q185.5 79 256.6 79t121.4 50.4Z'/%3E%3C/svg%3E">
   <script>try{if(localStorage.getItem('cudy_color_mode_v1')==='dark')document.documentElement.dataset.mode='dark';var t=localStorage.getItem('cudy_last_theme_v1');if(t)document.documentElement.dataset.theme=t;}catch{}</script>
+  <link rel="dns-prefetch" href="https://cudy-odm-members.louie-zhuo-lv.workers.dev">
   <link rel="preconnect" href="https://cudy-odm-members.louie-zhuo-lv.workers.dev" crossorigin>
-  <script src="./members.js?v=12" defer></script>
-  <script src="./meeting.js?v=1" defer></script>
-  <script src="./app.js?v=123" defer onerror="window.showStartupRetry?.()"></script>
-  <link rel="stylesheet" href="./style.css?v=83">
+  <script src="./members.js?v=13" defer fetchpriority="high"></script>
+  <script src="./app.js?v=124" defer fetchpriority="high" onerror="window.showStartupRetry?.()"></script>
+  <link rel="stylesheet" href="./style.css?v=83" fetchpriority="high">
   <link rel="stylesheet" href="./members.css?v=3">
+  <link rel="stylesheet" href="./toolbox.css?v=27" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="./toolbox.css?v=27"></noscript>
 </head>
 <body>
   <div id="app">
@@ -64,7 +69,8 @@
       const colorsDark = ['#38bdf8', '#008cff', '#60a5fa', '#bae6fd'];
       const colorsLight = ['#008cff', '#0284c7', '#38bdf8', '#2563eb'];
       const resize = () => {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const mobile = window.innerWidth <= 768;
+        dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
         w = canvas.clientWidth || window.innerWidth;
         h = canvas.clientHeight || window.innerHeight;
         canvas.width = Math.round(w * dpr);
@@ -72,7 +78,10 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       };
       resize();
-      const count = Math.max(42, Math.min(72, Math.round((w * h) / 17000)));
+      const mobileInit = w <= 768;
+      const count = mobileInit ? 24 : Math.max(40, Math.min(64, Math.round((w * h) / 18000)));
+      const maxD = mobileInit ? 96 : 118;
+      const maxD2 = maxD * maxD;
       for (let i = 0; i < count; i++) {
         pts.push({
           x: Math.random() * w,
@@ -86,7 +95,7 @@
         });
       }
       const draw = (t) => {
-        if (!alive) return;
+        if (!alive || !canvas.isConnected) return;
         const dark = document.documentElement.dataset.mode === 'dark';
         const palette = dark ? colorsDark : colorsLight;
         ctx.clearRect(0, 0, w, h);
@@ -100,8 +109,8 @@
             if (p.x < -16) p.x = w + 16;
             if (p.x > w + 16) p.x = -16;
           }
-          const distC = Math.hypot(p.x - cx, p.y - cy);
-          const focusBoost = distC < 260 ? 1.25 : .88;
+          const dcx = p.x - cx, dcy = p.y - cy;
+          const focusBoost = (dcx * dcx + dcy * dcy) < 67600 ? 1.25 : .88;
           const alpha = Math.min(1, p.a * focusBoost * (dark ? .95 : .78));
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
@@ -116,14 +125,16 @@
           }
           for (let j = i + 1; j < pts.length; j++) {
             const q = pts[j];
-            const d = Math.hypot(p.x - q.x, p.y - q.y);
-            if (d < 118) {
+            const dx = p.x - q.x, dy = p.y - q.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < maxD2) {
+              const d = Math.sqrt(d2);
               ctx.beginPath();
               ctx.moveTo(p.x, p.y);
               ctx.lineTo(q.x, q.y);
               ctx.strokeStyle = dark ? '#38bdf8' : '#008cff';
               ctx.lineWidth = .75;
-              ctx.globalAlpha = (1 - d / 118) * (dark ? .22 : .16);
+              ctx.globalAlpha = (1 - d / maxD) * (dark ? .22 : .16);
               ctx.stroke();
             }
           }
@@ -147,6 +158,5 @@
     }
     setTimeout(showStartupRetry, 10000);
   </script>
-  <link rel="stylesheet" href="./toolbox.css?v=27">
 </body>
 </html>
