@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const endpoint='https://api.louiehub.win';
+const endpoint=location.hostname==='odm.louiehub.win'?'/api':'https://api.louiehub.win';
 const encode=new TextEncoder(),cache='odm.member.v1';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let visitor=null;
