@@ -1936,6 +1936,7 @@
         <b>ODM工具箱</b>
         <button onclick="CudyApp.tools(0)">智能装柜</button>
         <button onclick="CudyApp.tools(1)">单据核对</button>
+        <button type="button" onclick="CudyApp.openDocsStudio()">商务制单</button>
         <button onclick="CudyApp.tools(2)">产品选型</button>
         <button onclick="CudyApp.tools(4)">汇率换算</button>
         <button type="button" class="ot-translation" onclick="CudyApp.tools(5)">AI 翻译</button>
@@ -2470,7 +2471,7 @@
       state.teamDiscussions=[]; state.catalogNotes={}; state.updatedAt='';
       meetingRequest++;
       state.meetings = []; state.meetingReady = false; state.meetingError = false;
-      if (modalEl.querySelector('.meeting-tool, .odm-tools')) modalEl.close();
+      if (modalEl.querySelector('.meeting-tool, .odm-tools, .ds-wrap')) modalEl.close();
       if (document.getElementById('teamSearchInput')) {
         modalEl.close();
         modalEl.removeAttribute('aria-labelledby');
@@ -2756,11 +2757,32 @@
       document.head.append(script);
     });
   }
+  let docsStudioRequest;
+  let docsStudioCssRequest;
+  function ensureDocsStudio() {
+    const css = docsStudioCssRequest ||= new Promise(resolve => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = './docs-studio.css?v=1';
+      link.onload = () => resolve();
+      link.onerror = () => { docsStudioCssRequest = null; link.remove(); resolve(); };
+      document.head.append(link);
+    });
+    const js = window.ODMDocsStudio ? Promise.resolve() : (docsStudioRequest ||= new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = './docs-studio.js?v=1';
+      script.onerror = () => { docsStudioRequest = null; script.remove(); reject(Error('商务制单组件加载失败，请重试')); };
+      script.onload = () => window.ODMDocsStudio ? resolve() : script.onerror();
+      document.head.append(script);
+    }));
+    return Promise.all([css, js]);
+  }
   // Warm the small tool bundle & product catalog on intent, without blocking the dashboard.
   for (const event of ['pointerover','focusin','pointerdown']) {
     appEl.addEventListener(event,e=>{
       if (state.token && e.target.closest?.('.ot-home') && !window.ODMTools) void ensureToolbox().catch(()=>{});
-      if ((state.token || state.guest) && !state.catData && !state.catLoading && e.target.closest?.('[onclick*="switchTab(\'catalog\')"],[onclick*="tools(2)"]')) void ensureCatalogLoaded();
+      if (state.token && e.target.closest?.('[onclick*="openDocsStudio"]') && !window.ODMDocsStudio) void ensureDocsStudio().catch(()=>{});
+      if ((state.token || state.guest) && !state.catData && !state.catLoading && e.target.closest?.('[onclick*="switchTab(\'catalog\')"],[onclick*="tools(2)"],[onclick*="openDocsStudio"]')) void ensureCatalogLoaded();
     });
   }
   let toolClick=0;
@@ -2895,6 +2917,22 @@
     },
     openSearch() { if (state.guest) openGuestSearch(); else openTeamSearch(); },
     previewMeeting,
+    async openDocsStudio() {
+      if (state.guest) return window.CudyApp.guestLocked('商务制单');
+      if (modalEl.open || !state.token) return;
+      const click = ++toolClick, session = state.token;
+      const indicator = setTimeout(() => { if (click === toolClick) toast('正在加载商务制单…'); }, 350);
+      try { await ensureDocsStudio(); }
+      catch (err) { toast(err.message); return; }
+      finally { clearTimeout(indicator); }
+      if (click !== toolClick || session !== state.token || modalEl.open) return;
+      window.ODMDocsStudio.mount(modalEl, {
+        show: openModal,
+        catalog: async () => { await Promise.race([ensureCatalogLoaded(), new Promise(resolve => setTimeout(resolve, 8000))]); return state.catData?.products || []; },
+        parsePo: window.ODMMember.parsePo,
+        toast,
+      });
+    },
     openMeetings() {
       window.CudyApp.switchTab('meetings');
       if (!state.guest) previewMeeting();

@@ -57,14 +57,15 @@ dialog:has(.odm-tools){padding:14px}
 :root[data-theme="gold"] .ot-home b{color:#1c1711}
 .ot-home b{display:flex;align-items:center;gap:11px;color:#0f172a;font-size:15.5px;font-weight:700;letter-spacing:-.015em}
 .ot-home b:before{content:"";width:36px;height:36px;background:var(--avatar-grad,linear-gradient(135deg,#1d4ed8,#3b82f6));-webkit-mask:none;border-radius:11px;box-shadow:0 4px 12px -4px rgba(15,23,42,.28);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' stroke='white' stroke-width='1.75' fill='none' viewBox='0 0 24 24'%3E%3Crect x='2' y='7' width='20' height='14' rx='3'/%3E%3Cpath d='M8 7V4h8v3M2 12h20M9 12v3h6v-3'/%3E%3C/svg%3E"),var(--avatar-grad,linear-gradient(135deg,#1d4ed8,#3b82f6));background-position:center;background-size:19px 19px,100% 100%;background-repeat:no-repeat}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+1),.odm-tools section:nth-of-type(1){--tone:#1d4ed8;--pale:#f0f6ff;--edge:#d6e6ff}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+2),.odm-tools section:nth-of-type(2){--tone:#047857;--pale:#eefbf6;--edge:#c8f0e1}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+3),.odm-tools section:nth-of-type(3){--tone:#6d28d9;--pale:#f6f2ff;--edge:#e4d8fe}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+4),.odm-tools section:nth-of-type(4){--tone:#b45309;--pale:#fff9eb;--edge:#fae3b4}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+5){--tone:#4338ca;--pale:#f1f2ff;--edge:#d8dcfe}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+6){--tone:#be185d;--pale:#fdf2f8;--edge:#fbd0e8}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+7){--tone:#0369a1;--pale:#f0f9ff;--edge:#cdeafd}
-:is(.ot-home,.odm-tools nav)>button:nth-of-type(8n+8){--tone:#475569;--pale:#f8fafc;--edge:#e2e8f0}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(9n+1),.odm-tools section:nth-of-type(1){--tone:#1d4ed8;--pale:#f0f6ff;--edge:#d6e6ff}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(9n+2),.odm-tools section:nth-of-type(2){--tone:#047857;--pale:#eefbf6;--edge:#c8f0e1}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(9n+3),.odm-tools section:nth-of-type(3){--tone:#c2410c;--pale:#fff5f0;--edge:#fdcfb7}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(9n+4),.odm-tools section:nth-of-type(4){--tone:#6d28d9;--pale:#f6f2ff;--edge:#e4d8fe}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(9n+5){--tone:#a16207;--pale:#fefce8;--edge:#f5e296}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(9n+6){--tone:#4338ca;--pale:#f1f2ff;--edge:#d8dcfe}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(9n+7){--tone:#be185d;--pale:#fdf2f8;--edge:#fbd0e8}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(9n+8){--tone:#0369a1;--pale:#f0f9ff;--edge:#cdeafd}
+:is(.ot-home,.odm-tools nav)>button:nth-of-type(9n+9){--tone:#475569;--pale:#f8fafc;--edge:#e2e8f0}
 :is(.ot-home,.odm-tools nav)>button{color:var(--tone);border:1px solid var(--edge);background:var(--pale);min-height:36px;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:600;letter-spacing:-.005em;transition:transform .15s ease,background .15s ease,color .15s ease,border-color .15s ease,box-shadow .15s ease}
 :is(.ot-home,.odm-tools nav)>button:is(:hover,[aria-pressed=true]),.odm-tools section button.primary{color:white;border-color:var(--tone);background:var(--tone);transform:translateY(-1px);box-shadow:0 6px 14px -6px var(--tone)}
 .odm-tools section button.primary:hover{filter:brightness(.9)}

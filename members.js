@@ -6,7 +6,7 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let visitor=null;
 let active,doc={projects:[],note:''},revision=0,userTheme='blue',prefetchedData=null;
 async function call(user,action,body={},sid=''){
- const r=await fetch(endpoint+'/'+encodeURIComponent(user)+'/'+action,{method:'POST',headers:{'Content-Type':'application/json',...(sid?{Authorization:'Bearer '+sid}:{})},cache:'no-store',body:JSON.stringify(body),signal:AbortSignal.timeout(action==='translate'?52000:20000)});
+ const r=await fetch(endpoint+'/'+encodeURIComponent(user)+'/'+action,{method:'POST',headers:{'Content-Type':'application/json',...(sid?{Authorization:'Bearer '+sid}:{})},cache:'no-store',body:JSON.stringify(body),signal:AbortSignal.timeout(action==='translate'||action==='po-parse'?52000:20000)});
  const result=await r.json().catch(()=>({}));
  if(!r.ok){if(r.status===401&&sid&&(active?.sid===sid||visitor?.sid===sid)){forget();location.reload()}throw Object.assign(Error(result.error||'服务暂不可用'),{status:r.status})}
  return result;
@@ -383,6 +383,11 @@ async function translate(input){
  if(typeof result.translation!=='string'||!result.translation.trim())throw Error('没有收到译文。');
  return result.translation;
 }
+async function parsePo(input){
+ if(!active)throw Error('请登录团队账号后再使用 AI 解析 PO。');
+ const {user,sid}=active;
+ return call(user,'po-parse',input,sid);
+}
 async function visitorRequest(path,input={}){
  const sid=visitor?.sid;
  if(!sid)throw Error('请先输入访客密码登录');
@@ -432,5 +437,5 @@ async function setTheme(theme){
  if(!active)return {ok:true,theme:userTheme};
  return call(active.user,'theme',{theme:userTheme},active.sid);
 }
-window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
+window.ODMMember={translate,parsePo,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
 })();
