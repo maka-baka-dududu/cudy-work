@@ -84,17 +84,20 @@ function login(host,enter,guest,mode='normal',name=''){
   try{
    if(mode==='normal'){
     // The server owns the roster and rejects member names on the guest endpoint.
+    let memberError=null;
     if(memberFormat){
      let member;
      try{member=await call(user,'login',await derive(user,d.password))}
-     catch(error){if(error.status!==403)throw error}
+     catch(error){if(error.status!==403)throw error;memberError=error}
      if(member){
       if(!member.sid||!member.user)throw Error('请用个人密码登录或点「首次登录」。');
       await start(member,enter);return;
      }
     }
     const {proof}=await derive('guest',d.password);
-    const result=await call('guest','login',{name:user,proof});
+    let result;
+    try{result=await call('guest','login',{name:user,proof})}
+    catch(error){throw (error.status===403&&memberError&&memberError.message.includes('首次登录'))?memberError:error}
     if(result.guest!==true||!result.sid)throw Error('访客登录失败');
     forget();visitor={guest:true,sid:result.sid};
     try{sessionStorage.setItem(cache,JSON.stringify(visitor))}catch{}

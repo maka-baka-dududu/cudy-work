@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cudy-odm-shell-v1';
+const CACHE_NAME = 'cudy-odm-shell-v2';
 const PRECACHE = [
   './',
   './index.html',
@@ -8,7 +8,7 @@ const PRECACHE = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE).catch(() => {}))
+      .then((cache) => cache.addAll(PRECACHE.map((u) => new Request(u, { cache: 'no-cache' }))).catch(() => {}))
       .then(() => self.skipWaiting())
   );
 });
@@ -57,25 +57,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML navigations: Fast Network-First (600ms race against cache on slow mobile networks)
+  // HTML navigations: Strict Network-First so auth/security updates always take effect immediately.
+  // Fall back to cache only when genuinely offline / network fails.
   if (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html')) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
-      const cached = await cache.match(req, { ignoreSearch: true }) || await cache.match('./index.html');
-      const netPromise = fetch(req).then((res) => {
-        if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+      try {
+        const res = await fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' });
+        if (res && res.ok) {
+          event.waitUntil(cache.put(req, res.clone()).catch(() => {}));
+        }
         return res;
-      });
-      if (!cached || req.cache === 'reload') {
-        try { return await netPromise; }
-        catch (err) { if (cached) return cached; throw err; }
+      } catch (err) {
+        const cached = await cache.match(req, { ignoreSearch: true }) || await cache.match('./index.html');
+        if (cached) return cached;
+        throw err;
       }
-      event.waitUntil(netPromise.catch(() => {}));
-      const race = await Promise.race([
-        netPromise.catch(() => null),
-        new Promise((resolve) => setTimeout(() => resolve(null), 600)),
-      ]);
-      return race || cached;
     })());
   }
 });

@@ -4231,7 +4231,7 @@
     setTimeout(() => appEl.classList.remove('is-entering'), 380);
     if (dataPromise) dataPromise.then(() => { if (state.token && (!prevSha || state.sha !== prevSha || state.syncError)) render(); });
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
-      const reg = () => navigator.serviceWorker.register('./sw.js').catch(() => {});
+      const reg = () => navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(r => r.update?.()).catch(() => {});
       if (document.readyState === 'complete') reg();
       else window.addEventListener('load', reg, { once: true });
     }
