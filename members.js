@@ -49,6 +49,44 @@ async function restore(enter){
  prefetchedData={user:session.user,sid:session.sid,promise:p};
  try{await start(session,enter);return true}catch{forget();return false}
 }
+function passkeysAvailable(){
+ return location.hostname==='odm.louiehub.win' && !!window.PublicKeyCredential && !!navigator.credentials;
+}
+const decodePasskey=value=>Uint8Array.from(atob(value.replaceAll('-','+').replaceAll('_','/')),ch=>ch.charCodeAt(0));
+const encodePasskey=value=>btoa(String.fromCharCode(...new Uint8Array(value))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+function passkeyOptions(options,create){
+ const parser=create?PublicKeyCredential.parseCreationOptionsFromJSON:PublicKeyCredential.parseRequestOptionsFromJSON;
+ if(parser)return parser.call(PublicKeyCredential,options);
+ const ids=items=>items?.map(item=>({...item,id:decodePasskey(item.id)}));
+ const output={...options,challenge:decodePasskey(options.challenge)};
+ if(create){
+  output.user={...options.user,id:decodePasskey(options.user.id)};
+  if(options.excludeCredentials)output.excludeCredentials=ids(options.excludeCredentials);
+ }else if(options.allowCredentials)output.allowCredentials=ids(options.allowCredentials);
+ return output;
+}
+function passkeyResponse(credential,create){
+ if(!credential)throw Error('未完成系统验证。');
+ if(credential.toJSON)return credential.toJSON();
+ const data=credential.response;
+ return {id:credential.id,rawId:encodePasskey(credential.rawId),type:credential.type,
+  clientExtensionResults:credential.getClientExtensionResults(),
+  response:create?{clientDataJSON:encodePasskey(data.clientDataJSON),attestationObject:encodePasskey(data.attestationObject)}
+   :{clientDataJSON:encodePasskey(data.clientDataJSON),authenticatorData:encodePasskey(data.authenticatorData),
+     signature:encodePasskey(data.signature),...(data.userHandle?{userHandle:encodePasskey(data.userHandle)}:{})}};
+}
+function passkeyError(error){
+ if(error.name==='NotAllowedError')return '系统验证未完成。请重试，或使用个人密码。';
+ if(error.name==='InvalidStateError')return '这台设备可能已绑定。请查看已绑定的通行密钥。';
+ return error.message||'通行密钥暂不可用，请使用个人密码。';
+}
+async function useOwnerPasskey(mode,input={},sid=''){
+ const create=mode==='register';
+ const start=await call('Louie','passkeys',{...input,operation:mode+'-options'},sid);
+ const publicKey=passkeyOptions(start.options,create);
+ const credential=create?await navigator.credentials.create({publicKey}):await navigator.credentials.get({publicKey});
+ return call('Louie','passkeys',{operation:mode+'-verify',flowId:start.flowId,response:passkeyResponse(credential,create)},sid);
+}
 function login(host,enter,guest,mode='normal',name=''){
  const first=mode==='first',reset=mode==='reset';
  host.innerHTML=`<main class="login-shell"><form id="loginForm" class="login-card">
@@ -59,11 +97,23 @@ function login(host,enter,guest,mode='normal',name=''){
  ${first?'<label>新密码<input type="password" autocomplete="new-password" name="next" required></label><label>确认新密码<input type="password" name="repeat" required autocomplete="new-password"></label>':''}
  <div class="login-err" role="status"></div>
  <button class="primary" type="submit">${reset?'生成临时密码':first?'确认改密并登录':'进入工作台'}</button>
+ ${mode==='normal'&&passkeysAvailable()?'<button type="button" data-passkey>用通行密钥登录 Louie</button>':''}
  <div class="mb-links">${mode==='normal'?'<button type="button" data-mode="first">首次登录 / 重置后</button><button type="button" data-guest>访客</button><button type="button" data-mode="reset">管理员重置</button>':'<button type="button" data-mode="normal">← 返回登录</button>'}</div></form></main>`;
  const f=host.querySelector('form'),msg=f.querySelector('[role=status]');
  const change=m=>login(host,enter,guest,m,f.elements.namedItem('name').value.trim());
  f.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>change(b.dataset.mode));
  if(f.querySelector('[data-guest]'))f.querySelector('[data-guest]').onclick=()=>guest(f.elements.namedItem('name').value.trim().slice(0,24));
+ const passkey=f.querySelector('[data-passkey]');
+ if(passkey)passkey.onclick=async()=>{
+  const buttons=f.querySelectorAll('button');
+  buttons.forEach(button=>button.disabled=true);
+  msg.textContent='请完成系统验证…';
+  try{
+   const result=await useOwnerPasskey('login');
+   if(f.isConnected)await start(result,enter);
+  }catch(error){msg.textContent=passkeyError(error)}
+  finally{buttons.forEach(button=>button.disabled=false)}
+ };
  f.onsubmit=async e=>{
   e.preventDefault();
   const d=Object.fromEntries(new FormData(f)),user=d.name.trim();
@@ -385,11 +435,59 @@ async function changePassword(oldPass,newPass) {
  }
  return res;
 }
+function managePasskeys(modal,show){
+ if(active?.user!=='Louie'||!passkeysAvailable())return;
+ const session=active;
+ show(`<div class="modal-head"><h2>通行密钥</h2><button type="button" onclick="this.closest('dialog').close()" aria-label="关闭">×</button></div>
+  <p class="muted">绑定后可在 odm.louiehub.win 使用系统指纹、面容识别或设备验证。修改或重置个人密码后需要重新绑定。</p>
+  <form class="form-stack" id="odmPasskeyForm">
+   <label>设备名称<input name="label" maxlength="40" placeholder="例如 MacBook 或 iPhone"></label>
+   <label>当前个人密码<input type="password" name="password" autocomplete="current-password" required></label>
+   <div><button type="submit" class="primary">绑定此设备</button></div>
+   <p role="status"></p><div data-keys></div>
+  </form>`);
+ const form=modal.querySelector('#odmPasskeyForm'),status=form.querySelector('[role=status]'),list=form.querySelector('[data-keys]');
+ const submit=form.querySelector('[type=submit]');
+ let busy=false;
+ async function update(){
+  const data=await call('Louie','passkeys',{operation:'list'},session.sid);
+  if(active!==session||!form.isConnected||!modal.open)return;
+  list.innerHTML=data.keys.length?`<ul class="guest-admin-list">${data.keys.map((key,i)=>
+   `<li><span>${esc(key.label)} · ${esc(key.createdAt.slice(0,10))}</span><button type="button" data-remove-key="${i}">移除</button></li>`).join('')}</ul>`:'<p>还没有绑定通行密钥。</p>';
+  list.querySelectorAll('[data-remove-key]').forEach(button=>button.onclick=async()=>{
+   if(busy||!confirm('确认移除此通行密钥？使用该密钥建立的登录会话也会退出。'))return;
+   busy=submit.disabled=button.disabled=true;
+   try{
+    await call('Louie','passkeys',{operation:'remove',id:data.keys[Number(button.dataset.removeKey)].id},session.sid);
+    status.textContent='已移除通行密钥。';
+    await update();
+   }catch(error){status.textContent=passkeyError(error)}
+   finally{busy=submit.disabled=button.disabled=false}
+  });
+ }
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(busy||active!==session)return;
+  busy=submit.disabled=true;
+  status.textContent='请完成系统验证…';
+  try{
+   const {proof}=await derive('Louie',form.elements.password.value);
+   form.elements.password.value='';
+   if(!form.isConnected||!modal.open)return;
+   await useOwnerPasskey('register',{proof,label:form.elements.label.value},session.sid);
+   form.reset();
+   status.textContent='已绑定。下次可以用通行密钥登录。';
+   await update();
+  }catch(error){status.textContent=passkeyError(error)}
+  finally{busy=submit.disabled=false}
+ };
+ update().catch(error=>{status.textContent=passkeyError(error)});
+}
 function getTheme(){return userTheme||'blue'}
 async function setTheme(theme){
  userTheme=theme||'blue';
  if(!active)return {ok:true,theme:userTheme};
  return call(active.user,'theme',{theme:userTheme},active.sid);
 }
-window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,guestFileUrl,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
+window.ODMMember={translate,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,guestFileUrl,submitGuestFeedback,guestFeedback,changePassword,passkeysAvailable,managePasskeys,getTheme,setTheme};
 })();
