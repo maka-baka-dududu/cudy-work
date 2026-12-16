@@ -1979,10 +1979,14 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
 .production-page summary{cursor:pointer}
 @media(max-width:850px){.production-filter{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:4px 0 14px}
+.page-head h1{margin:0 0 4px;font-size:24px;letter-spacing:-.02em}
+.page-head p{margin:0}
 .stock-filter{display:grid;grid-template-columns:minmax(180px,1.7fr) minmax(170px,1.2fr) minmax(150px,1fr) auto;gap:10px;align-items:end;margin:4px 0 14px}
 .stock-filter label{display:grid;gap:5px;min-width:0;font-size:13px;font-weight:600}
-.stock-filter :is(input,select){width:100%;min-width:0}
+.stock-filter :is(input,select){width:100%;min-width:0;height:38px;margin:0;box-sizing:border-box}
 .stock-filter-actions{display:flex;gap:8px;flex-wrap:wrap}
+.stock-filter-actions button{height:38px;margin:0;box-sizing:border-box}
 .stock-kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}
 .stock-kpi{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:color-mix(in srgb,var(--ink) 2%,var(--card));display:grid;gap:3px;min-width:0}
 .stock-kpi-label{font-size:12px;font-weight:600;color:var(--muted)}
@@ -2018,6 +2022,12 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
 .stock-muted{color:var(--muted)}
 .stock-empty{padding:26px 18px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px}
 .stock-total-row th,.stock-total-row td{background:color-mix(in srgb,var(--ink) 4%,var(--card));font-weight:700;border-top:2px solid var(--line);border-bottom:0}
+:root[data-mode="dark"] button.stock-subtab.is-active{background:var(--btn-primary);border-color:var(--btn-primary);color:#0d1117}
+:root[data-mode="dark"] button.stock-subtab.is-active .stock-subtab-cnt{background:rgba(13,17,23,.18);color:#0d1117}
+:root[data-mode="dark"][data-theme="gold"] button.stock-subtab.is-active{background:linear-gradient(135deg,#d8b25c 0%,#f0cf80 100%);border-color:rgba(250,226,168,.65);color:#110d06}
+:root[data-mode="dark"][data-theme="gold"] button.stock-subtab.is-active .stock-subtab-cnt{background:rgba(17,13,6,.16);color:#110d06}
+:root[data-mode="dark"] .stock-note-tag{background:var(--btn-primary);color:#0d1117}
+:root[data-mode="dark"][data-theme="gold"] .stock-note-tag{background:linear-gradient(135deg,#d8b25c 0%,#f0cf80 100%);color:#110d06}
 :root[data-mode="dark"] .production-kind[data-kind="实绩 / 进行中"],
 :root[data-mode="dark"] .stock-badge[data-status="现货可分配"]{color:#6ee7b7;background:rgba(16,185,129,.16);border-color:rgba(110,231,183,.34)}
 :root[data-mode="dark"] .production-kind[data-kind="计划 / 待处理"],
