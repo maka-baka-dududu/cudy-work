@@ -11,7 +11,7 @@
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
   const ODM_OWNERS = ['Louie', 'Michael', 'Daniel'];
-  const tabTitles = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', meetings: '会议记录', production: '生产进度表', discussions: 'ODM 内部讨论区' };
+  const tabTitles = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', meetings: '会议记录', production: '生产进度表', stock: '在库明细', discussions: 'ODM 内部讨论区' };
   const guestSections = ['odm', 'rules', 'discussions', 'meetings'];
   const guestFileLimit = 2 * 1024 * 1024;
   const GUEST_FB_FEATURES = ['整体体验', '产品选型目录', '实用工具箱', '汇率换算', '装柜 / 托盘计算', '对账工具', 'AI 翻译', '会议纪要', '访客模式', '其他功能'];
@@ -1984,13 +1984,6 @@
             </div>
             <span class="module-foot">进入资料库 →</span>
           </button>
-          ${guest ? '' : `<button type="button" class="module-card" onclick="CudyApp.openProduction()">
-            <div>
-              <div class="module-head"><span class="module-icon is-teal" aria-hidden="true">▤</span></div>
-              <div class="module-body"><b>生产进度表</b><span class="desc">按型号和工单查贴片、插件、组装、测试与在库记录。</span></div>
-            </div>
-            <span class="module-foot">查看生产进度 →</span>
-          </button>`}
           <button type="button" class="module-card" onclick="CudyApp.switchTab('discussions')">
             <div>
               <div class="module-head">
@@ -2004,12 +1997,23 @@
             </div>
             <span class="module-foot">进入讨论区 →</span>
           </button>
-          <button type="button" class="module-card${guest?' meeting-home':''}" onclick="CudyApp.switchTab('meetings')">
-            ${guest ? `<span class="module-icon is-blue" aria-hidden="true">◷</span>
-              <span><b>会议记录</b><span class="desc">周二 14:00 · 部门例会纪要与后续行动</span></span>` : `<div>
-              <div class="module-head"><span class="module-icon is-blue" aria-hidden="true">◷</span></div>
-              <div class="module-body"><b>会议记录</b><span class="desc">周二 14:00 · 部门例会纪要与后续行动</span></div>
-            </div>`}
+          ${guest ? '' : `<button type="button" class="module-card" onclick="CudyApp.openProduction()">
+            <div>
+              <div class="module-head"><span class="module-icon is-teal" aria-hidden="true">▤</span></div>
+              <div class="module-body"><b>生产进度表</b><span class="desc">按型号和工单查贴片、插件、组装、测试与包装进展。</span></div>
+            </div>
+            <span class="module-foot">查看生产进度 →</span>
+          </button>
+          <button type="button" class="module-card" onclick="CudyApp.openStock()">
+            <div>
+              <div class="module-head"><span class="module-icon is-emerald" aria-hidden="true">◫</span></div>
+              <div class="module-body"><b>在库明细</b><span class="desc">查邮件正文旧版本实物库存、存卡结余与客户备货分布。</span></div>
+            </div>
+            <span class="module-foot">查看在库明细 →</span>
+          </button>`}
+          <button type="button" class="module-card meeting-home" onclick="CudyApp.switchTab('meetings')">
+            <span class="module-icon is-blue" aria-hidden="true">◷</span>
+            <span><b>会议记录</b><span class="desc">周二 14:00 · 部门例会纪要与后续行动</span></span>
             <span class="module-foot">查看纪要 →</span>
           </button>
         </div>
@@ -2498,6 +2502,7 @@
       meetingRequest++;
       state.meetings = []; state.meetingReady = false; state.meetingError = false;
       productionFilters={}; productionSelection='';
+      stockFilters={}; stockSelection='';
       if (modalEl.querySelector('.meeting-tool, .odm-tools, .ds-wrap')) modalEl.close();
       if (document.getElementById('teamSearchInput')) {
         modalEl.close();
@@ -2508,7 +2513,7 @@
       return;
     }
     if(state.guest){
-      if (state.tab !== 'home' && !Object.hasOwn(tabTitles, state.tab)) state.tab = 'home';
+      if (state.tab !== 'home' && state.tab !== 'catalog' && !guestSections.includes(state.tab)) state.tab = 'home';
       appEl.innerHTML=`<header class="topbar"><div class="topbar-inner">
         <div class="brand"><span class="brand-title">Cudy 工作台 · 访客${state.guestName ? `（${esc(state.guestName)}）` : ''}</span>
         ${state.tab !== 'home' ? `<button type="button" class="ghost-btn" onclick="CudyApp.switchTab('home')">← 返回主页</button><span class="brand-crumb">${esc(tabTitles[state.tab])}</span>` : ''}</div>
@@ -2517,7 +2522,7 @@
         ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab().replaceAll('官网 + 备注','官网').replaceAll('内部备注','') : renderGuestTab()}</main>${renderSiteFooter(true)}`;
       appEl.querySelectorAll('[onclick]').forEach(b=>{const h=b.getAttribute('onclick');if(h.includes('catOpenNote')||h.includes('catFilter(')&&h.includes('noted'))b.remove()});
     }else{
-    if (!['home', 'odm', 'catalog', 'rules', 'meetings', 'discussions', 'production'].includes(state.tab)) state.tab = 'home';
+    if (!['home', 'odm', 'catalog', 'rules', 'meetings', 'discussions', 'production', 'stock'].includes(state.tab)) state.tab = 'home';
     const tabTitle = Object.hasOwn(tabTitles, state.tab) ? tabTitles[state.tab] : '';
     const timeLabel = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '已连接';
     appEl.innerHTML = `
@@ -2537,10 +2542,11 @@
       </header>
       <main class="container">
         ${state.syncError && !state.busy ? `<div role="alert" class="card" style="padding:14px;color:#92400e;background:#fffbeb">${esc(state.syncError)}。${state.loaded ? '当前展示上次成功读取的数据。' : ''} <button class="ghost-btn" onclick="CudyApp.refresh()">重新同步</button></div>` : ''}
-        ${!state.loaded && ['home','odm','rules','discussions'].includes(state.tab) ? (state.busy ? '<div class="card empty">正在同步团队资料…</div>' : '') : state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'meetings' ? renderMeetingsTab() : state.tab === 'production' ? renderProductionTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
+        ${!state.loaded && ['home','odm','rules','discussions'].includes(state.tab) ? (state.busy ? '<div class="card empty">正在同步团队资料…</div>' : '') : state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'meetings' ? renderMeetingsTab() : state.tab === 'production' ? renderProductionTab() : state.tab === 'stock' ? renderStockTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
       </main>
       ${renderSiteFooter(false)}`;
     if (state.tab === 'production') mountProductionTab();
+    if (state.tab === 'stock') void mountStockTab();
     window.ODMMember.refresh();
     }
     modalEl.dispatchEvent(new Event('team-data-updated'));
@@ -2588,26 +2594,44 @@
     modalEl.showModal();
   }
 
-  const productionFolders = ['每日新机进度', 'SMT-DIP 排程', '生产排程', '生产日报', '在库明细'];
+  const productionFolders = ['每日新机进度', 'SMT-DIP 排程', '生产排程', '生产日报'];
   const productionStages = ['贴片 / SMT', '插件 / DIP', '组装', '测试', '包装', '入库'];
   const productionFields = ['query','stage','folder','from','to'];
   let productionFilters = {}, productionSelection = '';
+  let stockFilters = {}, stockSelection = '';
+  let stockModuleRequest;
+  function ensureStock() {
+    if (window.ODMStock) return Promise.resolve();
+    return stockModuleRequest ||= new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = './stock.js?v=1';
+      script.onerror = () => { stockModuleRequest = null; script.remove(); reject(Error('在库明细组件加载失败，请重试')); };
+      script.onload = () => window.ODMStock ? resolve() : script.onerror();
+      document.head.append(script);
+    });
+  }
   function openProduction(query='', selected='') {
     if (!state.token || state.guest) return;
     productionFilters={query};
     productionSelection=selected;
     window.CudyApp.switchTab('production');
   }
+  function openStock(query='', selected='') {
+    if (!state.token || state.guest) return;
+    stockFilters = query ? { ...stockFilters, query } : { ...stockFilters, query: '' };
+    stockSelection = selected;
+    window.CudyApp.switchTab('stock');
+  }
   function renderProductionTab() {
     const options=(key, values)=>values.map(value=>`<option${productionFilters[key]===value?' selected':''}>${esc(value)}</option>`).join('');
     return `<div class="page-head"><div><h1>生产进度表</h1>
-      <p class="muted">按型号或工单查厂内进度。计划、实绩与库存分别标注，以邮件记录为准。</p>
-    </div></div>
+      <p class="muted">按型号或工单查贴片、插件、组装、测试与包装进度。仅含生产类邮件，在库明细已独立拆分。</p>
+    </div><button type="button" class="ghost-btn" onclick="CudyApp.openStock()">查看在库明细 →</button></div>
     <section class="card production-page">
       <form class="production-filter">
         <label>型号 / 工单号<input type="search" name="query" maxlength="160" placeholder="如 AX3000、MO 工单号" value="${esc(productionFilters.query||'')}"></label>
         <label>工序<select name="stage"><option value="">全部工序</option>${options('stage',productionStages)}</select></label>
-        <label>来源<select name="folder"><option value="">全部资料</option>${options('folder',productionFolders)}</select></label>
+        <label>来源<select name="folder"><option value="">全部生产资料</option>${options('folder',productionFolders)}</select></label>
         <label>收件起始日<input type="date" name="from" value="${esc(productionFilters.from||'')}"></label>
         <label>收件结束日<input type="date" name="to" value="${esc(productionFilters.to||'')}"></label>
         <button type="submit" class="primary">查询</button>
@@ -2616,6 +2640,57 @@
       <div data-production-results></div>
       <section data-production-source aria-label="邮件原文" hidden></section>
     </section>`;
+  }
+  function renderStockTab() {
+    return `<div class="page-head"><div><h1>在库明细</h1>
+      <p class="muted">直接解析在库明细邮件正文表格，区分实际备货与存卡结余、旧版本实物在库及账务调拨。</p>
+    </div><button type="button" class="ghost-btn" onclick="CudyApp.openProduction()">查看生产进度表 →</button></div>
+    <section class="card production-page stock-page">
+      <form class="stock-filter">
+        <label>物料编码 / 客户代码<input type="search" name="query" maxlength="160" placeholder="如 WR3000、M1300、NAB、CDO" value="${esc(stockFilters.query||'')}"></label>
+        <label>周报期数<select name="snapshot"><option value="">最新一期</option></select></label>
+        <label>库存状态<select name="avail">
+          <option value="all">全部型号</option>
+          <option value="available">仍有结余（可分配）</option>
+          <option value="reserved">有客户备货</option>
+          <option value="zero">已全部备货（结余 0）</option>
+          <option value="diff">有差异或备注</option>
+        </select></label>
+        <div class="stock-filter-actions">
+          <button type="submit" class="primary">查询</button>
+          <button type="button" class="ghost-btn" data-stock-clear>重置</button>
+          <button type="button" class="ghost-btn" data-stock-export>导出 CSV</button>
+        </div>
+      </form>
+      <div class="stock-kpi-strip" data-stock-kpis></div>
+      <div class="stock-note-bar" data-stock-notes hidden></div>
+      <div class="stock-subtabs" data-stock-subtabs role="tablist" aria-label="在库明细分类"></div>
+      <p data-stock-status role="status" class="muted">正在加载在库明细…</p>
+      <div data-stock-results></div>
+      <section data-stock-source aria-label="邮件正文原文" hidden></section>
+    </section>`;
+  }
+  async function mountStockTab() {
+    const page = appEl.querySelector('.stock-page');
+    if (!page) return;
+    try {
+      await ensureStock();
+      if (!page.isConnected || state.tab !== 'stock') return;
+      window.ODMStock.mount(page, {
+        filters: stockFilters,
+        selectedKey: stockSelection,
+        onStateChange: next => {
+          const { selectedKey = '', ...rest } = next || {};
+          stockFilters = rest;
+          stockSelection = selectedKey;
+        },
+      });
+    } catch (error) {
+      if (page.isConnected) {
+        const status = page.querySelector('[data-stock-status]');
+        if (status) status.textContent = error.message || '在库明细组件加载失败，请刷新重试。';
+      }
+    }
   }
   function mountProductionTab() {
     const page=appEl.querySelector('.production-page');
@@ -2675,7 +2750,7 @@
     if(productionSelection)void openSource(productionSelection);
   }
 
-  const teamSearchKinds = { odm: 'ODM 客户', catalog: '产品规格', rules: '部门资料', meetings: '会议记录', discussions: '内部讨论', production:'生产进度' };
+  const teamSearchKinds = { odm: 'ODM 客户', catalog: '产品规格', rules: '部门资料', meetings: '会议记录', discussions: '内部讨论', production:'生产进度', stock:'在库明细' };
   const teamSearchAliases = [
     ['mtk', 'mediatek', '联发科', 'filogic'],
     ['realtek', '瑞昱', '瑞雨', 'ruiyu'],
@@ -2781,24 +2856,36 @@
     let cachedRows = null;
     let searchTimer = null;
     let productionQuery = '', productionRows = [], productionPending = false, productionError = '';
+    let stockQuery = '', stockRows = [], stockPending = false, stockError = '';
     const getRows = () => (cachedRows ||= teamSearchRows());
     const draw = () => {
       if (!modalEl.open || !input.isConnected || !state.token) return;
       const query = input.value.trim();
       const wantsProduction = query && ['all','production'].includes(scope.value);
+      const wantsStock = query && ['all','stock'].includes(scope.value);
       if(wantsProduction&&productionQuery!==query){
         productionQuery=query;productionRows=[];productionPending=true;productionError='';
         void window.ODMMember.production({action:'search',query}).then(result=>{
           if(productionQuery!==query||!input.isConnected)return;
-          productionRows=result.records.map(r=>({type:'production',id:r.key,title:r.subject||r.folder,label:r.folder+' · '+r.date,preview:r.excerpt?.[0]||r.summary}));
-        }).catch(()=>{if(productionQuery===query)productionError='生产资料暂时无法检索';})
+          productionRows=(result.records||[]).map(r=>({type:'production',id:r.key,title:r.subject||r.folder,label:r.folder+' · '+r.date,preview:r.excerpt?.[0]||r.summary}));
+        }).catch(()=>{if(productionQuery===query)productionError='生产进度暂时无法检索';})
           .finally(()=>{if(productionQuery===query){productionPending=false;draw();}});
       }
+      if(wantsStock&&stockQuery!==query){
+        stockQuery=query;stockRows=[];stockPending=true;stockError='';
+        void window.ODMMember.production({action:'stock-search',query}).then(result=>{
+          if(stockQuery!==query||!input.isConnected)return;
+          stockRows=(result.records||[]).map(r=>({type:'stock',id:r.key,title:r.sku||r.subject,label:`${r.kind} · ${r.date}`,preview:r.summary}));
+        }).catch(()=>{if(stockQuery===query)stockError='在库明细暂时无法检索';})
+          .finally(()=>{if(stockQuery===query){stockPending=false;draw();}});
+      }
       const all = query ? findTeamResults(getRows(), query, scope.value) : [];
+      if(wantsStock)all.push(...(scope.value==='stock'?stockRows:stockRows.slice(0,6)));
       if(wantsProduction)all.push(...(scope.value==='production'?productionRows:productionRows.slice(0,8)));
       matches = all.slice(0, limit);
       status.textContent = query ? [
-        all.length ? `找到 ${all.length} 项` : (wantsProduction&&productionPending)||(state.catLoading&&['all','catalog'].includes(scope.value)) ? '' : '没有匹配的结果',
+        all.length ? `找到 ${all.length} 项` : (wantsProduction&&productionPending)||(wantsStock&&stockPending)||(state.catLoading&&['all','catalog'].includes(scope.value)) ? '' : '没有匹配的结果',
+        wantsStock ? stockPending ? '正在查找在库明细…' : stockError : '',
         wantsProduction ? productionPending ? '正在查找生产进度…' : productionError : '',
         ['all', 'catalog'].includes(scope.value) ? state.catLoading ? '正在加载产品规格…' : state.catError : '',
         state.busy && !state.loaded ? '正在同步团队资料…' : '',
@@ -2818,6 +2905,12 @@
         const query=input.value;
         modalEl.close();
         openProduction(query,row.id);
+        return;
+      }
+      if (row.type === 'stock') {
+        const query=input.value;
+        modalEl.close();
+        openStock(query,row.id);
         return;
       }
       if (row.type === 'rules' && row.id === toolboxPlanId) {
@@ -2915,12 +3008,14 @@
     appEl.addEventListener(event,e=>{
       if (state.token && e.target.closest?.('.ot-home') && !window.ODMTools) void ensureToolbox().catch(()=>{});
       if (state.token && e.target.closest?.('[onclick*="openDocsStudio"]') && !window.ODMDocsStudio) void ensureDocsStudio().catch(()=>{});
+      if (state.token && e.target.closest?.('[onclick*="openStock"]') && !window.ODMStock) void ensureStock().catch(()=>{});
       if ((state.token || state.guest) && !state.catData && !state.catLoading && e.target.closest?.('[onclick*="switchTab(\'catalog\')"],[onclick*="tools(2)"],[onclick*="openDocsStudio"]')) void ensureCatalogLoaded();
     });
   }
   let toolClick=0;
   window.CudyApp = {
     openProduction,
+    openStock,
     openGuestMaterial: openGuestRecord,
     manageGuestMaterials,
     guestLocked(title) {
