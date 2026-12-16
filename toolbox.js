@@ -1918,14 +1918,19 @@ function translation(el,api){
   const sourceOptions=Object.entries(translationLanguages).map(([code,name])=>`<option value="${code}">${name}</option>`).join('');
   el.innerHTML=`<form data-team-translation>
     <div class="ot-grid">
-      <label>目标语言 <input name="target" list="teamTranslationLanguages" value="英语" maxlength="48" required></label>
-      <datalist id="teamTranslationLanguages">${suggestions}</datalist>
+      <label>翻译方向 <select name="direction">
+        <option value="auto">智能互译</option>
+        <option value="manual">指定目标语言</option>
+      </select></label>
       <label>处理方式 <select name="method">
         ${api.translate?'<option value="deepseek">团队 DeepSeek</option>':''}
         ${browserTranslator?'<option value="browser">浏览器本机翻译</option>':''}
         <option value="copy">复制翻译任务</option>
       </select></label>
     </div>
+    <small data-direction-hint>中文 → 英语，其他语言 → 简体中文</small>
+    <label data-target-language hidden>目标语言 <input name="target" list="teamTranslationLanguages" value="英语" maxlength="48"></label>
+    <datalist id="teamTranslationLanguages">${suggestions}</datalist>
     <label data-source-language hidden>原文语言 <select name="source">${sourceOptions}</select></label>
     <label data-tone>语气 <select name="tone"><option value="business">商务自然</option><option value="plain">忠实原文</option><option value="formal">正式技术</option><option value="casual">自然口语</option></select></label>
     ${api.translationKey?`<details data-key><summary>API Key 设置 <span data-key-badge></span></summary>
@@ -1985,6 +1990,11 @@ function translation(el,api){
   }
   function draw(){
     const mode=fields.method.value;
+    const automatic=mode!=='browser'&&fields.direction.value==='auto';
+    fields.direction.closest('label').hidden=mode==='browser';
+    form.querySelector('[data-direction-hint]').hidden=!automatic;
+    form.querySelector('[data-target-language]').hidden=automatic;
+    fields.target.required=!automatic;
     form.querySelector('[data-source-language]').hidden=mode!=='browser';
     form.querySelector('[data-tone]').hidden=mode==='browser';
     if(keyPanel)keyPanel.hidden=mode!=='deepseek';
@@ -1992,12 +2002,15 @@ function translation(el,api){
     button.textContent=mode==='copy'?'复制翻译任务':'翻译';
   }
   fields.method.onchange=()=>{status.textContent='';result.hidden=true;draw();};
+  fields.direction.onchange=fields.method.onchange;
   form.oninput=()=>{result.hidden=true;};
   form.querySelector('[data-copy]').onclick=e=>copy(e.currentTarget,fields.translation.value);
   form.onsubmit=async event=>{
     event.preventDefault();
     if(busy||keyBusy)return;
-    const text=fields.sourceText.value.trim(),target=fields.target.value.trim(),mode=fields.method.value;
+    const text=fields.sourceText.value.trim(),mode=fields.method.value;
+    const automatic=mode!=='browser'&&fields.direction.value==='auto';
+    const target=automatic?'auto':fields.target.value.trim();
     const tone=fields.tone.value;
     if(mode==='deepseek'&&keyPanel&&(fields.apiKey.value.trim()||(keyState&&!keyState.saved&&!keyState.shared))){
       keyPanel.open=true;
@@ -2007,13 +2020,16 @@ function translation(el,api){
     }
     if(!text||!target){status.textContent='请填写目标语言和原文。';return;}
     busy=true;
-    const controls=[fields.sourceText,fields.target,fields.method,fields.source,fields.tone,fields.apiKey,saveKey,removeKey,button].filter(Boolean);
+    const controls=[fields.sourceText,fields.target,fields.direction,fields.method,fields.source,fields.tone,fields.apiKey,saveKey,removeKey,button].filter(Boolean);
     for(const control of controls)control.disabled=true;
     result.hidden=true;
     let model;
     try{
       if(mode==='copy'){
-        const task=`请翻译成 ${target}，语气采用${fields.tone.selectedOptions[0].textContent}。只输出译文。保留原文格式、型号、金额、数字和日期。\n\n${text}`;
+        const instruction=automatic
+          ?'请判断原文语言。以中文为主时译为英语，其他语言译为简体中文。混合内容按主要正文语言判断，忽略型号和零散术语。'
+          :`请翻译成 ${target}。`;
+        const task=`${instruction}语气采用${fields.tone.selectedOptions[0].textContent}。只输出译文。保留原文格式、型号、金额、数字和日期。\n\n${text}`;
         try{await navigator.clipboard.writeText(task);status.textContent='翻译任务已复制。';}
         catch{fields.translation.value=task;form.querySelector('[data-result-label]').textContent='翻译任务';form.querySelector('[data-copy]').textContent='复制任务';result.hidden=false;status.textContent='自动复制失败，可手动复制下方任务。';}
         return;
