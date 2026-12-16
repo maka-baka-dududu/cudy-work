@@ -1361,18 +1361,30 @@ function reconcile(items,force=false){
 }
 function docs(el){
  el.classList.add('audit');
- el.innerHTML=`<label class="au-drop"><strong>拖入多份单据 / 整个出货文件夹，或点击这里多选</strong><small>Mac 弹窗内需<strong>按住 ⌘ 键</strong>多选、或按 <strong>Shift</strong> 连选，也可以直接点下方「导入整个文件夹」一键全选。<br>支持 XLS、XLSX、文字 PDF、CSV、TSV、TXT，每份最大 12 MB（可分多次继续添加）。</small><input aria-label="批量选择单据" multiple type="file" accept=".xls,.xlsx,.pdf,.csv,.tsv,.txt"></label>
+ el.innerHTML=`<div class="au-import">
+ <label class="au-drop"><strong>拖入单据或出货文件夹</strong><small>XLS、XLSX、文字 PDF、CSV、TSV、TXT · 每份最多 12 MB</small></label>
+ <input aria-label="选择单据" multiple type="file" accept=".xls,.xlsx,.pdf,.csv,.tsv,.txt" hidden>
  <input type="file" data-dir-input webkitdirectory multiple hidden>
- <div class="ot-actions"><button class="au-choose" type="button" data-choose>＋ 批量选择单据</button><button type="button" data-choose-dir>📁 导入整个文件夹</button><button data-paste>＋ 粘贴文字</button><button data-sample>试用示例</button><button data-clear>清空</button></div>
- <div data-files></div><div role="status" data-status></div>
- <details class="au-help"><summary>自定义表头</summary><textarea aria-label="自定义表头" placeholder="货品编号=型号&#10;订购量=数量"></textarea><small>每行一条，适用于本次核对。可选字段　${Object.keys(aliases).join('、')}</small></details>
- <div class="ot-actions"><button class="primary">重新核对</button><select aria-label="比较方式"><option>按发票号自动分组</option><option>全部文件放在一起比较</option></select></div>
- <div data-result aria-live="polite"></div>
- <small>仅核对读到的字段。扫描件请先转文字。金额、收款资料及申报信息请对照原件确认。关闭后清空本次文件。</small>`;
+ <div class="ot-actions au-import-actions"><button class="au-choose" type="button" data-choose>选择单据</button><button type="button" data-choose-dir>选择文件夹</button><button type="button" data-paste>粘贴文字</button><button type="button" data-sample>试用示例</button></div>
+ </div>
+ <div role="status" data-status></div>
+ <div data-workspace hidden>
+ <div class="au-workspace">
+ <details data-file-panel><summary data-file-heading>本次单据</summary><div data-files></div><button type="button" data-clear>清空本次单据</button></details>
+ <details class="au-help"><summary>核对设置</summary>
+ <label>比较方式 <select aria-label="比较方式"><option>按发票号自动分组</option><option>全部文件放在一起比较</option></select></label>
+ <label>自定义表头 <textarea aria-label="自定义表头" placeholder="货品编号=型号&#10;订购量=数量"></textarea></label>
+ <small>每行一条，适用于本次核对。可选字段　${Object.keys(aliases).join('、')}</small>
+ </details></div>
+ <div data-result></div>
+ <small>金额、收款资料及申报信息请对照原件确认。关闭后清空本次文件。</small>
+ </div>`;
  const $=q=>el.querySelector(q),out=$('[data-result]'),list=$('[data-files]'),status=$('[data-status]'),input=$('input[accept]'),dirInput=$('[data-dir-input]'),drop=$('.au-drop'),mapping=$('.au-help textarea');
  const choose=$('[data-choose]'),chooseDir=$('[data-choose-dir]'),queue=[];
+ const workspace=$('[data-workspace]'),filePanel=$('[data-file-panel]'),grouping=$('[aria-label="比较方式"]');
  const docExt=/\.(?:xlsx?|pdf|csv|tsv|txt)$/i;
  choose.onclick=()=>input.click();
+ drop.onclick=()=>input.click();
  chooseDir.onclick=()=>dirInput.click();
  let files=[],busy=false,timer,seq=0;
  function openSource(button){
@@ -1458,10 +1470,16 @@ function docs(el){
  });
 
  function draw(){
-  choose.textContent=files.length?`＋ 继续添加单据（已选 ${files.length} 份）`:'＋ 批量选择单据';
-  list.innerHTML=files.map((f,i)=>`<div class="au-file"><details><summary>${esc(f.name)}</summary><textarea aria-label="单据文字 ${i+1}" maxlength="10000000" placeholder="粘贴单据，保留表头和分列">${esc(f.text)}</textarea></details><small data-meta></small><button aria-label="移除第 ${i+1} 份文件" data-remove>移除</button></div>`).join('');
+  workspace.hidden=!files.length;
+  if(!files.length)filePanel.open=false;
+  $('[data-file-heading]').textContent=`本次单据（${files.length} 份）`;
+  $('[data-sample]').hidden=!!files.length;
+  choose.textContent=files.length?'继续添加单据':'选择单据';
+  list.innerHTML=files.map((f,i)=>`<div class="au-file"><details><summary>${esc(f.name)}</summary><textarea aria-label="单据文字 ${i+1}" maxlength="10000000" placeholder="粘贴单据，保留表头和分列"></textarea></details><small data-meta></small><button aria-label="移除第 ${i+1} 份文件" data-remove>移除</button></div>`).join('');
   Array.from(list.children).forEach((row,i)=>{
-   row.querySelector('textarea').oninput=e=>{files[i].text=e.target.value;files[i].error='';schedule()};
+   const file=files[i],details=row.querySelector('details'),area=row.querySelector('textarea');
+   details.ontoggle=()=>{if(details.open&&area.value!==file.text)area.value=file.text};
+   area.oninput=()=>{file.text=area.value;file.error='';schedule()};
    row.querySelector('button').onclick=()=>{files.splice(i,1);draw();run()};
   });
  }
@@ -1486,7 +1504,7 @@ function docs(el){
     parsed.push({...d,index:i,name:(i+1)+' · '+f.name});
    }catch{meta.textContent='识别失败，请检查原文'}
   });
-  const force=$('[aria-label="比较方式"]').selectedIndex===1;
+  const force=grouping.selectedIndex===1;
   const ids=[...new Set(parsed.map(x=>x.id).filter(Boolean))];
   for(const d of parsed){
    const file=files[d.index],meta=list.children[d.index].querySelector('[data-meta]');
@@ -1525,19 +1543,30 @@ function docs(el){
   }
   const pending=groups.find(g=>g.name==='待配对')?.files.length||0;
   const count=groups.reduce((n,g)=>n+g.diff.length,0);
-  status.textContent='已读取 '+parsed.length+' / '+files.length+' 份'+(files.length!==parsed.length?'，未读文件不参与比较':'');
+  const unread=files.length-parsed.length;
+  status.textContent=unread?`已读取 ${parsed.length} / ${files.length} 份。请展开「本次单据」查看尚未读取的文件。`:'';
+  if(unread||pending)filePanel.open=true;
   if(!parsed.length)return;
   function table(rows){
    return `<div class="ot-table"><table><thead><tr><th>字段</th><th>识别值</th><th>文件及位置</th></tr></thead><tbody>${rows.slice(0,500).map(({k,entries})=>`<tr><th>${esc(k)}</th><td colspan="2">${entries.flatMap(({f,v})=>v.map(x=>`<div class="au-pair au-source-origin"><b>${esc(x.val)}</b><div><small>${esc(f.name)} · ${esc(x.loc)}</small><button type="button" class="au-original-link" data-source="${f.index}" data-location="${esc(x.loc)}">查看原文</button></div></div>`)).join('')}</td></tr>`).join('')}</tbody></table>${rows.length>500?'只展示前 500 项，请按票拆分核对。':''}</div>`;
   }
-  out.innerHTML=`<div class="au-summary">${related.length?`<b>${related.length} 项疑似版本差异</b>`:''}<b>${count} 项${force?'跨文件':'组内'}差异</b>${pending?`<b>${pending} 份待配对</b>`:''}<b>${issues.length} 条单据提示</b><span>${parsed.length} 份已读取</span></div>
+  const matched=groups.reduce((n,g)=>n+g.same.length,0);
+  const review=groups.reduce((n,g)=>n+g.review.length,0);
+  const totals=[
+    ['发现差异',count,count?'au-flag':''],
+    ['一致字段',matched,''],
+    ['待人工复核',review,''],
+    ['已读取单据',parsed.length,'']
+  ];
+  out.innerHTML=`<div class="au-results-head"><h3>核对结果</h3><small>${force?'全部文件一起比较':'按发票号分组'}${pending?` · ${pending} 份待配对`:''}</small></div>
+  <div class="au-summary" role="status">${totals.map(([label,value,style])=>`<div class="${style}"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
   ${related.length?`<h3>疑似不同版本的箱单</h3><p>型号相同，发票号后缀不同。以下仅供对照，未合并批次。</p>${table(related)}`:''}
   ${groups.some(g=>g.diff.some(x=>x.k==='收款账号'))?'<p class="ot-fail">收款账号不同，请暂停付款并通过已知渠道确认。</p>':''}
-  ${issues.length?`<details class="au-warn" ${issues.length<=2?'open':''}><summary>查看单据提示（${issues.length}）</summary>${issues.slice(0,100).map(w=>`<div class="au-source-origin">${esc(w.text)} <button type="button" class="au-original-link" data-source="${w.file.index}" data-location="${esc(w.location)}">查看原文</button></div>`).join('')}${issues.length>100?'仅显示前 100 条，请分批核对。':''}</details>`:''}
-  ${groups.map(g=>`<h3>${esc(g.name)} · ${g.files.length} 份</h3><small>${g.files.map(f=>esc(f.name)).join('　')}</small>
+  ${groups.sort((a,b)=>b.diff.length-a.diff.length).map(g=>`<section class="au-group"><h3>${esc(g.name)} · ${g.files.length} 份</h3><small>${g.files.map(f=>esc(f.name)).join('　')}</small>
    ${g.name==='待配对'?'<p class="ot-warn">无法确定文件对应的出货批次。可在文件旁选择对应发票，或切换为全部比较。</p>':g.files.length===1?'<p>本组只有一份，暂未跨文件核对。可继续添加或切换为全部比较。</p>':g.diff.length?table(g.diff):g.same.length?'<p>已匹配的共同字段未见差异。请查看下方核对范围。</p>':'<p class="ot-warn">没有可直接比较的共同字段，请检查表头。</p>'}
    ${g.review.length?`<details><summary>单独出现、未配对或多值的字段（${g.review.length}）</summary>${table(g.review)}</details>`:''}
-   ${g.same.length?`<details><summary>有两份及以上可比且一致（${g.same.length}）</summary>${table(g.same)}</details>`:''}`).join('')}
+   ${g.same.length?`<details><summary>一致字段（${g.same.length}）</summary>${table(g.same)}</details>`:''}</section>`).join('')}
+   ${issues.length?`<details class="au-warn"><summary>识别提示（${issues.length}）</summary>${issues.slice(0,100).map(w=>`<div class="au-source-origin">${esc(w.text)} <button type="button" class="au-original-link" data-source="${w.file.index}" data-location="${esc(w.location)}">查看原文</button></div>`).join('')}${issues.length>100?'仅显示前 100 条，请分批核对。':''}</details>`:''}
    <details><summary>单据原文（${parsed.length} 份）</summary>${parsed.map(d=>`<div class="au-source-origin au-source-file"><span>${esc(d.name)}</span><button type="button" class="au-original-link" data-source="${d.index}">查看原文</button></div>`).join('')}</details>`;
  }
  async function add(selection){
@@ -1558,7 +1587,7 @@ function docs(el){
     }catch(e){f.error='读取失败 · '+e.message}
     files.push(f);
    }
-  }finally{busy=false;list.inert=false;actions.forEach(b=>b.disabled=false);choose.textContent=files.length?`＋ 继续添加单据（已选 ${files.length} 份）`:'＋ 批量选择单据';draw();run()}
+  }finally{busy=false;list.inert=false;actions.forEach(b=>b.disabled=false);draw();run()}
  }
  async function collectDroppedFiles(dt){
   const items=Array.from(dt?.items||[]);
@@ -1592,14 +1621,14 @@ function docs(el){
  const onLeave=e=>{if(!el.contains(e.relatedTarget))drop.classList.remove('over')};
  const onDrop=async e=>{e.preventDefault();drop.classList.remove('over');const picked=await collectDroppedFiles(e.dataTransfer);if(!picked.length){status.textContent='未检测到支持的单据文件（支持 XLS/XLSX/PDF/CSV/TXT）。';return}return add(picked)};
  el.ondragover=onOver;el.ondragleave=onLeave;el.ondrop=onDrop;
- $('[data-paste]').onclick=()=>{files.push({name:'粘贴单据 '+(++seq),text:''});choose.textContent=`＋ 继续添加单据（已选 ${files.length} 份）`;draw();run();list.lastElementChild.querySelector('details').open=true;list.lastElementChild.querySelector('textarea').focus()};
- $('[data-clear]').onclick=()=>{files=[];mapping.value='';choose.textContent='＋ 批量选择单据';draw();run()};
+ $('[data-paste]').onclick=()=>{files.push({name:'粘贴单据 '+(++seq),text:''});draw();run();list.lastElementChild.querySelector('details').open=true;list.lastElementChild.querySelector('textarea').focus()};
+ $('[data-clear]').onclick=()=>{files=[];mapping.value='';grouping.selectedIndex=0;draw();run();choose.focus()};
  $('[data-sample]').onclick=()=>{
   if(files.length){status.textContent='请先清空文件再试用示例';return}
   files=['Model\tQty\tUnit Price\tAmount\nDEMO1\t3000\t20\t60000','SKU,Quantity,Unit Price,Amount\nDEMO1,2800,20,60000','型号\t数量\t箱数\nDEMO1\t3000\t150'].map((text,i)=>({name:['采购订单','形式发票','装箱单'][i],text}));
   draw();run();
  };
- $('.primary').onclick=run;mapping.oninput=schedule;$('select').onchange=run;
+ mapping.oninput=schedule;grouping.onchange=run;
 }
 
 function selectProducts(text,products,chips){
@@ -1688,10 +1717,11 @@ function roadmap(el,api,resume){
 function feedbackPanel(root,api){
   if(!api)return ()=>{};
   const panels=labels.map((label,index)=>{
-    const box=root.ownerDocument.createElement('div');
+    const box=root.ownerDocument.createElement(index===1?'details':'div');
     box.className='ot-feedback';
     box.hidden=true;
-    box.innerHTML=`<div class="ot-actions"><h3>${label} · 使用反馈 <span></span></h3><button type="button" data-refresh>刷新评论</button></div>
+    box.innerHTML=`${index===1?'<summary>使用反馈 <span data-feedback-count></span></summary>':''}
+      <div class="ot-actions"><h3${index===1?' hidden':''}>${label} · 使用反馈 ${index===1?'':'<span data-feedback-count></span>'}</h3><button type="button" data-refresh>刷新评论</button></div>
       <form><textarea aria-label="${label}评论" maxlength="2000" placeholder="遇到了什么问题？希望怎么改？" required></textarea>
       <div class="ot-actions"><small>${esc(api.author)} · 评论同步到团队讨论区，请勿填写敏感信息。</small><button class="primary" type="submit" disabled>发表评论</button></div></form>
       <div role="status" aria-live="polite"></div><div class="ot-thread"></div>`;
@@ -1701,7 +1731,7 @@ function feedbackPanel(root,api){
     let id;
     function draw(){
       const comments=api.read(index);
-      box.querySelector('h3 span').textContent=comments.length;
+      box.querySelector('[data-feedback-count]').textContent=comments.length;
       thread.innerHTML=comments.length?comments.slice().reverse().map(c=>`<article><b>${esc(c.author||'团队成员')}</b><time>${esc(c.createdAt)}</time><p>${esc(c.text)}</p></article>`).join(''):'<small>还没有评论，欢迎提出第一条建议。</small>';
     }
     area.oninput=()=>{id=null;status.textContent='';send.disabled=!area.value.trim();};
@@ -2084,7 +2114,7 @@ function open(dialog,mode,products,chips,api={}){
     showFeedback(i);
     panels[i].hidden=false;
     method.hidden=i===0||i===4||i===5;
-    method.textContent=(i===3?'':'本机程序 · 不调用大模型 · ')+notes[i];
+    method.textContent=i===1?'文件在本机读取，导入后自动核对。':(i===3?'':'本机程序 · 不调用大模型 · ')+notes[i];
     if(panels[i].hasChildNodes())return;
     if(i===4)return exchange(panels[i]);
     if(i===5)return translation(panels[i],api);

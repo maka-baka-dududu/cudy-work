@@ -103,6 +103,9 @@ dialog:has(.odm-tools){padding:14px}
 .ot-feedback{margin-top:22px;padding-top:18px;border-top:1px solid #d9e2f1}
 .ot-feedback h3{margin:0;font-size:16px}
 .ot-feedback h3 span{display:inline-block;padding:0 8px;border-radius:12px;background:#edf3ff;color:#275ab1;font-size:13px}
+.ot-feedback>summary{cursor:pointer;font-size:14px;font-weight:600}
+.ot-feedback>summary span{margin-left:4px;color:#526781;font-variant-numeric:tabular-nums}
+.ot-feedback>summary+.ot-actions{justify-content:flex-end;margin-top:10px}
 .ot-feedback form{margin:12px 0 4px}
 .odm-tools .ot-feedback textarea{height:78px;background:#fbfcfe;margin-bottom:8px}
 .ot-feedback button{white-space:nowrap;font-size:13px}
@@ -282,7 +285,21 @@ dialog:has(.odm-tools){padding:14px}
 .audit summary{cursor:pointer;font-size:14px;font-weight:600;color:#254775}
 .audit .au-help textarea{height:78px;width:100%}
 .audit .ot-actions{justify-content:flex-start;margin:14px 0}
-.audit .au-summary{display:flex;flex-wrap:wrap;gap:18px;color:#234a8e}
+.audit .au-results-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:18px}
+.audit .au-results-head h3,.audit .au-group h3{margin:0}
+.audit .au-results-head small{margin:0}
+.audit .au-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;background:none;border:0;padding:0;margin:10px 0 16px}
+.audit .au-summary>div{display:grid;gap:6px;border:1px solid #dbe6f6;border-radius:12px;padding:12px;background:#f4f8ff;color:#234a8e}
+.audit .au-summary .au-flag{background:#fff5eb;border-color:#f1d7b7;color:#873b08}
+.audit .au-summary strong{font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
+.audit .au-summary span{font-size:13px}
+.audit .au-group{padding:13px 14px;border:1px solid var(--line);border-radius:12px}
+.audit .au-group p{margin:.55em 0}
+.audit .au-group details:last-child{border:0;padding-bottom:0}
+.audit .au-workspace{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start}
+.audit .au-workspace [data-clear]{margin-top:8px;font-size:12px}
+.audit .au-help label{margin-top:10px}
+.audit .au-help select{max-width:100%}
 .audit .au-warn{color:#914106;background:#fff8ef;border-color:#f5debd;margin:10px 0;max-height:175px;overflow:auto;line-height:1.75}
 .audit .ot-table{margin:10px 0;font-size:13px}
 .audit .ot-table table{min-width:640px}
@@ -290,17 +307,18 @@ dialog:has(.odm-tools){padding:14px}
 .audit pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
 .audit [data-result]{overflow-wrap:anywhere}
 @media(max-width:760px){.audit .au-inputs{grid-template-columns:1fr}.audit .au-inputs textarea{height:72px}}
-.audit .au-drop{display:block;position:relative;text-align:center;border:1.5px dashed #91afe6;border-radius:14px;background:#f4f8ff;color:#1c4fa9;padding:25px 12px;cursor:pointer}
+.audit .au-import{border:1.5px dashed #91afe6;border-radius:14px;background:#f4f8ff;text-align:center;padding:16px 12px 12px}
+.audit .au-import:has(.over){background:#e7f0ff;border-color:#2864d0}
+.audit .au-drop{display:block;color:#1c4fa9;cursor:pointer}
 .audit .au-drop strong{font-size:16px}
-.audit .au-drop small{margin:7px 0 0}
-.audit .au-drop:is(.over,:focus-within,:hover){background:#e7f0ff;border-color:#2864d0}
-.audit .au-drop input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.audit .au-drop small{margin:5px 0 0;font-weight:400}
+.audit .au-import .au-import-actions{justify-content:center;margin:12px 0 0}
 .audit .au-file{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;border-bottom:1px solid #e1e8f1}
 .audit .au-file details{border:0;min-width:0;overflow-wrap:anywhere}
 .audit .au-file textarea{width:100%;white-space:pre}
 .audit .au-file small{max-width:230px;overflow-wrap:anywhere;margin:0}
 .audit .au-file button{font-size:12px;padding:5px 10px}
-.audit [data-status]{font-size:13px;color:#445777;margin-top:10px}
+.audit [data-status]:not(:empty){font-size:13px;color:#445777;margin:10px 0}
 .audit .ot-actions{flex-wrap:wrap}
 .audit .ot-actions select{width:auto;margin:0}
 .audit .ot-table table{table-layout:fixed;min-width:520px}
@@ -311,6 +329,7 @@ dialog:has(.odm-tools){padding:14px}
 .audit .au-pair b{color:#913612}
 .audit details .au-pair b{color:#244776}
 @media(max-width:680px){.audit .au-file{grid-template-columns:1fr auto;gap:4px}.audit .au-file small{grid-row:2;grid-column:1/-1;padding-bottom:6px}.audit .au-file button{grid-column:2;grid-row:1}}
+@media(max-width:650px){.audit .au-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.audit .au-workspace{grid-template-columns:1fr;gap:0}}
 .audit button.au-choose{background:#2057bd;border-color:#2057bd;color:#fff;font-weight:600}.audit button.au-choose:hover{background:#174594}
 .audit .au-source-file{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #e4eaf3}
 .audit button.au-original-link{font-size:12px;padding:4px 9px;color:#2057bd;margin:2px 0;background:#f4f8ff;border:1px solid #d5e2fb}
