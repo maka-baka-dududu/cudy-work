@@ -157,6 +157,7 @@ async function save(next){
 
 const clock=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'});
 const today=()=>clock.format(new Date());
+const dayNum=d=>Date.parse(d+'T00:00:00Z')/86400000;
 function shift(day,offset,week=false){
  const d=new Date(day+'T00:00:00Z');
  if(!Number.isInteger(offset)||Math.abs(offset)>3650||!Number.isFinite(+d))throw Error('请检查日期及天数');
@@ -167,229 +168,98 @@ function shift(day,offset,week=false){
 const defaults=()=>[['订单与定金确认',45,45],['物料齐套',35,30],['固件、包装与 ECN 确认',28,25],['量产',24,10],['订舱',14,10],['验货',7,5],['尾款确认',5,3],['报关资料与截单',4,2],['装柜 / 提货',2,1],['出货',0,0],['提单与单据跟进',-1,-5]].map(([name,from,to])=>({id:crypto.randomUUID(),name,from,to,notice:2,owner:'',done:false}));
 function schedule(p,date=today()){
  const ship=p.auto?shift(p.start,p.lead,p.week):p.ship;
+ const nowN=dayNum(date);
  return p.steps.map((s,i)=>{
    if(s.from<s.to||s.notice<0)throw Error('「'+s.name+'」开始提前天数应不小于截止提前天数');
    const start=shift(ship,-s.from,p.week),end=shift(ship,-s.to,p.week),alert=shift(start,-s.notice,p.week);
-   const status=s.done?'完成':date>end?'逾期':date===end?'今天截止':date>=start?'进行中':date>=alert?'即将开始':'待开始';
-   return {...s,i,start,end,alert,status,urgent:!s.done&&date>=alert};
+   const daysLeft=dayNum(end)-nowN;
+   const status=s.done?'完成':daysLeft<0?'逾期':daysLeft===0?'今天截止':date>=start?'进行中':date>=alert?'即将开始':'待开始';
+   const tier=s.done?9:daysLeft<0?0:daysLeft===0?1:(date>=alert||daysLeft<=3)?2:date>=start?3:4;
+   return {...s,i,start,end,alert,daysLeft,status,tier,urgent:!s.done&&(daysLeft<=3||date>=alert)};
  }).sort((a,b)=>a.start.localeCompare(b.start)||a.i-b.i);
 }
-const tasks=()=>doc.projects.flatMap(p=>schedule(p).filter(x=>x.urgent).map(x=>({...x,project:p}))).sort((a,b)=>a.end.localeCompare(b.end));
+function projectSummary(p,date=today()){
+ const steps=schedule(p,date),ship=p.auto?shift(p.start,p.lead,p.week):p.ship;
+ const shipDays=dayNum(ship)-dayNum(date);
+ const doneCount=steps.filter(s=>s.done).length,totalCount=steps.length;
+ const allDone=totalCount>0&&doneCount===totalCount;
+ const overdueSteps=steps.filter(s=>s.status==='逾期');
+ const todaySteps=steps.filter(s=>s.status==='今天截止');
+ const soonSteps=steps.filter(s=>!s.done&&s.tier===2);
+ const urgentSteps=steps.filter(s=>s.urgent).sort((a,b)=>a.tier-b.tier||a.daysLeft-b.daysLeft||a.i-b.i);
+ const nextStep=urgentSteps[0]||steps.find(s=>!s.done)||null;
+ const worstDaysLeft=overdueSteps.length?Math.min(...overdueSteps.map(s=>s.daysLeft)):nextStep?nextStep.daysLeft:9999;
+ let urgencyTier=3,urgencyLabel='推进正常',urgencyTone='normal';
+ if(allDone){urgencyTier=9;urgencyLabel='已完成';urgencyTone='done'}
+ else if(overdueSteps.length){urgencyTier=0;urgencyLabel=`逾期 ${overdueSteps.length} 项`;urgencyTone='overdue'}
+ else if(todaySteps.length){urgencyTier=1;urgencyLabel=`今日截止 ${todaySteps.length} 项`;urgencyTone='today'}
+ else if(soonSteps.length||(shipDays<=7&&shipDays>=0)){urgencyTier=2;urgencyLabel=shipDays===0?'今日出货':shipDays>0&&shipDays<=7?`${shipDays} 天后出货`:`近期提醒 ${soonSteps.length} 项`;urgencyTone='soon'}
+ return {project:p,ship,shipDays,steps,doneCount,totalCount,pct:totalCount?Math.round(doneCount*100/totalCount):0,allDone,overdueSteps,todaySteps,soonSteps,urgentSteps,nextStep,worstDaysLeft,urgencyTier,urgencyLabel,urgencyTone};
+}
+const tasks=(date=today())=>(doc.projects||[]).flatMap(p=>{try{return schedule(p,date).filter(x=>x.urgent).map(x=>({...x,project:p}))}catch{return []}}).sort((a,b)=>a.tier-b.tier||a.daysLeft-b.daysLeft||a.end.localeCompare(b.end));
+function getUrgentTasks(){
+ if(!active)return [];
+ return tasks().map(t=>({
+  id:t.project.id+':'+t.id,
+  projectId:t.project.id,
+  projectName:t.project.name,
+  category:t.project.category||'未分类',
+  stepId:t.id,
+  stepName:t.name,
+  owner:t.owner||'',
+  end:t.end,
+  start:t.start,
+  status:t.status,
+  tier:t.tier,
+  daysLeft:t.daysLeft
+ }));
+}
 function refresh(){
  const box=document.querySelector('[data-my-alerts]');if(!box||!active)return;
- const todo=tasks(),n=todo.filter(x=>x.status==='逾期').length;
- box.textContent=todo.length?`${todo.length} 个提醒 · ${n} 个逾期`:'我的项目';
+ const todo=tasks(),over=todo.filter(x=>x.tier===0).length,due=todo.filter(x=>x.tier===1).length;
+ box.textContent=over?`${over} 项逾期 · 共 ${todo.length} 条提醒`:due?`${due} 项今天截止 · 共 ${todo.length} 条`:todo.length?`${todo.length} 条排期提醒`:'查看排期';
  box.classList.toggle('mb-urgent',!!todo.length);
+ box.classList.toggle('mb-overdue',over>0);
 }
-function download(p){
+function download(projects){
+ const list=Array.isArray(projects)?projects:[projects];
  const day=x=>x.replaceAll('-',''),clean=x=>String(x).replace(/[\\;,]/g,'\\$&').replace(/[\n\r]+/g,'\\n');
  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Cudy//ODM//CN','CALSCALE:GREGORIAN'];
- for(const s of schedule(p).filter(t=>!t.done)){
-  lines.push('BEGIN:VEVENT','UID:'+p.id+'-'+s.id+'@odm.cudy','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','SUMMARY:'+clean(p.name+' · '+s.name),'DTSTART;VALUE=DATE:'+day(s.start),'DTEND;VALUE=DATE:'+day(shift(s.end,1)),'DESCRIPTION:'+clean('负责人 '+s.owner+' · 截止 '+s.end),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+clean(s.name),'TRIGGER;VALUE=DATE-TIME:'+day(s.alert)+'T010000Z','END:VALARM','END:VEVENT');
+ for(const p of list){
+  for(const s of schedule(p).filter(t=>!t.done)){
+   lines.push('BEGIN:VEVENT','UID:'+p.id+'-'+s.id+'@odm.cudy','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','SUMMARY:'+clean(p.name+' · '+s.name),'DTSTART;VALUE=DATE:'+day(s.start),'DTEND;VALUE=DATE:'+day(shift(s.end,1)),'DESCRIPTION:'+clean('负责人 '+s.owner+' · 截止 '+s.end),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+clean(s.name),'TRIGGER;VALUE=DATE-TIME:'+day(s.alert)+'T010000Z','END:VALARM','END:VEVENT');
+  }
  }
  lines.push('END:VCALENDAR');
+ const fname=list.length===1?list[0].name+'.ics':'Cudy-ODM-全部出货排期-'+today()+'.ics';
  const url=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/calendar;charset=utf-8'})),a=document.createElement('a');
- a.href=url;a.download=p.name+'.ics';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+ a.href=url;a.download=fname;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
 }
-function timeline(p){
- const now=today(),steps=schedule(p,now),ship=p.auto?shift(p.start,p.lead,p.week):p.ship;
- const day=d=>Date.parse(d+'T00:00:00Z')/86400000;
- const first=Math.min(day(ship),...steps.map(s=>day(s.start)));
- const last=Math.max(day(ship),...steps.map(s=>day(s.end)));
- const a=Math.min(first,day(now))-2;
- const b=Math.max(last,day(now))+2;
- const span=b-a+1, pos=n=>(n-a+.5)*100/span;
- const tick=Math.max(1,Math.ceil(span/7));
- const label=n=>new Date(n*86400000).toISOString().slice(5,10).replace('-','/');
- const done=steps.filter(s=>s.done).length,days=day(ship)-day(now);
- const current=day(now)>=a&&day(now)<=b;
- const ticks=Array.from({length:Math.ceil(span/tick)},(_,i)=>a+i*tick).filter(n=>n<b-1&&n>a+1);
- return `<section class="plan" aria-label="项目时间轴">
- <div class="pl-top"><div><small>计划出货日</small><strong>${ship}</strong> <b>${days===0?'今天出货':days>0?'还有 '+days+' 天':'已过计划日 '+(-days)+' 天'}</b></div>
- <div class="pl-count">已完成 <strong>${done} / ${steps.length}</strong><progress value="${done}" max="${steps.length}"></progress></div></div>
- <div class="pl-title"><b>节点时间轴</b><span>今天 ${now}　·　${p.week?'按工作日计算':'按自然日计算'}</span></div>
- <div class="pl-scroll" tabindex="0"><div class="pl-grid">
- <div class="pl-row pl-axis"><div>项目节点</div><div>计划日期</div><div>状态</div><div class="pl-track">
- ${ticks.map(n=>`<span style="left:${pos(n)}%">${label(n)}</span>`).join('')}</div></div>
- ${steps.map(s=>`<div class="pl-row" data-phase="${s.status}"><div><b>${esc(s.name)||'未命名节点'}</b>${s.owner?`<small>${esc(s.owner)}</small>`:''}</div>
- <div title="${s.start} 至 ${s.end}">${label(day(s.start))}${s.start===s.end?'':' – '+label(day(s.end))}</div>
- <div><em>${s.status}</em></div><div class="pl-track">
- <i title="${esc(s.name)} · ${s.start} 至 ${s.end} · 提醒 ${s.alert}" style="left:${(day(s.start)-a)*100/span}%;width:${(day(s.end)-day(s.start)+1)*100/span}%"></i>
- </div></div>`).join('')}
- <div class="pl-lines">${ticks.map(n=>`<i style="left:${pos(n)}%"></i>`).join('')}<i class="pl-ship" style="left:${pos(day(ship))}%"></i>${current?`<i class="pl-now" style="left:${pos(day(now))}%"></i>`:''}</div>
- </div></div><div class="pl-key"><span>出货日</span>${current?'<span>今天</span>':'今天在图示范围外'}</div></section>`;
-}
-
-function open(m,guest=false){
- const page=m.id==='planner';
- let selected=0,filter='';
- const category=p=>p.category||'未分类';
- const categories=()=>[...new Set([...doc.projects,...(doc.templates||[])].map(category))];
- const options=names=>names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
- const asTemplate=(p,name)=>({
-   id:crypto.randomUUID(),name,category:p.category||'',week:p.week,auto:p.auto,lead:Number.isInteger(p.lead)?p.lead:45,
-   steps:p.steps.map(({name,from,to,notice,owner})=>({name,from,to,notice,owner}))
- });
- if(page)window.addEventListener('beforeunload',e=>{if(dirty||pending){e.preventDefault();e.returnValue=''}});
- if(m.open||(guest?!visitor:!active))return;
- const startUser=active;
- let dirty=false,pending=false;
- const ok=()=>!pending&&(!dirty||confirm('还有修改未保存，确认放弃吗？'));
- const title=guest?'出货倒排试算':'出货排期';
- const shell=(label,body)=>{
-  dirty=false;
-  m.innerHTML=`<div class="mb-wrap"><div class="mb-head"><h2>${label}</h2><button data-close>${page?"← 返回工作台":"关闭"}</button></div><p class="mb-sub">${guest?'访客试算仅在本次窗口保留，关闭后清空。':esc(active.user)+' · 仅自己可见 · 上海时间'}</p>${body}<p role="status" class="mb-msg"></p></div>`;
-  m.querySelector('[data-close]').onclick=()=>{if(ok()){dirty=false;if(page)location.href='./';else m.close()}};
-  m.scrollTop=0;if(page)window.scrollTo(0,0);
+const syncListeners=new Set();
+function onSync(fn){syncListeners.add(fn);return ()=>syncListeners.delete(fn)}
+function getPlannerAPI(){
+ return {
+  esc,today,dayNum,shift,defaults,schedule,projectSummary,tasks,download,refresh,save,onSync,
+  getDoc:()=>doc,
+  setGuestDoc:next=>{if(!active)doc=next},
+  getActive:()=>active,
+  getVisitor:()=>visitor
  };
- m.oncancel=e=>{if(!ok())e.preventDefault()};
- m.addEventListener('close',()=>{m.oncancel=null;if(guest)doc={projects:[],note:''};m.querySelector('.mb-wrap')?.remove()},{once:true});
- const err=x=>{const msg=m.querySelector('.mb-msg');if(msg){msg.textContent=x;msg.scrollIntoView?.({block:'nearest'})}};
- async function commit(next,after){
-  if(pending||active!==startUser)return;
-  pending=true;
-  const controls=m.querySelectorAll('input:not(:disabled),button:not(:disabled),textarea:not(:disabled),select:not(:disabled)');
-  controls.forEach(c=>c.disabled=true);
-  try{await save(next);dirty=false;refresh();if(page||m.open)after()}
-  catch(e){err(e.message)}finally{pending=false;controls.forEach(c=>c.disabled=false)}
- }
- function list(){
-  selected=Math.max(0,Math.min(selected,doc.projects.length-1));
-  const templates=doc.templates||[];
-  if(!doc.projects.some(p=>category(p)===filter))filter='';
-  const todo=tasks();
-  shell(title,`<div class="mb-head"><b>${doc.projects.length} 个项目　${todo.length} 个待办提醒</b><div class="pl-actions"><select aria-label="筛选项目分类" data-filter><option value="">全部分类</option>${options([...new Set(doc.projects.map(category))])}</select><button class="primary" data-new>＋ 新建项目</button></div></div>
-  ${todo.length?`<div class="mb-todo">${todo.map(s=>`<button data-go="${doc.projects.indexOf(s.project)}"><b>${s.status}</b> ${esc(s.project.name)} · ${esc(s.name)} <span>${s.end} 截止</span></button>`).join('')}</div>`:''}
-  ${guest?'':`<div class="pl-actions pl-templates"><b>我的模板</b>${templates.length?`<select data-template aria-label="选择时间轴模板">${templates.map((t,i)=>`<option value="${i}">${esc(category(t))} · ${esc(t.name)}（${t.steps.length} 个节点）</option>`).join('')}</select><button data-use>套用模板新建</button><button data-drop>删除模板</button>`:'<span>编辑排期时勾选「同时保存为模板」，下次可直接套用。</span>'}</div>`}
-  <div class="pl-tabs">${doc.projects.map((p,i)=>`<button data-pick="${i}" aria-pressed="${i===selected}">${esc(p.name)} <small>${p.ship}</small></button>`).join('')}</div>
-  <div data-chart></div>
-  ${guest?'':`<form id="mbNote"><label>私人便签<textarea rows="4" maxlength="20000" placeholder="自己的备忘，不进入团队资料或搜索">${esc(doc.note)}</textarea></label><button>保存便签</button> <span role="status"></span></form>`}`);
-  function pick(i){
-   selected=i;
-   const p=doc.projects[i],box=m.querySelector('[data-chart]');
-   m.querySelectorAll('[data-pick]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.pick===i));
-   box.innerHTML=p?`<div class="mb-head"><h2>${esc(p.name)} <small class="mb-sub">${esc(category(p))}</small></h2><div class="pl-actions"><button data-copy>套用此时间轴</button><button data-go="${i}">编辑排期 →</button></div></div>${timeline(p)}`:'<p>新建项目并填写出货日，即可查看订舱、验货、装柜等节点的时间轴。</p>';
-   if(p)box.querySelector('[data-copy]').onclick=()=>{if(ok())edit(p,true)};
-   if(p)box.querySelector('[data-go]').onclick=()=>{if(ok())edit(p)};
-  }
-  const selector=m.querySelector('[data-filter]');
-  selector.value=filter;
-  function applyFilter(){
-    filter=selector.value;
-    const matches=p=>!filter||category(p)===filter;
-    m.querySelectorAll('[data-pick]').forEach(b=>b.hidden=!matches(doc.projects[+b.dataset.pick]));
-    const reminders=[...m.querySelectorAll('.mb-todo [data-go]')];
-    reminders.forEach(b=>b.hidden=!matches(doc.projects[+b.dataset.go]));
-    const totals=m.querySelector('.mb-head + .mb-sub + .mb-head b');
-    if(totals)totals.textContent=doc.projects.filter(matches).length+' 个项目　'+reminders.filter(b=>!b.hidden).length+' 个待办提醒';
-    pick(doc.projects[selected]&&matches(doc.projects[selected])?selected:doc.projects.findIndex(matches));
-  }
-  selector.onchange=applyFilter;
-  applyFilter();
-  const template=m.querySelector('[data-template]');
-  if(template){
-   m.querySelector('[data-use]').onclick=()=>{if(ok())edit(templates[+template.value],true)};
-   m.querySelector('[data-drop]').onclick=()=>{
-    const t=templates[+template.value];
-    if(ok()&&confirm('删除模板「'+t.name+'」？已有项目不受影响。'))commit({...doc,templates:templates.filter(x=>x.id!==t.id)},list);
-   };
-  }
-  m.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>pick(+b.dataset.pick));
-  m.querySelector('[data-new]').onclick=()=>{if(ok())edit()};
-  m.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{if(ok()){selected=+b.dataset.go;edit(doc.projects[selected])}});
-  const note=m.querySelector('#mbNote');
-  if(note){note.oninput=()=>{dirty=true;note.querySelector('span').textContent='未保存'};note.onsubmit=e=>{e.preventDefault();commit({...doc,note:note.querySelector('textarea').value},()=>note.querySelector('span').textContent='已保存')}}
- }
- function edit(source,duplicate=false){
-  let p=source?structuredClone(source):{id:crypto.randomUUID(),name:'',ship:shift(today(),45),start:today(),lead:45,week:false,auto:false,steps:defaults(),memo:''};
-  if(!source)p.category=filter;
-  if(duplicate){
-   p=asTemplate(source,'');p.memo='';p.start=today();p.ship=shift(p.start,p.lead,p.week);
-   p.steps.forEach(s=>{s.id=crypto.randomUUID();s.done=false});
-   dirty=true;
-  }
-  const exists=source&&!duplicate;
-  const row=s=>`<tr><td><input type="checkbox" aria-label="完成" data-field="done" ${s.done?'checked':''}></td><td><input aria-label="节点" required maxlength="80" data-field="name" value="${esc(s.name)}"></td><td><input aria-label="负责人" maxlength="40" data-field="owner" value="${esc(s.owner)}"></td>${['from','to','notice'].map((k,j)=>`<td><input type="number" aria-label="${['开始提前','截止提前','提醒提前'][j]}" required min="${j===2?0:-3650}" max="3650" data-field="${k}" value="${s[k]}"></td>`).join('')}<td data-period></td><td data-status></td><td><button type="button" data-remove aria-label="移除节点">×</button></td></tr>`;
-  shell(exists?'项目排期':'新建项目',`<form id="mbProject">
-   <div class="mb-head mb-bar"><button type="button" data-back>← 项目列表</button><button class="primary">${guest?'保留本次试算':'保存项目'}</button></div>
-   <div class="mb-fields"><label>项目 / 客户 / 订单<input name="project" required maxlength="100" value="${esc(p.name)}" placeholder="输入项目名称"></label>
-   <label>项目分类<input name="category" maxlength="40" list="pl-categories" value="${esc(p.category)}" placeholder="输入或选择，如海运、空运"><datalist id="pl-categories">${options(categories())}</datalist></label>
-   <label>计算方式<select name="mode"><option>按出货日倒排</option><option ${p.auto?'selected':''}>下单日 + 交期</option></select></label>
-   <label>天数口径<select name="unit"><option>自然日</option><option ${p.week?'selected':''}>工作日（周一至五）</option></select></label>
-   <label data-auto>下单日<input type="date" name="start" value="${p.start}"></label><label data-auto>交期（天）<input type="number" name="lead" min="0" max="3650" value="${p.lead}"></label>
-   <label>出货日<input type="date" name="ship" required value="${p.ship}"></label></div>
-   <p class="mb-sub">下单当天为第 0 天，工作日不扣法定假期。以下为可调整的示例。提前 14 至 10 天表示出货前第 14 天开始、第 10 天截止，负数表示出货后。提醒从节点开始日往前算。</p>
-   ${guest?'':`<div class="pl-actions pl-templates"><label><input type="checkbox" name="keepTemplate"> 同时保存为模板</label><input name="templateName" hidden maxlength="60" aria-label="模板名称" placeholder="模板名称，如日本海运"><span>保留节点、负责人、提前天数和提醒规则，重新计算日期。</span></div>`}
-   <div data-preview></div><h3>调整节点</h3><div class="mb-table"><table><thead><tr>${['完成','项目节点','负责人','开始提前','截止提前','提醒提前','计划日期 / 提醒日','状态',''].map(h=>'<th>'+h+'</th>').join('')}</tr></thead><tbody>${p.steps.map(row).join('')}</tbody></table></div>
-   <div class="mb-buttons"><button type="button" data-add>＋ 加节点</button><button type="button" data-cal>导出日历提醒</button>${exists?'<button type="button" data-dup>复用为新项目</button><button type="button" data-del>删除项目</button>':''}</div>
-   <p class="mb-sub">工作台打开时按日提醒。需离线提醒可导入日历，提醒时间为北京时间 09:00，日程变更后请重新导入。日历通知以设备设置为准。</p>
-   <label>项目备注<textarea name="memo" rows="2" maxlength="4000">${esc(p.memo)}</textarea></label></form>`);
-  const f=m.querySelector('#mbProject'),body=f.querySelector('tbody'),fields=f.elements;
-  if(fields.keepTemplate)fields.keepTemplate.onchange=()=>{
-    fields.templateName.hidden=!fields.keepTemplate.checked;
-    fields.templateName.required=fields.keepTemplate.checked;
-    if(fields.keepTemplate.checked)fields.templateName.focus();
-  };
-  function read(){
-   const rows=[...body.rows];
-   p.category=fields.category.value.trim();p.name=fields.project.value.trim();p.memo=fields.memo.value;p.auto=!!fields.mode.selectedIndex;p.week=!!fields.unit.selectedIndex;
-   f.querySelectorAll('[data-auto]').forEach(l=>{l.hidden=!p.auto;l.firstElementChild.disabled=!p.auto;l.firstElementChild.required=p.auto});
-   fields.ship.readOnly=p.auto;
-   p.start=fields.start.value;p.lead=fields.lead.valueAsNumber;
-   p.steps=rows.map(tr=>{
-    const s={id:tr.dataset.key};
-    tr.querySelectorAll('[data-field]').forEach(c=>s[c.dataset.field]=c.type==='number'?c.valueAsNumber:c.type==='checkbox'?c.checked:c.value.trim());return s;
-   });
-   if(p.auto)fields.ship.value=shift(p.start,p.lead,p.week);
-   p.ship=fields.ship.value;
-   if(!/^\d{4}-\d{2}-\d{2}$/.test(p.ship)||!rows.length)throw Error('请填写出货日并至少保留一个节点');
-   for(const s of schedule(p)){
-    const tr=rows[s.i];tr.querySelector('[data-period]').innerHTML=`${s.start}${s.start===s.end?'':' 至 '+s.end}<small>提醒 ${s.alert}</small>`;
-    tr.querySelector('[data-status]').textContent=s.status;tr.dataset.state=s.status;
-   }
-  }
-  function calc(){
-   m.querySelector('.mb-msg').textContent='';
-   try{read();f.querySelector("[data-preview]").innerHTML=timeline(p);return true}catch(e){f.querySelector("[data-preview]").textContent=e.message;body.querySelectorAll('[data-status],[data-period]').forEach(td=>td.textContent='—');m.querySelector('.mb-msg').textContent=e.message;return false}
-  }
-  [...body.rows].forEach((tr,i)=>tr.dataset.key=p.steps[i].id);
-  f.oninput=()=>{dirty=true;calc()};
-  f.onchange=()=>{dirty=true;calc()};
-  body.onclick=e=>{if(e.target.matches('[data-remove]')){e.target.closest('tr').remove();dirty=true;calc()}};
-  f.querySelector('[data-add]').onclick=()=>{body.insertAdjacentHTML('beforeend',row({name:'',owner:'',from:0,to:0,notice:1}));body.lastElementChild.dataset.key=crypto.randomUUID();body.lastElementChild.querySelector('[data-field=name]').focus();dirty=true;calc()};
-  f.querySelector('[data-back]').onclick=()=>{if(ok())list()};
-  const valid=()=>{if(!f.reportValidity())return false;if(!calc()){err(m.querySelector('.mb-msg').textContent);return false}if(!p.name||p.steps.some(s=>!s.name)){err('请输入项目名和节点名');return false}return true};
-  f.querySelector('[data-cal]').onclick=()=>{if(valid()){if(p.steps.every(s=>s.done))return err('当前项目已全部完成');download(p)}};
-  if(exists){
-   f.querySelector('[data-dup]').onclick=()=>{if(ok())edit(source,true)};
-   f.querySelector('[data-del]').onclick=()=>{if(confirm('确定删除这个项目和所有节点？'))commit({...doc,projects:doc.projects.filter(x=>x.id!==p.id)},list)};
-  }
-  f.onsubmit=e=>{
-   e.preventDefault();if(!valid())return;
-   const next={...doc,projects:exists?doc.projects.map(x=>x.id===p.id?p:x):[p,...doc.projects]};
-   if(fields.keepTemplate?.checked){
-    const name=fields.templateName.value.trim();
-    if(!name)return err('请填写模板名称');
-    const t=asTemplate(p,name),templates=doc.templates||[];
-    const existing=templates.find(x=>x.name===name&&category(x)===category(t));
-    if(existing&&!confirm('更新同分类下的同名模板？已有项目不受影响。'))return;
-    next.templates=[t,...templates.filter(x=>x!==existing)];
-   }
-   commit(next,()=>{selected=next.projects.indexOf(p);if(filter)filter=category(p);list()});
-  };
-  calc();
- }
- list();if(!page)m.showModal();
+}
+function open(m,guest=false){
+ if(window.ODMShipment?.mount)return window.ODMShipment.mount(m,guest);
+ m.innerHTML='<p class="mb-sub" style="padding:24px">出货排期模块未加载，请刷新页面重试。</p>';
 }
 function checkSession(){
  refresh();
  const prev=active;
  if(!prev||document.visibilityState!=='visible')return;
  call(prev.user,'check',{},prev.sid).then(async status=>{
-  if(prev!==active||status.revision<=revision||document.querySelector('.mb-wrap'))return;
+  if(prev!==active||status.revision<=revision)return;
   const next=await call(prev.user,'read',{},prev.sid);
-  if(prev===active&&next.revision>revision&&!document.querySelector('.mb-wrap')){
+  if(prev===active&&next.revision>revision){
    doc=next.data;revision=next.revision;refresh();
+   syncListeners.forEach(fn=>{try{fn(doc)}catch{}});
   }
  }).catch(()=>{});
 }
@@ -461,5 +331,5 @@ async function setTheme(theme){
  if(!active)return {ok:true,theme:userTheme};
  return call(active.user,'theme',{theme:userTheme},active.sid);
 }
-window.ODMMember={translate,translationKey,parsePo,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
+window.ODMMember={translate,translationKey,parsePo,teamFetch,login,restore,logout,open,refresh,getUrgentTasks,getPlannerAPI,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
 })();

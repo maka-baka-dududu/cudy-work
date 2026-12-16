@@ -2348,7 +2348,23 @@
         time: String(fb.createdAt || ''),
       });
     }
-    items.sort((a, b) => (b.unread ? 1 : 0) - (a.unread ? 1 : 0) || b.time.localeCompare(a.time));
+    const shipTasks = window.ODMMember?.getUrgentTasks?.() || [];
+    for (const t of shipTasks.slice(0, 6)) {
+      const nid = `ship:${t.id}:${t.end}:${t.status}`;
+      const badge = t.tier === 0 ? '🔴 排期逾期 · ' : t.tier === 1 ? '🟠 今日截止 · ' : '🟡 排期提醒 · ';
+      const when = t.daysLeft < 0 ? `已逾期 ${-t.daysLeft} 天` : t.daysLeft === 0 ? '今天截止' : `还剩 ${t.daysLeft} 天`;
+      items.push({
+        nid,
+        kind: 'shipment',
+        targetId: t.projectId,
+        unread: !readSet.has(nid),
+        priority: t.tier === 0 ? 3 : t.tier === 1 ? 2 : 1,
+        title: `${badge}${String(t.projectName || '出货项目').slice(0, 22)}`,
+        preview: `${t.stepName}${t.owner ? `（${t.owner}）` : ''} · ${t.end} 截止`,
+        time: when,
+      });
+    }
+    items.sort((a, b) => (b.unread ? 1 : 0) - (a.unread ? 1 : 0) || (b.priority || 0) - (a.priority || 0) || b.time.localeCompare(a.time));
     return items.slice(0, 20);
   }
   function renderUserMenuHtml() {
@@ -2866,6 +2882,10 @@
       const set = getReadNotifs();
       if (nid) { set.add(nid); saveReadNotifs(set); }
       CudyApp.closeUserMenu();
+      if (kind === 'shipment') {
+        location.assign('./shipment.html' + (targetId ? '#project=' + encodeURIComponent(targetId) : ''));
+        return;
+      }
       state.tab = 'discussions';
       state.query = '';
       state.discStatus = kind === 'fb' ? '访客反馈' : 'all';
