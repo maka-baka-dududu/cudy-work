@@ -1,15 +1,34 @@
 (()=>{
 'use strict';
-const endpoint=location.hostname==='odm.louiehub.win'?'/api':'https://api.louiehub.win';
+const directEndpoint='https://api.louiehub.win';
+const endpoint=location.hostname==='odm.louiehub.win'?'/api':directEndpoint;
+const retryActions=new Set(['login','read','check','logout','theme']);
 const encode=new TextEncoder(),cache='odm.member.v1';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let visitor=null;
 let active,doc={projects:[],note:''},revision=0,userTheme='blue',prefetchedData=null;
 async function call(user,action,body={},sid=''){
- const r=await fetch(endpoint+'/'+encodeURIComponent(user)+'/'+action,{method:'POST',headers:{'Content-Type':'application/json',...(sid?{Authorization:'Bearer '+sid}:{})},cache:'no-store',body:JSON.stringify(body),signal:AbortSignal.timeout(action==='translate'||action==='po-parse'?52000:20000)});
- const result=await r.json().catch(()=>({}));
- if(!r.ok){if(r.status===401&&sid&&(active?.sid===sid||visitor?.sid===sid)){forget();location.reload()}throw Object.assign(Error(result.error||'服务暂不可用'),{status:r.status})}
- return result;
+ const timeoutMs=action==='translate'||action==='po-parse'?52000:18000;
+ const targets=retryActions.has(action)?(endpoint==='/api'?['/api','/api',directEndpoint]:[endpoint,endpoint]):[endpoint];
+ const payload=JSON.stringify(body),headers={'Content-Type':'application/json',...(sid?{Authorization:'Bearer '+sid}:{})};
+ let lastErr=null;
+ for(let i=0;i<targets.length;i++){
+  if(i)await new Promise(ok=>setTimeout(ok,350));
+  let r;
+  try{
+   r=await fetch(targets[i]+'/'+encodeURIComponent(user)+'/'+action,{method:'POST',headers,cache:'no-store',body:payload,signal:AbortSignal.timeout(timeoutMs)});
+  }catch(err){
+   lastErr=err;
+   if(i<targets.length-1)continue;
+   const msg=err?.name==='TimeoutError'?'账号服务响应超时（当前网络或代理节点较慢），请重试。':'账号服务连接失败（网络波动或代理连接中断），请重试。';
+   throw Object.assign(Error(msg),{network:true,cause:err});
+  }
+  if(r.status>=502&&r.status<=504&&i<targets.length-1)continue;
+  const result=await r.json().catch(()=>({}));
+  if(!r.ok){if(r.status===401&&sid&&(active?.sid===sid||visitor?.sid===sid)){forget();location.reload()}throw Object.assign(Error(result.error||'服务暂不可用'),{status:r.status})}
+  return result;
+ }
+ throw lastErr||Error('账号服务连接失败，请重试。');
 }
 function forget(){visitor=null;active=null;prefetchedData=null;doc={projects:[],note:''};userTheme='blue';try{sessionStorage.removeItem(cache)}catch{}}
 async function derive(user,pass){
@@ -123,7 +142,7 @@ function login(host,enter,guest,mode='normal',name=''){
    const result=await call(user,'activate',{proof,initial:d.password});
    msg.textContent='已改密，正在登录。如连接中断，请使用新密码登录。';
    await start(result,enter);
-  }catch(error){msg.textContent=error.name==='TypeError'||error.name==='TimeoutError'?'账号服务连接失败，请重试。':error.message}
+  }catch(error){msg.textContent=error?.network?error.message:error?.name==='TimeoutError'?'账号服务响应超时，请重试。':(error?.message||'账号服务连接失败，请重试。')}
   finally{f.querySelectorAll('button').forEach(b=>b.disabled=false)}
  };
 }
