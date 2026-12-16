@@ -11,7 +11,7 @@
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
   const ODM_OWNERS = ['Louie', 'Michael', 'Daniel'];
-  const tabTitles = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', meetings: '会议记录', discussions: 'ODM 内部讨论区' };
+  const tabTitles = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', meetings: '会议记录', production: '生产进度表', discussions: 'ODM 内部讨论区' };
   const guestSections = ['odm', 'rules', 'discussions', 'meetings'];
   const guestFileLimit = 2 * 1024 * 1024;
   const GUEST_FB_FEATURES = ['整体体验', '产品选型目录', '实用工具箱', '汇率换算', '装柜 / 托盘计算', '对账工具', 'AI 翻译', '会议纪要', '访客模式', '其他功能'];
@@ -1941,7 +1941,6 @@
         <button onclick="CudyApp.tools(4)">汇率换算</button>
         <button type="button" class="ot-translation" onclick="CudyApp.tools(5)">AI 翻译</button>
         <button type="button" onclick="CudyApp.openMeetings()">录音整理</button>
-        ${guest ? '' : '<button type="button" class="ot-translation" onclick="CudyApp.openProduction()">生产与库存</button>'}
         <button onclick="CudyApp.projects()">出货排期</button><button onclick="CudyApp.tools(3)">待开发</button>
       </section>
       <section class="home-bento">
@@ -1985,6 +1984,13 @@
             </div>
             <span class="module-foot">进入资料库 →</span>
           </button>
+          ${guest ? '' : `<button type="button" class="module-card" onclick="CudyApp.openProduction()">
+            <div>
+              <div class="module-head"><span class="module-icon is-teal" aria-hidden="true">▤</span></div>
+              <div class="module-body"><b>生产进度表</b><span class="desc">按型号和工单查贴片、插件、组装、测试与在库记录。</span></div>
+            </div>
+            <span class="module-foot">查看生产进度 →</span>
+          </button>`}
           <button type="button" class="module-card" onclick="CudyApp.switchTab('discussions')">
             <div>
               <div class="module-head">
@@ -1998,9 +2004,12 @@
             </div>
             <span class="module-foot">进入讨论区 →</span>
           </button>
-          <button type="button" class="module-card meeting-home" onclick="CudyApp.switchTab('meetings')">
-            <span class="module-icon is-blue" aria-hidden="true">◷</span>
-            <span><b>会议记录</b><span class="desc">周二 14:00 · 部门例会纪要与后续行动</span></span>
+          <button type="button" class="module-card${guest?' meeting-home':''}" onclick="CudyApp.switchTab('meetings')">
+            ${guest ? `<span class="module-icon is-blue" aria-hidden="true">◷</span>
+              <span><b>会议记录</b><span class="desc">周二 14:00 · 部门例会纪要与后续行动</span></span>` : `<div>
+              <div class="module-head"><span class="module-icon is-blue" aria-hidden="true">◷</span></div>
+              <div class="module-body"><b>会议记录</b><span class="desc">周二 14:00 · 部门例会纪要与后续行动</span></div>
+            </div>`}
             <span class="module-foot">查看纪要 →</span>
           </button>
         </div>
@@ -2488,6 +2497,7 @@
       state.teamDiscussions=[]; state.catalogNotes={}; state.updatedAt='';
       meetingRequest++;
       state.meetings = []; state.meetingReady = false; state.meetingError = false;
+      productionFilters={}; productionSelection='';
       if (modalEl.querySelector('.meeting-tool, .odm-tools, .ds-wrap')) modalEl.close();
       if (document.getElementById('teamSearchInput')) {
         modalEl.close();
@@ -2507,7 +2517,7 @@
         ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab().replaceAll('官网 + 备注','官网').replaceAll('内部备注','') : renderGuestTab()}</main>${renderSiteFooter(true)}`;
       appEl.querySelectorAll('[onclick]').forEach(b=>{const h=b.getAttribute('onclick');if(h.includes('catOpenNote')||h.includes('catFilter(')&&h.includes('noted'))b.remove()});
     }else{
-    if (!['home', 'odm', 'catalog', 'rules', 'meetings', 'discussions'].includes(state.tab)) state.tab = 'home';
+    if (!['home', 'odm', 'catalog', 'rules', 'meetings', 'discussions', 'production'].includes(state.tab)) state.tab = 'home';
     const tabTitle = Object.hasOwn(tabTitles, state.tab) ? tabTitles[state.tab] : '';
     const timeLabel = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '已连接';
     appEl.innerHTML = `
@@ -2527,9 +2537,10 @@
       </header>
       <main class="container">
         ${state.syncError && !state.busy ? `<div role="alert" class="card" style="padding:14px;color:#92400e;background:#fffbeb">${esc(state.syncError)}。${state.loaded ? '当前展示上次成功读取的数据。' : ''} <button class="ghost-btn" onclick="CudyApp.refresh()">重新同步</button></div>` : ''}
-        ${!state.loaded && ['home','odm','rules','discussions'].includes(state.tab) ? (state.busy ? '<div class="card empty">正在同步团队资料…</div>' : '') : state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'meetings' ? renderMeetingsTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
+        ${!state.loaded && ['home','odm','rules','discussions'].includes(state.tab) ? (state.busy ? '<div class="card empty">正在同步团队资料…</div>' : '') : state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'meetings' ? renderMeetingsTab() : state.tab === 'production' ? renderProductionTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
       </main>
       ${renderSiteFooter(false)}`;
+    if (state.tab === 'production') mountProductionTab();
     window.ODMMember.refresh();
     }
     modalEl.dispatchEvent(new Event('team-data-updated'));
@@ -2578,81 +2589,93 @@
   }
 
   const productionFolders = ['每日新机进度', 'SMT-DIP 排程', '生产排程', '生产日报', '在库明细'];
+  const productionStages = ['贴片 / SMT', '插件 / DIP', '组装', '测试', '包装', '入库'];
+  const productionFields = ['query','stage','folder','from','to'];
+  let productionFilters = {}, productionSelection = '';
   function openProduction(query='', selected='') {
-    if (!state.token || state.guest || modalEl.open) return;
-    openModal(`<div class="modal-head team-search-head">
-      <h2 id="productionTitle">生产与库存</h2><button type="button" data-production-close aria-label="关闭">×</button>
-    </div>
-    <form class="production-filter">
-      <label>关键词 <input type="search" name="query" maxlength="160" placeholder="型号、工单号或邮件主题" value="${esc(query)}"></label>
-      <label>来源 <select name="folder"><option value="">全部文件夹</option>${productionFolders.map(folder=>`<option>${esc(folder)}</option>`).join('')}</select></label>
-      <label>收件起始日 <input type="date" name="from"></label>
-      <label>收件结束日 <input type="date" name="to"></label>
-      <button type="submit" class="primary">查询</button>
-    </form>
-    <p data-production-status role="status" class="muted"></p>
-    <div data-production-records></div>`);
-    modalEl.setAttribute('aria-labelledby','productionTitle');
-    modalEl.querySelector('[data-production-close]').onclick=()=>modalEl.close();
-    const form=modalEl.querySelector('form'), fields=form.elements;
-    const status=modalEl.querySelector('[data-production-status]'), output=modalEl.querySelector('[data-production-records]');
-    let sequence=0;
-    function show(record) {
-      return `<details class="production-record">
-        <summary><strong>${esc(record.subject||record.folder)}</strong><small>${esc(record.date)} · ${esc(record.folder)}</small></summary>
-        <p>${esc(record.summary||'该邮件没有可用摘要，请查看原文摘录。')}</p>
-        ${record.models.length?`<p class="muted">型号 ${esc(record.models.join('、'))}</p>`:''}
-        ${record.excerpt?.length?`<pre>${esc(record.excerpt.join('\n'))}</pre>`:''}
-        <div data-original></div><button type="button" data-source-key="${esc(record.key)}">查看明细和原文</button>
-      </details>`;
-    }
-    async function detail(button) {
-      const host=button.previousElementSibling;
-      button.disabled=true;
-      try{
-        const {record}=await window.ODMMember.production({action:'detail',key:button.dataset.sourceKey});
-        if(!button.isConnected)return;
-        const columns=[['model','型号'],['order','工单 / 订单'],['plan','日期'],['status','节点 / 进展'],['quantity','数量'],['source','原文位置']];
-        host.innerHTML=`${record.items.length?`<div class="production-table"><table><thead><tr>${columns.map(([,label])=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${record.items.map(row=>`<tr>${columns.map(([key])=>`<td>${esc(row[key]||'—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}
-          ${record.files.length?`<p class="muted">附件 ${esc(record.files.join('、'))}</p>`:''}
+    if (!state.token || state.guest) return;
+    productionFilters={query};
+    productionSelection=selected;
+    window.CudyApp.switchTab('production');
+  }
+  function renderProductionTab() {
+    const options=(key, values)=>values.map(value=>`<option${productionFilters[key]===value?' selected':''}>${esc(value)}</option>`).join('');
+    return `<div class="page-head"><div><h1>生产进度表</h1>
+      <p class="muted">按型号或工单查厂内进度。计划、实绩与库存分别标注，以邮件记录为准。</p>
+    </div></div>
+    <section class="card production-page">
+      <form class="production-filter">
+        <label>型号 / 工单号<input type="search" name="query" maxlength="160" placeholder="如 AX3000、MO 工单号" value="${esc(productionFilters.query||'')}"></label>
+        <label>工序<select name="stage"><option value="">全部工序</option>${options('stage',productionStages)}</select></label>
+        <label>来源<select name="folder"><option value="">全部资料</option>${options('folder',productionFolders)}</select></label>
+        <label>收件起始日<input type="date" name="from" value="${esc(productionFilters.from||'')}"></label>
+        <label>收件结束日<input type="date" name="to" value="${esc(productionFilters.to||'')}"></label>
+        <button type="submit" class="primary">查询</button>
+      </form>
+      <p data-production-status role="status" class="muted"></p>
+      <div data-production-results></div>
+      <section data-production-source aria-label="邮件原文" hidden></section>
+    </section>`;
+  }
+  function mountProductionTab() {
+    const page=appEl.querySelector('.production-page');
+    const form=page.querySelector('form'), status=page.querySelector('[data-production-status]');
+    const results=page.querySelector('[data-production-results]'), source=page.querySelector('[data-production-source]');
+    let searchVersion=0, detailVersion=0;
+    async function openSource(key, snippet='') {
+      const version=++detailVersion;
+      source.hidden=false;
+      source.textContent='正在读取原文…';
+      try {
+        const {record}=await window.ODMMember.production({action:'detail',key});
+        if(!page.isConnected||version!==detailVersion)return;
+        source.innerHTML=`<div class="production-source-head"><h2>${esc(record.subject||'邮件原文')}</h2><button type="button" data-close-source>收起</button></div>
+          <p class="muted">${esc(record.date)} · ${esc(record.folder)}${record.files.length?' · '+esc(record.files.join('、')):''}</p>
+          ${snippet?`<pre class="production-snippet">${esc(snippet)}</pre>`:''}
+          ${record.summary?`<p>${esc(record.summary)}</p>`:''}
           ${record.warnings.length?`<p class="muted">${esc(record.warnings.join('；'))}</p>`:''}
-          <details class="production-evidence"><summary>本机提取的原文摘录</summary><pre>${esc(record.evidence)}</pre></details>`;
-        button.hidden=true;
-      }catch(error){host.textContent=error.message||'暂时无法读取原文';}
-      finally{button.disabled=false;}
+          <details${snippet?'':' open'}><summary>查看本机提取的原文</summary><pre>${esc(record.evidence)}</pre></details>`;
+        source.querySelector('[data-close-source]').onclick=()=>{productionSelection='';source.hidden=true;};
+        source.scrollIntoView?.({block:'nearest'});
+      }catch(error){if(page.isConnected&&version===detailVersion)source.textContent=error.message||'原文读取失败。';}
     }
-    output.onclick=event=>{
-      const button=event.target.closest('[data-source-key]');
-      if(button)void detail(button);
-    };
-    async function search(key='') {
-      const request=++sequence;
-      output.replaceChildren();
-      if(fields.from.value&&fields.to.value&&fields.from.value>fields.to.value){
-        status.textContent='起始日应在结束日之前。';return;
-      }
-      status.textContent='正在查找生产资料…';
+    async function search() {
+      const version=++searchVersion;
+      const values=Object.fromEntries(productionFields.map(key=>[key,form.elements[key].value.trim()]));
+      if(values.from&&values.to&&values.from>values.to){status.textContent='起始日应在结束日之前。';return;}
+      productionFilters=values;
+      status.textContent='正在查询生产记录…';
+      results.replaceChildren();
       try{
-        const response=await window.ODMMember.production(key?{action:'detail',key}:{
-          action:'search',query:fields.query.value,folder:fields.folder.value,from:fields.from.value,to:fields.to.value
-        });
-        if(request!==sequence||!output.isConnected)return;
-        const records=key?[response.record]:response.records;
-        status.textContent=records.length?`显示 ${records.length} 条${response.more?'，可缩小日期范围或补充关键词':''}`:'还没有匹配的归档。';
-        output.innerHTML=records.map(show).join('');
-        const first=output.querySelector('details');
-        if(first)first.open=true;
-      }catch(error){if(request===sequence&&output.isConnected)status.textContent=error.message||'查询暂时失败，请重试。';}
+        const {records,more}=await window.ODMMember.production({action:'progress',...values});
+        if(!page.isConnected||version!==searchVersion)return;
+        status.textContent=records.length?`显示 ${records.length} 条，按收件日期从新到旧${more?'。可补充工单号或缩小日期范围。':''}`:
+          '没有找到已归档的生产记录。可以试试缩短型号关键词或清除筛选。';
+        if(!records.length)return;
+        results.innerHTML=`<div class="production-table" tabindex="0" aria-label="生产进度结果">
+          <table><thead><tr>${['型号','工单 / 订单','工序 / 进展','记录性质','日期 / 数量','来源'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
+          <tbody>${records.map((record,index)=>`<tr>
+            <th scope="row">${esc(record.model||'—')}</th><td>${esc(record.order||'—')}</td>
+            <td><strong>${esc(record.process||'工序未明确')}</strong><small>${esc(record.status||(record.fallback?'原文命中，展开核对':'—'))}</small></td>
+            <td><span class="production-kind" data-kind="${esc(record.kind)}">${esc(record.kind)}</span></td>
+            <td>${esc(record.plan||'—')}<small>${esc(record.quantity||'')}</small></td>
+            <td><small>${esc(record.date)} · ${esc(record.folder)}</small><button type="button" data-production-row="${index}">看原文</button></td>
+          </tr>`).join('')}</tbody></table></div>`;
+        results.onclick=event=>{
+          const button=event.target.closest('[data-production-row]');
+          if(!button)return;
+          const record=records[Number(button.dataset.productionRow)];
+          productionSelection=record.key;
+          void openSource(record.key,record.evidence);
+        };
+      }catch(error){if(page.isConnected&&version===searchVersion)status.textContent=error.message||'查询失败，请重试。';}
     }
-    form.onsubmit=event=>{event.preventDefault();void search();};
-    modalEl.addEventListener('close',()=>{
-      sequence++;
-      if(form.isConnected){output.replaceChildren();modalEl.removeAttribute('aria-labelledby');}
-    },{once:true});
-    void search(selected);
+    form.onsubmit=event=>{event.preventDefault();productionSelection='';detailVersion++;source.hidden=true;void search();};
+    void search();
+    if(productionSelection)void openSource(productionSelection);
   }
 
-  const teamSearchKinds = { odm: 'ODM 客户', catalog: '产品规格', rules: '部门资料', meetings: '会议记录', discussions: '内部讨论', production:'生产与库存' };
+  const teamSearchKinds = { odm: 'ODM 客户', catalog: '产品规格', rules: '部门资料', meetings: '会议记录', discussions: '内部讨论', production:'生产进度' };
   const teamSearchAliases = [
     ['mtk', 'mediatek', '联发科', 'filogic'],
     ['realtek', '瑞昱', '瑞雨', 'ruiyu'],
@@ -2776,7 +2799,7 @@
       matches = all.slice(0, limit);
       status.textContent = query ? [
         all.length ? `找到 ${all.length} 项` : (wantsProduction&&productionPending)||(state.catLoading&&['all','catalog'].includes(scope.value)) ? '' : '没有匹配的结果',
-        wantsProduction ? productionPending ? '正在查找生产资料…' : productionError : '',
+        wantsProduction ? productionPending ? '正在查找生产进度…' : productionError : '',
         ['all', 'catalog'].includes(scope.value) ? state.catLoading ? '正在加载产品规格…' : state.catError : '',
         state.busy && !state.loaded ? '正在同步团队资料…' : '',
       ].filter(Boolean).join(' · ') : '';
@@ -2792,8 +2815,9 @@
       if (!row || !state.token) return;
       modalEl.removeAttribute('aria-labelledby');
       if (row.type === 'production') {
-        modalEl.addEventListener('close', () => openProduction(input.value,row.id), {once:true});
+        const query=input.value;
         modalEl.close();
+        openProduction(query,row.id);
         return;
       }
       if (row.type === 'rules' && row.id === toolboxPlanId) {

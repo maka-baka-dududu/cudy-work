@@ -1953,17 +1953,26 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
   .boot-stage { transition: none !important; }
 }
 
-.production-filter{display:grid;grid-template-columns:minmax(150px,1.6fr) repeat(3,minmax(110px,1fr)) auto;gap:10px;align-items:end;margin:14px 0}
+.production-page{padding:16px 18px}
+.production-filter{display:grid;grid-template-columns:minmax(150px,1.6fr) repeat(4,minmax(104px,1fr)) auto;gap:10px;align-items:end;margin:4px 0 14px}
 .production-filter label{display:grid;gap:5px;min-width:0;font-size:13px;font-weight:600}
 .production-filter :is(input,select){width:100%;min-width:0}
-.production-record{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px;margin:10px 0;overflow-wrap:anywhere}
-.production-record>summary{cursor:pointer}
-.production-record>summary small{display:block;margin:4px 0 0 15px;color:var(--muted)}
-.production-record p{white-space:pre-wrap}
-.production-record pre{white-space:pre-wrap;max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px}
-.production-table{overflow:auto;margin:10px 0}
-.production-table table{min-width:580px;width:100%;border-collapse:collapse;font-size:13px}
-.production-table :is(th,td){text-align:left;white-space:normal;padding:8px;border-bottom:1px solid var(--line)}
-.production-evidence{margin:12px 0}
-.production-record [hidden]{display:none}
-@media(max-width:800px){.production-filter{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.production-table{overflow:auto;max-height:65vh;border:1px solid var(--line);border-radius:12px}
+.production-table table{min-width:780px;width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+.production-table :is(th,td){text-align:left;vertical-align:top;white-space:normal;padding:11px 12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.production-table thead th{position:sticky;top:0;background:var(--card);z-index:1}
+.production-table tbody tr:nth-child(even){background:color-mix(in srgb,var(--ink) 3%,var(--card))}
+.production-table tbody tr:last-child :is(th,td){border-bottom:0}
+.production-table td small{display:block;color:var(--muted);margin-top:3px}
+.production-table td button{margin-top:5px;padding:3px 8px;font-size:12px}
+.production-kind{display:inline-block;font-size:12px;font-weight:600;white-space:nowrap;border-radius:6px;padding:3px 7px;background:var(--card);border:1px solid var(--line)}
+.production-kind[data-kind="实绩 / 进行中"]{color:#096342;background:#dcf7e9;border-color:#b2e8ce}
+.production-kind[data-kind="计划 / 待处理"]{color:#834600;background:#fff2dc;border-color:#efd5aa}
+.production-kind[data-kind="库存记录"]{color:#194a9b;background:#edf4ff;border-color:#c6daf9}
+.production-page [data-production-source]{margin-top:16px;border:1px solid var(--line);padding:14px;border-radius:10px;overflow-wrap:anywhere}
+.production-source-head{display:flex;justify-content:space-between;align-items:start;gap:12px}
+.production-source-head h2{margin:0;font-size:16px}
+.production-page pre{white-space:pre-wrap;max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px}
+.production-page .production-snippet{background:color-mix(in srgb,var(--ink) 4%,var(--card))}
+.production-page summary{cursor:pointer}
+@media(max-width:850px){.production-filter{grid-template-columns:repeat(2,minmax(0,1fr))}}
