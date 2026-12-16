@@ -395,6 +395,11 @@ function checkSession(){
 }
 setInterval(checkSession,60000);
 document.addEventListener('visibilitychange',checkSession);
+async function translationKey(operation,apiKey){
+ if(!active)throw Error('请先登录团队账号。');
+ const {user,sid}=active;
+ return call(user,'translation-key',{operation,apiKey},sid);
+}
 async function translate(input){
  if(!active)throw Error('请登录团队账号后再使用 DeepSeek。');
  const {user,sid}=active;
@@ -456,5 +461,5 @@ async function setTheme(theme){
  if(!active)return {ok:true,theme:userTheme};
  return call(active.user,'theme',{theme:userTheme},active.sid);
 }
-window.ODMMember={translate,parsePo,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
+window.ODMMember={translate,translationKey,parsePo,teamFetch,login,restore,logout,open,refresh,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
 })();

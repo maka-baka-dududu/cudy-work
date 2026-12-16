@@ -2751,7 +2751,7 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=27';
+      script.src = './toolbox.js?v=28';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);
@@ -2812,6 +2812,7 @@
       window.ODMTools.open(modalEl,mode,state.catData?.products || [],verifiedCatalogChips,{
         plan: toolboxPlan, priorities: toolPriorities,
         translate: state.guest?null:window.ODMMember.translate,
+        translationKey: state.guest?null:window.ODMMember.translationKey,
         feedback: state.guest?null:{ read:toolFeedback, post:postToolFeedback, author:state.editor || '团队成员',
           uid:()=>uid('cm'), refresh:async()=>{
             if (!state.token || state.busy) return false;

@@ -1928,29 +1928,65 @@ function translation(el,api){
     </div>
     <label data-source-language hidden>原文语言 <select name="source">${sourceOptions}</select></label>
     <label data-tone>语气 <select name="tone"><option value="business">商务自然</option><option value="plain">忠实原文</option><option value="formal">正式技术</option><option value="casual">自然口语</option></select></label>
-    ${api.translate?'<details data-key><summary>API Key 设置</summary><label>DeepSeek API Key <input name="apiKey" type="password" maxlength="180" autocomplete="off" placeholder="团队已配置时可留空"></label><small>自己填入的 Key 仅用于当前弹窗发起的请求。</small></details>':''}
+    ${api.translationKey?`<details data-key><summary>API Key 设置 <span data-key-badge></span></summary>
+      <label>DeepSeek API Key <input name="apiKey" type="password" maxlength="180" autocomplete="off" placeholder="粘贴 Key 后保存"></label>
+      <div class="ot-actions"><small>保存到当前 ODM 账号，下次登录自动使用。</small><div><button type="button" data-save-key>验证并保存</button> <button type="button" data-remove-key hidden>移除已保存的 Key</button></div></div>
+      <div data-key-status role="status" aria-live="polite"></div></details>`:''}
     <label>原文 <textarea name="sourceText" rows="6" maxlength="10000" required placeholder="输入或粘贴原文"></textarea></label>
     <div class="ot-actions"><small data-helper></small><button class="primary" type="submit">翻译</button></div>
-    <div role="status" aria-live="polite"></div>
+    <div data-translation-status role="status" aria-live="polite"></div>
     <div data-result hidden>
       <label><span data-result-label>译文</span> <textarea name="translation" rows="6" readonly></textarea></label>
       <button type="button" data-copy>复制译文</button>
     </div>
   </form>`;
   const form=el.querySelector('form'),fields=form.elements;
-  const status=form.querySelector('[role=status]'),result=form.querySelector('[data-result]');
+  const status=form.querySelector('[data-translation-status]'),result=form.querySelector('[data-result]');
   const button=form.querySelector('[type=submit]');
   const hints={
     deepseek:'原文会提交到 DeepSeek，由 ODM 团队服务处理。',
     browser:'原文在浏览器内处理，首次可能需要下载语言模型。',
     copy:'复制后，可粘贴到你选用的 AI。'
   };
-  let busy=false;
+  let busy=false,keyBusy=false,keyState=null;
+  const keyPanel=form.querySelector('[data-key]');
+  const saveKey=form.querySelector('[data-save-key]'),removeKey=form.querySelector('[data-remove-key]');
+  const keyStatus=form.querySelector('[data-key-status]');
+  function displayKeyState(state){
+    keyState=state;
+    form.querySelector('[data-key-badge]').textContent=state.saved?' · 已保存':state.shared?' · 团队 Key 可用':' · 未配置';
+    removeKey.hidden=!state.saved;
+    fields.apiKey.placeholder=state.saved?'输入新 Key 可替换':'粘贴 Key 后保存';
+  }
+  async function changeKey(operation){
+    const apiKey=fields.apiKey.value.trim();
+    if(keyBusy||busy)return;
+    if(operation==='save'&&!apiKey){keyStatus.textContent='请先粘贴 DeepSeek API Key。';return;}
+    keyBusy=true;
+    saveKey.disabled=removeKey.disabled=fields.apiKey.disabled=button.disabled=true;
+    keyStatus.textContent=operation==='save'?'正在验证 Key…':operation==='remove'?'正在移除…':'正在读取设置…';
+    try{
+      const state=await api.translationKey(operation,operation==='save'?apiKey:undefined);
+      displayKeyState(state);
+      if(operation!=='status')fields.apiKey.value='';
+      keyStatus.textContent=operation==='save'?'Key 已验证并保存。':operation==='remove'?'已移除账号保存的 Key。':'';
+      if(operation==='status'&&!state.saved&&!state.shared&&fields.method.value==='deepseek')keyPanel.open=true;
+    }catch(error){keyStatus.textContent=error.message||'暂时无法更新 Key 设置。';}
+    finally{
+      keyBusy=false;
+      saveKey.disabled=removeKey.disabled=fields.apiKey.disabled=button.disabled=false;
+    }
+  }
+  if(keyPanel){
+    saveKey.onclick=()=>void changeKey('save');
+    removeKey.onclick=()=>void changeKey('remove');
+    fields.apiKey.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();void changeKey('save');}};
+    void changeKey('status');
+  }
   function draw(){
     const mode=fields.method.value;
     form.querySelector('[data-source-language]').hidden=mode!=='browser';
     form.querySelector('[data-tone]').hidden=mode==='browser';
-    const keyPanel=form.querySelector('[data-key]');
     if(keyPanel)keyPanel.hidden=mode!=='deepseek';
     form.querySelector('[data-helper]').textContent=hints[mode];
     button.textContent=mode==='copy'?'复制翻译任务':'翻译';
@@ -1960,12 +1996,18 @@ function translation(el,api){
   form.querySelector('[data-copy]').onclick=e=>copy(e.currentTarget,fields.translation.value);
   form.onsubmit=async event=>{
     event.preventDefault();
-    if(busy)return;
+    if(busy||keyBusy)return;
     const text=fields.sourceText.value.trim(),target=fields.target.value.trim(),mode=fields.method.value;
     const tone=fields.tone.value;
+    if(mode==='deepseek'&&keyPanel&&(fields.apiKey.value.trim()||(keyState&&!keyState.saved&&!keyState.shared))){
+      keyPanel.open=true;
+      keyStatus.textContent='请先验证并保存 Key。';
+      fields.apiKey.focus();
+      return;
+    }
     if(!text||!target){status.textContent='请填写目标语言和原文。';return;}
     busy=true;
-    const controls=[fields.sourceText,fields.target,fields.method,fields.source,fields.tone,fields.apiKey,button].filter(Boolean);
+    const controls=[fields.sourceText,fields.target,fields.method,fields.source,fields.tone,fields.apiKey,saveKey,removeKey,button].filter(Boolean);
     for(const control of controls)control.disabled=true;
     result.hidden=true;
     let model;
@@ -1978,7 +2020,7 @@ function translation(el,api){
       }
       status.textContent='正在翻译…';
       if(mode==='deepseek'){
-        fields.translation.value=await api.translate({text,target,tone,apiKey:fields.apiKey.value.trim()});
+        fields.translation.value=await api.translate({text,target,tone});
       }else{
         const targetLanguage=Object.keys(translationLanguages).find(code=>code.toLowerCase()===target.toLowerCase()||translationLanguages[code]===target);
         if(!targetLanguage)throw Error('浏览器翻译请选择列表中的语言。');
