@@ -1941,6 +1941,7 @@
         <button onclick="CudyApp.tools(4)">汇率换算</button>
         <button type="button" class="ot-translation" onclick="CudyApp.tools(5)">AI 翻译</button>
         <button type="button" onclick="CudyApp.openMeetings()">录音整理</button>
+        ${guest ? '' : '<button type="button" class="ot-translation" onclick="CudyApp.openProduction()">生产与库存</button>'}
         <button onclick="CudyApp.projects()">出货排期</button><button onclick="CudyApp.tools(3)">待开发</button>
       </section>
       <section class="home-bento">
@@ -2576,7 +2577,82 @@
     modalEl.showModal();
   }
 
-  const teamSearchKinds = { odm: 'ODM 客户', catalog: '产品规格', rules: '部门资料', meetings: '会议记录', discussions: '内部讨论' };
+  const productionFolders = ['每日新机进度', 'SMT-DIP 排程', '生产排程', '生产日报', '在库明细'];
+  function openProduction(query='', selected='') {
+    if (!state.token || state.guest || modalEl.open) return;
+    openModal(`<div class="modal-head team-search-head">
+      <h2 id="productionTitle">生产与库存</h2><button type="button" data-production-close aria-label="关闭">×</button>
+    </div>
+    <form class="production-filter">
+      <label>关键词 <input type="search" name="query" maxlength="160" placeholder="型号、工单号或邮件主题" value="${esc(query)}"></label>
+      <label>来源 <select name="folder"><option value="">全部文件夹</option>${productionFolders.map(folder=>`<option>${esc(folder)}</option>`).join('')}</select></label>
+      <label>收件起始日 <input type="date" name="from"></label>
+      <label>收件结束日 <input type="date" name="to"></label>
+      <button type="submit" class="primary">查询</button>
+    </form>
+    <p data-production-status role="status" class="muted"></p>
+    <div data-production-records></div>`);
+    modalEl.setAttribute('aria-labelledby','productionTitle');
+    modalEl.querySelector('[data-production-close]').onclick=()=>modalEl.close();
+    const form=modalEl.querySelector('form'), fields=form.elements;
+    const status=modalEl.querySelector('[data-production-status]'), output=modalEl.querySelector('[data-production-records]');
+    let sequence=0;
+    function show(record) {
+      return `<details class="production-record">
+        <summary><strong>${esc(record.subject||record.folder)}</strong><small>${esc(record.date)} · ${esc(record.folder)}</small></summary>
+        <p>${esc(record.summary||'该邮件没有可用摘要，请查看原文摘录。')}</p>
+        ${record.models.length?`<p class="muted">型号 ${esc(record.models.join('、'))}</p>`:''}
+        ${record.excerpt?.length?`<pre>${esc(record.excerpt.join('\n'))}</pre>`:''}
+        <div data-original></div><button type="button" data-source-key="${esc(record.key)}">查看明细和原文</button>
+      </details>`;
+    }
+    async function detail(button) {
+      const host=button.previousElementSibling;
+      button.disabled=true;
+      try{
+        const {record}=await window.ODMMember.production({action:'detail',key:button.dataset.sourceKey});
+        if(!button.isConnected)return;
+        const columns=[['model','型号'],['order','工单 / 订单'],['plan','日期'],['status','节点 / 进展'],['quantity','数量'],['source','原文位置']];
+        host.innerHTML=`${record.items.length?`<div class="production-table"><table><thead><tr>${columns.map(([,label])=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${record.items.map(row=>`<tr>${columns.map(([key])=>`<td>${esc(row[key]||'—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}
+          ${record.files.length?`<p class="muted">附件 ${esc(record.files.join('、'))}</p>`:''}
+          ${record.warnings.length?`<p class="muted">${esc(record.warnings.join('；'))}</p>`:''}
+          <details class="production-evidence"><summary>本机提取的原文摘录</summary><pre>${esc(record.evidence)}</pre></details>`;
+        button.hidden=true;
+      }catch(error){host.textContent=error.message||'暂时无法读取原文';}
+      finally{button.disabled=false;}
+    }
+    output.onclick=event=>{
+      const button=event.target.closest('[data-source-key]');
+      if(button)void detail(button);
+    };
+    async function search(key='') {
+      const request=++sequence;
+      output.replaceChildren();
+      if(fields.from.value&&fields.to.value&&fields.from.value>fields.to.value){
+        status.textContent='起始日应在结束日之前。';return;
+      }
+      status.textContent='正在查找生产资料…';
+      try{
+        const response=await window.ODMMember.production(key?{action:'detail',key}:{
+          action:'search',query:fields.query.value,folder:fields.folder.value,from:fields.from.value,to:fields.to.value
+        });
+        if(request!==sequence||!output.isConnected)return;
+        const records=key?[response.record]:response.records;
+        status.textContent=records.length?`显示 ${records.length} 条${response.more?'，可缩小日期范围或补充关键词':''}`:'还没有匹配的归档。';
+        output.innerHTML=records.map(show).join('');
+        const first=output.querySelector('details');
+        if(first)first.open=true;
+      }catch(error){if(request===sequence&&output.isConnected)status.textContent=error.message||'查询暂时失败，请重试。';}
+    }
+    form.onsubmit=event=>{event.preventDefault();void search();};
+    modalEl.addEventListener('close',()=>{
+      sequence++;
+      if(form.isConnected){output.replaceChildren();modalEl.removeAttribute('aria-labelledby');}
+    },{once:true});
+    void search(selected);
+  }
+
+  const teamSearchKinds = { odm: 'ODM 客户', catalog: '产品规格', rules: '部门资料', meetings: '会议记录', discussions: '内部讨论', production:'生产与库存' };
   const teamSearchAliases = [
     ['mtk', 'mediatek', '联发科', 'filogic'],
     ['realtek', '瑞昱', '瑞雨', 'ruiyu'],
@@ -2681,14 +2757,26 @@
     let limit = 25;
     let cachedRows = null;
     let searchTimer = null;
+    let productionQuery = '', productionRows = [], productionPending = false, productionError = '';
     const getRows = () => (cachedRows ||= teamSearchRows());
     const draw = () => {
       if (!modalEl.open || !input.isConnected || !state.token) return;
       const query = input.value.trim();
+      const wantsProduction = query && ['all','production'].includes(scope.value);
+      if(wantsProduction&&productionQuery!==query){
+        productionQuery=query;productionRows=[];productionPending=true;productionError='';
+        void window.ODMMember.production({action:'search',query}).then(result=>{
+          if(productionQuery!==query||!input.isConnected)return;
+          productionRows=result.records.map(r=>({type:'production',id:r.key,title:r.subject||r.folder,label:r.folder+' · '+r.date,preview:r.excerpt?.[0]||r.summary}));
+        }).catch(()=>{if(productionQuery===query)productionError='生产资料暂时无法检索';})
+          .finally(()=>{if(productionQuery===query){productionPending=false;draw();}});
+      }
       const all = query ? findTeamResults(getRows(), query, scope.value) : [];
+      if(wantsProduction)all.push(...(scope.value==='production'?productionRows:productionRows.slice(0,8)));
       matches = all.slice(0, limit);
       status.textContent = query ? [
-        all.length ? `找到 ${all.length} 项` : state.catLoading && ['all', 'catalog'].includes(scope.value) ? '' : '没有匹配的结果',
+        all.length ? `找到 ${all.length} 项` : (wantsProduction&&productionPending)||(state.catLoading&&['all','catalog'].includes(scope.value)) ? '' : '没有匹配的结果',
+        wantsProduction ? productionPending ? '正在查找生产资料…' : productionError : '',
         ['all', 'catalog'].includes(scope.value) ? state.catLoading ? '正在加载产品规格…' : state.catError : '',
         state.busy && !state.loaded ? '正在同步团队资料…' : '',
       ].filter(Boolean).join(' · ') : '';
@@ -2703,6 +2791,11 @@
       const row = matches[index];
       if (!row || !state.token) return;
       modalEl.removeAttribute('aria-labelledby');
+      if (row.type === 'production') {
+        modalEl.addEventListener('close', () => openProduction(input.value,row.id), {once:true});
+        modalEl.close();
+        return;
+      }
       if (row.type === 'rules' && row.id === toolboxPlanId) {
         modalEl.addEventListener('close', () => window.CudyApp.tools(3), {once:true});
         modalEl.close();
@@ -2803,6 +2896,7 @@
   }
   let toolClick=0;
   window.CudyApp = {
+    openProduction,
     openGuestMaterial: openGuestRecord,
     manageGuestMaterials,
     guestLocked(title) {

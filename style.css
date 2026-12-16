@@ -1952,3 +1952,18 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
   .boot-aura, .boot-emblem-wrap, .boot-emblem-sheen, .boot-ring-outer, .boot-ring-inner, .boot-cudy-logo, .boot-eyebrow, .boot-title, .boot-rail, .boot-rail i, .boot-status { animation: none !important; }
   .boot-stage { transition: none !important; }
 }
+
+.production-filter{display:grid;grid-template-columns:minmax(150px,1.6fr) repeat(3,minmax(110px,1fr)) auto;gap:10px;align-items:end;margin:14px 0}
+.production-filter label{display:grid;gap:5px;min-width:0;font-size:13px;font-weight:600}
+.production-filter :is(input,select){width:100%;min-width:0}
+.production-record{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px;margin:10px 0;overflow-wrap:anywhere}
+.production-record>summary{cursor:pointer}
+.production-record>summary small{display:block;margin:4px 0 0 15px;color:var(--muted)}
+.production-record p{white-space:pre-wrap}
+.production-record pre{white-space:pre-wrap;max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:10px}
+.production-table{overflow:auto;margin:10px 0}
+.production-table table{min-width:580px;width:100%;border-collapse:collapse;font-size:13px}
+.production-table :is(th,td){text-align:left;white-space:normal;padding:8px;border-bottom:1px solid var(--line)}
+.production-evidence{margin:12px 0}
+.production-record [hidden]{display:none}
+@media(max-width:800px){.production-filter{grid-template-columns:repeat(2,minmax(0,1fr))}}

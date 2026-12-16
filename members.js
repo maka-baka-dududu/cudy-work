@@ -54,6 +54,10 @@ async function teamFetch(url,opts={}){
  if(res.status===401&&active?.sid===sid){forget();location.reload()}
  return res;
 }
+function production(body){
+ if(!active)throw Error('请先登录团队账号');
+ return call(active.user,'production',body,active.sid);
+}
 async function start(session,enter){
  const {user,sid}=session;
  const result=(session.data&&typeof session.data==='object')
@@ -331,5 +335,5 @@ async function setTheme(theme){
  if(!active)return {ok:true,theme:userTheme};
  return call(active.user,'theme',{theme:userTheme},active.sid);
 }
-window.ODMMember={translate,translationKey,parsePo,teamFetch,login,restore,logout,open,refresh,getUrgentTasks,getPlannerAPI,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
+window.ODMMember={translate,translationKey,parsePo,teamFetch,production,login,restore,logout,open,refresh,getUrgentTasks,getPlannerAPI,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
 })();
