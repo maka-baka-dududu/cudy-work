@@ -1473,9 +1473,12 @@ function docs(el){
  <details data-file-panel><summary data-file-heading>本次单据</summary><div data-files></div><button type="button" data-clear>清空本次单据</button></details>
  <details class="au-help"><summary>核对设置</summary>
  <label>比较方式 <select aria-label="比较方式"><option>按发票号自动分组</option><option>全部文件放在一起比较</option></select></label>
- <details class="au-custom-columns"><summary>表头没认出来？手动指定</summary>
- <label>原列名与目标字段 <textarea aria-label="原列名与目标字段" placeholder="客户方货品代号=型号"></textarea></label>
- <small>每行填一条，例如「客户方货品代号=型号」。仅用于本次核对。</small>
+ <details class="au-custom-columns"><summary>手动匹配列名 · 用法</summary>
+ <small id="au-column-help">某一列没被识别时才需要填。等号左边照抄文件的列名，右边填系统字段，例如型号、数量、单价、金额、箱数或毛重。每行填一列。</small>
+ <label>文件列名 = 系统字段 <textarea aria-describedby="au-column-help au-column-example" placeholder="客户方货品代号=型号&#10;本批件量=数量"></textarea></label>
+ <small id="au-column-example">例如，文件里的「客户方货品代号」实际是型号，就输入 <code>客户方货品代号=型号</code>。填完会自动重新核对，仅对本次导入有效。</small>
+ <div data-mapping-status role="status" class="ot-fail"></div>
+ <details class="au-custom-columns"><summary>查看可填写的系统字段</summary><small>${Object.keys(aliases).join('、')}</small></details>
  </details>
  </details></div>
  <div data-result></div>
@@ -1590,11 +1593,17 @@ function docs(el){
  function schedule(){clearTimeout(timer);out.replaceChildren();timer=setTimeout(run,350)}
  function run(){
   clearTimeout(timer);out.replaceChildren();if(busy)return;
-  status.textContent='';if(!files.length)return;
+  status.textContent='';
+  const mappingStatus=$('[data-mapping-status]');
+  mappingStatus.textContent='';
+  if(!files.length)return;
   const dict=new Map(names);
   for(const line of mapping.value.split(/\r?\n/).filter(x=>x.trim())){
    const [a,b,...rest]=line.split(/[=＝]/).map(x=>x.trim());
-   if(!a||!Object.hasOwn(aliases,b)||rest.length){status.textContent='请检查表头对应关系 '+line;return}
+   if(!a||!Object.hasOwn(aliases,b)||rest.length){
+    mappingStatus.textContent='请检查「'+line+'」。按「文件列名=系统字段」填写，右边从下方字段列表选。';
+    return;
+   }
    dict.set(keyOf(a),b);
   }
   const parsed=[];
