@@ -26,3 +26,14 @@ for(const extra of [{币种:'EUR'},{数量:11,'B · 数量':11},{单价:13,'B ·
  assert(!paired(extra).alias);
  assert(paired(extra).review.some(r=>r.k==='A · 金额'));
 }
+
+// Same base model in reverse order. A conflicting line must prevent inference.
+const {batch}=require('../toolbox.js');
+const doc=(sheet,rows)=>'【工作表 '+sheet+'】\nInvoice No. INV-2\nItem No.\tProduct Description\tQuantity (PCS)\tUnit Price (USD)\tAmount (USD)\n'+rows.replaceAll('|','\t');
+const ci=doc('CI','A.002|Router X100, 1 PACK|10|3|30\nA.003|Router X100, 2 PACK|7|6|42');
+const customs=doc('in','X100|Router|7|6|42\nX100|Router|10|3|30')+'\n【工作表 D】\n出口货物报关单\n包装种类\t毛重\t净重\n箱\t30\t20';
+const variants=(a,b)=>reconcile(batch([a,b]))[0];
+assert(variants(ci,customs).same.some(r=>r.k==='A.002 · 金额'));
+assert(variants(ci,customs).same.some(r=>r.k==='A.003 · 单价'));
+assert(!variants(ci,customs.replace('42','43')).files.some(f=>f.variantNote));
+assert(!variants(ci,customs.replace('INV-2','INV-2-1')).files.some(f=>f.variantNote));
