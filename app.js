@@ -1843,7 +1843,7 @@
         <div class="disc-body">${renderTeamContent(d.content || '')}</div>
         ${renderTeamFileChips(d.files)}
         <div class="disc-thread-wrap">
-          ${comments.length ? `<div class="disc-thread">${comments.map(c => `<div class="disc-reply-row">
+          ${comments.length ? `<div class="disc-thread">${comments.map(c => `<div class="disc-reply-row" data-comment-id="${esc(c.id || c.createdAt || '')}">
             <div class="disc-reply-meta"><b>${esc(c.author || '团队成员')}</b><small>${esc(c.createdAt || '')}</small><button type="button" class="disc-del-btn" onclick="CudyApp.deleteComment(${esc(JSON.stringify(d.id))},${esc(JSON.stringify(c.id))})" title="删除回复">×</button></div>
             <div class="disc-reply-text">${esc(c.text).replace(/\n/g, '<br>')}</div>
           </div>`).join('')}</div>` : ''}
@@ -2330,19 +2330,22 @@
     const items = [];
     for (const d of (state.teamDiscussions || [])) {
       const comments = Array.isArray(d.comments) ? d.comments : [];
+      const isToolFeedback = toolTopics.some(tool => d.id === 'odm-tool-' + tool);
       const involved = String(d.author || '').trim().toLowerCase() === me ||
         comments.some(c => String(c.author || '').trim().toLowerCase() === me);
+      if (!involved && !(me === 'louie' && isToolFeedback)) continue;
       for (const c of comments) {
         const who = String(c.author || '').trim();
         if (!who || who.toLowerCase() === me) continue;
-        if (!involved) continue;
         const nid = `disc:${d.id}:${c.id || c.createdAt || ''}`;
         items.push({
           nid,
           kind: 'disc',
           targetId: d.id,
           unread: !readSet.has(nid),
-          title: `${who} 回复了「${String(d.title || '讨论').slice(0, 24)}」`,
+          title: isToolFeedback
+            ? `${who} 提交了「${String(d.title || '工具箱').replace(/^ODM\s*工具箱\s*·\s*/, '').slice(0, 24)}」反馈`
+            : `${who} 回复了「${String(d.title || '讨论').slice(0, 24)}」`,
           preview: String(c.text || '').replace(/\s+/g, ' ').slice(0, 64),
           time: String(c.createdAt || ''),
         });
@@ -2977,7 +2980,7 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=32';
+      script.src = './toolbox.js?v=33';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);
@@ -3104,11 +3107,14 @@
       state.discStatus = kind === 'fb' ? '访客反馈' : 'all';
       render();
       const domId = kind === 'fb' ? `guest-fb-${targetId}` : `team-discussion-${targetId}`;
-      const el = document.getElementById(domId);
+      const topic = document.getElementById(domId);
+      const replyId = kind === 'disc' && nid ? nid.slice(`disc:${targetId}:`.length) : '';
+      const reply = replyId && topic && Array.from(topic.querySelectorAll('[data-comment-id]')).find(node => node.dataset.commentId === replyId);
+      const el = reply || topic;
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.classList.add('is-flash');
-        setTimeout(() => el.classList.remove('is-flash'), 1800);
+        topic.classList.add('is-flash');
+        setTimeout(() => topic.classList.remove('is-flash'), 1800);
       }
     },
     openChangePassword() {

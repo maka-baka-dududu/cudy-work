@@ -886,6 +886,10 @@ function field(raw,dictionary){
  const found=parts.map(v=>dictionary.get(keyOf(v)));
  if(found.length&&found[0]&&found.every(v=>v===found[0]))return found[0];
 }
+function numericValue(key,value,dictionary=names){
+ const tagged=value.normalize('NFKC').match(/^([^:=]{1,55})\s*[:=]\s*(.+)$/);
+ return tagged&&field(tagged[1],dictionary)===key?tagged[2]:value;
+}
 function num(v){
  const s=tidy(v).replace(/^(?:USD|EUR|CNY|RMB|US\$|\$|€|¥)\s*/,'').replace(units,'').trim();
  if(!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(s))return null;
@@ -903,7 +907,7 @@ function norm(k,v){
  if(k==='HS编码')return s.replace(/[ .]/g,'');
  if(k.endsWith('日期'))return s.replace(/^(\d{4})[年./-](\d\d?)[月./-](\d\d?)日?$/,(_,y,m,d)=>y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0'));
  if(numericFields.has(k)){
-  const n=num(s);
+  const n=num(numericValue(k,s));
   return n===null?s:String(cleanNumber(n));
  }
  return s;
@@ -961,9 +965,13 @@ function parseDoc(text,dictionary=names){
    return;
   }
   const total=/^(?:grand\s*total|total|合计|总计|共计)\s*[:：]?\s*$/i.test(cells.find(Boolean)||'');
-  if(header&&(total||header.some((k,j)=>['数量','金额','毛重','净重','箱数','单价','体积'].includes(k)&&num(cells[j]||'')!==null)&&!cols[0])){
+  if(header&&(total||header.some((k,j)=>numericFields.has(k)&&num(numericValue(k,cells[j]||'',dictionary))!==null)&&!cols[0])){
    if(cells.length>header.length)ignored.push(loc+' 未参与核对的附加列 '+cells.slice(header.length).join(' / ').slice(0,80));
-   const r={};header.forEach((k,j)=>{if(k&&cells[j]&&!/^(?:total|合计|总计|共计|grand total):?$/i.test(cells[j]))r[k]=cells[j]});
+   const r={};header.forEach((k,j)=>{
+    if(!k||!cells[j]||/^(?:total|合计|总计|共计|grand total):?$/i.test(cells[j]))return;
+    r[k]=numericFields.has(k)?numericValue(k,cells[j],dictionary):cells[j];
+    if(k==='单价'||k==='金额')currency(cells[j]);
+   });
    let id=total?'':tidy(r.型号||'');
    if(!total&&!id&&r.品名){
     const codes=tidy(r.品名).split(/[\s,，;()]+/).filter(x=>/^(?=[A-Z0-9._-]*\d)[A-Z][A-Z0-9._-]{2,}$/.test(x)&&!/^(?:WIFI|USB|CAT|DDR|RJ|IEEE|IP)\d/.test(x));
@@ -1060,7 +1068,8 @@ function extractBatch(text,dictionary=names){
  let kind='';
  function put(k,value,loc){
   if(value==null||!String(value).trim())return;
-  const key=k.split(' · ').at(-1), raw=String(value).trim();
+  const key=k.split(' · ').at(-1);
+  const raw=numericFields.has(key)?numericValue(key,String(value).trim(),dictionary):String(value).trim();
   const n=numericFields.has(key)?num(raw):null;
   const val=n!==null&&/^[-\d.]+$/.test(raw)?String(cleanNumber(n)):raw,list=data.get(k)||[];
   if(!list.some(x=>norm(k.split(' · ').at(-1),x.val)===norm(k.split(' · ').at(-1),val)))list.push({val,loc});
@@ -1176,14 +1185,14 @@ function extractBatch(text,dictionary=names){
   if(head){
    const col=re=>head.c.findIndex(x=>re.test(x));
    const q=head.c.findIndex(x=>field(x,dictionary)==='数量'&&!/CTN|每箱/i.test(x)),m=marks?col(/^marks$/i):ci?col(/^(item|商品|货品)$/i):col(/^unit\/ctn$/i)-2;
-   const amt=head.c.findIndex(x=>field(x,dictionary)==='金额'),boxes=col(/^ctns$/i),cb=col(/^cbm$/i),dim=col(/^measurements?$/i);
+   const amt=head.c.findIndex(x=>field(x,dictionary)==='金额'),unit=head.c.findIndex(x=>field(x,dictionary)==='单价'),boxes=col(/^ctns$/i),cb=col(/^cbm$/i),dim=col(/^measurements?$/i);
    if(q>=0&&m>=0&&(ci?amt>=0:boxes>=0)){
     const models=new Map(),start=records.indexOf(head)+1;
     let last='',extras=0,fees=0,paid=0,free=0,total,cartons=0,productBoxes=0,productUnits=0;
     for(const row of records.slice(start)){
      const {c,loc}=row;
      if(c.some(x=>/^total(?:\s+USD)?\s*:?$/i.test(x))){total=row;break}
-     const qty=num(c[q]||''),amount=num(c[amt]||''),count=num(c[boxes]||'');
+     const qty=num(numericValue('数量',c[q]||'',dictionary)),amount=num(numericValue('金额',c[amt]||'',dictionary)),count=num(c[boxes]||'');
      const label=tidy(c[m]||''),gift=/^F\.?O\.?C\.?$/i.test(c[amt]||'');
      if(!ci&&!label&&models.size&&qty!==null&&count!==null&&c.slice(0,boxes).every(x=>!x)
         &&(count===cartons||qty===productUnits+extras)&&!records.slice(records.indexOf(row)+1).some(r=>num(r.c[q]||'')!==null)){
@@ -1196,7 +1205,7 @@ function extractBatch(text,dictionary=names){
      if(!last||(!label&&!gift)){warnings.push(loc+' 无法确认型号归属');continue}
      if(ci&&!gift&&amount!==null){
       paid+=amount;
-      const price=num(c[head.c.findIndex(x=>field(x,dictionary)==='单价')]||'');
+      const price=num(numericValue('单价',c[unit]||'',dictionary));
       if(price!==null){
        const ok=Math.abs(price*qty-amount)<=.005001;
        checks.push({label:'数量 × 单价',loc,ok});
@@ -1204,6 +1213,7 @@ function extractBatch(text,dictionary=names){
       }
      }
      if(last==='配件'){extras+=qty;continue}
+     if(ci&&!gift&&unit>=0&&num(numericValue('单价',c[unit]||'',dictionary))!==null)put(last+' · 单价',c[unit],loc);
      productUnits+=qty;
      if(count>0)productBoxes+=count;
      const item=models.get(last)||{n:0,loc:[],paid:0};
@@ -1235,10 +1245,14 @@ function extractBatch(text,dictionary=names){
      }
      put('明细型号清单',[...models.keys()].sort().join(' / '),loc);
      put('数量',units,loc);
+     if(ci&&models.size===1){
+      const prices=data.get(models.keys().next().value+' · 单价')||[];
+      for(const {val,loc} of prices)put('单价',val,loc);
+     }
      if(extras)put('配件数量',extras,loc);
      if(ci){
       put('赠品台数',free,loc);put('费用合计',fees,loc);put('货款合计',paid,loc);
-      const sum=num(total?.c[amt]||'');
+      const sum=num(numericValue('金额',total?.c[amt]||'',dictionary));
       put('金额',sum,total?.loc);
       const ok=sum!==null&&Math.abs(sum-paid-fees)<=.005001;
       if(sum!==null)checks.push({label:'金额合计',loc:total?.loc||loc,ok});
