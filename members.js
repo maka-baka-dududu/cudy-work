@@ -89,20 +89,21 @@ async function restore(enter,guest){
  prefetchedData={user:session.user,sid:session.sid,sha:snapSha,promise:p};
  try{await start(session,enter);return true}catch{forget();return false}
 }
-function login(host,enter,guest,mode='normal',name=''){
- const first=mode==='first',reset=mode==='reset';
+function login(host,enter,guest,mode='normal',name='',prefillTemp=''){
+ const first=mode==='first',reset=mode==='reset',autoFirst=first&&!!prefillTemp;
  host.innerHTML=`<main class="login-shell"><form id="loginForm" class="login-card">
- <span class="login-badge">Cudy · ODM</span><h1>${reset?'重置成员密码':first?'设置个人密码':'Cudy ODM部门工作台'}</h1>
- <p>${reset?'仅限管理员。重置后旧密码和所有会话失效，个人项目保留。':first?'请输入管理员给你的临时密码，再设置个人密码。':'团队成员请用英文名和个人密码登录。访客请输入访客密码，称呼可以留空。'}</p>
- <label>${mode==='normal'?'姓名 / 访客称呼':'英文名'}<input name="name" autocomplete="username" maxlength="30" value="${esc(name)}" placeholder="${mode==='normal'?'团队成员填英文名；访客可填昵称或留空':'例如 Louie'}" ${mode==='normal'?'':'required'}></label>
- <label>${reset?'管理员密码':first?'临时密码':'密码'}<input name="password" type="password" autocomplete="${reset?'off':'current-password'}" required></label>
+ <span class="login-badge">Cudy · ODM</span><h1>${reset?'重置成员密码':autoFirst?'首次登录 · 设置个人密码':first?'设置个人密码':'Cudy ODM部门工作台'}</h1>
+ <p>${reset?'仅限管理员。重置后旧密码和所有会话失效，个人项目保留。':autoFirst?`临时密码已验证通过（${esc(name)}），请设置自己的个人密码后直接进入工作台。`:first?'请输入管理员给你的临时密码，再设置个人密码。':'团队成员请用英文名和个人密码（首次可直接输临时密码）登录。访客请输入访客密码，称呼可以留空。'}</p>
+ ${autoFirst?`<input type="hidden" name="name" value="${esc(name)}"><input type="hidden" name="password" value="${esc(prefillTemp)}">`:`<label>${mode==='normal'?'姓名 / 访客称呼':'英文名'}<input name="name" autocomplete="username" maxlength="30" value="${esc(name)}" placeholder="${mode==='normal'?'团队成员填英文名；访客可填昵称或留空':'例如 Louie'}" ${mode==='normal'?'':'required'}></label>
+ <label>${reset?'管理员密码':first?'临时密码':'密码'}<input name="password" type="password" autocomplete="${reset?'off':'current-password'}" required></label>`}
  ${first?'<label>新密码<input type="password" autocomplete="new-password" name="next" required></label><label>确认新密码<input type="password" name="repeat" required autocomplete="new-password"></label>':''}
  <div class="login-err" role="status"></div>
- <button class="primary" type="submit">${reset?'生成临时密码':first?'确认改密并登录':'进入工作台'}</button>
+ <button class="primary" type="submit">${reset?'生成临时密码':first?'确认改密并进入工作台':'进入工作台'}</button>
  <div class="mb-links">${mode==='normal'?'<button type="button" data-mode="first">首次登录 / 重置后</button><button type="button" data-mode="reset">管理员重置</button>':'<button type="button" data-mode="normal">← 返回登录</button>'}</div></form></main>`;
  const f=host.querySelector('form'),msg=f.querySelector('[role=status]');
  const change=m=>login(host,enter,guest,m,f.elements.namedItem('name').value.trim());
  f.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>change(b.dataset.mode));
+ if(autoFirst)f.elements.namedItem('next')?.focus();
  f.onsubmit=async e=>{
   e.preventDefault();
   const d=Object.fromEntries(new FormData(f)),user=d.name.trim();
@@ -119,9 +120,17 @@ function login(host,enter,guest,mode='normal',name=''){
     let memberError=null;
     if(memberFormat){
      let member;
-     try{member=await call(user,'login',await derive(user,d.password))}
+     const trimmedPass=d.password.trim();
+     const tempCandidate=/^[0-9a-f]{20}$/.test(trimmedPass)?trimmedPass:'';
+     const payload=await derive(user,d.password);
+     if(tempCandidate)payload.initial=tempCandidate;
+     try{member=await call(user,'login',payload)}
      catch(error){if(error.status!==403)throw error;memberError=error}
      if(member){
+      if(member.needsActivation===true&&tempCandidate){
+       login(host,enter,guest,'first',member.user||user,tempCandidate);
+       return;
+      }
       if(!member.sid||!member.user)throw Error('请用个人密码登录或点「首次登录」。');
       await start(member,enter);return;
      }
@@ -129,7 +138,7 @@ function login(host,enter,guest,mode='normal',name=''){
     const {proof}=await derive('guest',d.password);
     let result;
     try{result=await call('guest','login',{name:user,proof})}
-    catch(error){throw (error.status===403&&memberError&&memberError.message.includes('首次登录'))?memberError:error}
+    catch(error){throw (error.status===403&&memberError&&(memberError.message.includes('首次')||memberError.message.includes('临时密码')))?memberError:error}
     if(result.guest!==true||!result.sid)throw Error('访客登录失败');
     forget();visitor={guest:true,sid:result.sid};
     try{sessionStorage.setItem(cache,JSON.stringify(visitor))}catch{}
@@ -141,9 +150,10 @@ function login(host,enter,guest,mode='normal',name=''){
     f.querySelector('[name=password]').value='';
     msg.textContent='请私下转交 '+user+'，24 小时内仅可使用一次。临时密码为 '+temp;btn.hidden=true;f.querySelector('[name=name]').readOnly=true;return;
    }
-   if(d.next!==d.repeat||!d.next.trim()||d.next===d.password)throw Error('新密码不能为空，两次输入需一致，且不能沿用临时密码');
+   const initialPass=d.password.trim();
+   if(d.next!==d.repeat||!d.next.trim()||d.next===initialPass)throw Error('新密码不能为空，两次输入需一致，且不能沿用临时密码');
    const {proof}=await derive(user,d.next);
-   const result=await call(user,'activate',{proof,initial:d.password});
+   const result=await call(user,'activate',{proof,initial:initialPass});
    msg.textContent='已改密，正在登录。如连接中断，请使用新密码登录。';
    await start(result,enter);
   }catch(error){msg.textContent=error?.network?error.message:error?.name==='TimeoutError'?'账号服务响应超时，请重试。':(error?.message||'账号服务连接失败，请重试。')}
