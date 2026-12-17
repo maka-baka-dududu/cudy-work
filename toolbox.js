@@ -910,7 +910,7 @@ function norm(k,v){
 }
 function parseDoc(text,dictionary=names){
  const data=new Map(),warnings=[],ignored=[],rows=[],money=new Set(),checks=[];
- let section='',header=null;
+ let section='',pageRow=0,header=null;
  const add=(key,val,loc)=>{
   if(!val)return;
   if(!data.has(key))data.set(key,[]);
@@ -929,9 +929,10 @@ function parseDoc(text,dictionary=names){
  };
  const lines=text.split(/\r?\n/);
  lines.forEach((line,i)=>{
-  if(/^【.*】$/.test(line)){section=line;header=null;return}
-  const loc=section+(line.match(/^\[\d+\]/)?.[0]||'行 '+(i+1));
+  if(/^【.*】$/.test(line)){section=line;pageRow=0;header=null;return}
   const s=line.replace(/^\[\d+\] /,'').normalize('NFKC').trimEnd();if(!s.trim())return;
+  pageRow++;
+  const loc=section+(line.match(/^\[\d+\]/)?.[0]||'行 '+(/^【第 \d+ 页】$/.test(section)?pageRow:i+1));
   const singlePair=!s.includes('\t')&&s.trim().match(/^(.{1,55}?)\s*[:=]\s*(.+)$/);
   if(singlePair&&field(singlePair[1],dictionary)){
    const key=field(singlePair[1],dictionary);
@@ -954,7 +955,7 @@ function parseDoc(text,dictionary=names){
     const totals=indexes.filter(j=>/TOTAL|总计|合计|总数|总重/i.test(cells[j]));
     const keep=totals.length===1?totals[0]:-1;
     for(const j of indexes)if(j!==keep)header[j]=undefined;
-    if(keep<0)warnings.push(loc+' '+key+' 有多列，已继续核对其他字段');
+    if(keep<0)warnings.push(loc+' 发现多列可解释为「'+key+'」（'+indexes.map(j=>cells[j]).join('、')+'），无法确定该选哪一列。其他字段继续核对。请查看原文确认各列含义。');
    }
    cells.forEach((c,j)=>{if(['单价','金额'].includes(cols[j]))currency(c)});
    return;
@@ -980,10 +981,12 @@ function parseDoc(text,dictionary=names){
     header=null;return;
    }
    if(!total&&!id){
-    warnings.push(loc+' 缺少独立型号，仅参与整单合计，未逐项匹配');
+    const values=['数量','箱数','单价','金额','毛重','净重','体积'].flatMap(k=>num(r[k]||'')===null?[]:[k+' '+r[k]]);
+    const detail=values.length?'读到'+values.join('、')+'，但':'';
+    warnings.push(loc+' '+detail+'无法确认这行属于哪个型号。可读取的数值用于整张单据的合计验算，按型号和其他文件对照时会跳过这行。请查看原文，确认这行是上一项的续行、合并单元格，还是型号漏填。');
     ignored.push(loc+' '+s.slice(0,120));rows.push(r);check(r,loc);return;
    }
-   if(!total&&header.includes('数量')&&num(r.数量||'')===null)warnings.push(loc+' 数量为空或单位无法识别');
+   if(!total&&header.includes('数量')&&num(r.数量||'')===null)warnings.push(loc+' '+(id?'型号 '+id+' 的':'这一行的')+(r.数量?'数量「'+r.数量+'」无法读成数值':'数量栏为空')+'，请查看原文确认数量和单位。');
    if(!total&&!r.数量&&header.includes('数量'))ignored.push(loc+' '+s.slice(0,120));
    if(!total){
     rows.push(r);
@@ -1639,7 +1642,7 @@ function docs(el){
    ${g.name==='运输委托书'?'<p>柜量、货物及委托报关金额单独列示。</p>':g.name==='待配对'?'<p class="ot-warn">无法确定文件对应的出货批次。可在文件旁选择对应发票，或切换为全部比较。</p>':g.files.length===1?'<p>本组只有一份，暂未跨文件核对。可继续添加同票单据。</p>':g.diff.length?table(g.diff):g.same.length?'<p>已匹配的共同字段未见差异。请查看下方核对范围。</p>':'<p class="ot-warn">没有可直接比较的共同字段，请检查表头。</p>'}
    ${g.review.length?`<details${g.name==='运输委托书'?' open':''}><summary>${g.name==='运输委托书'||g.files.length===1?'读取字段':'单独出现、未配对或多值的字段'}（${g.review.length}）</summary>${table(g.review)}</details>`:''}
    ${g.same.length?`<details><summary>一致字段（${g.same.length}）</summary>${table(g.same)}</details>`:''}</section>`).join('')}
-   ${issues.length?`<details class="au-warn"><summary>识别提示（${issues.length}）</summary>${issues.slice(0,100).map(w=>`<div class="au-source-origin">${esc(w.text)} <button type="button" class="au-original-link" data-source="${w.file.index}" data-location="${esc(w.location)}">查看原文</button></div>`).join('')}${issues.length>100?'仅显示前 100 条，请分批核对。':''}</details>`:''}
+   ${issues.length?`<details class="au-warn" ${issues.length<=2?'open':''}><summary>需要核对的地方（${issues.length}）</summary>${issues.slice(0,100).map(w=>`<div class="au-source-origin">${esc(w.text)} <button type="button" class="au-original-link" data-source="${w.file.index}" data-location="${esc(w.location)}">查看原文</button></div>`).join('')}${issues.length>100?'仅显示前 100 条，请分批核对。':''}</details>`:''}
    <details><summary>单据原文（${parsed.length} 份）</summary>${parsed.map(d=>`<div class="au-source-origin au-source-file"><span>${esc(d.name)}</span><button type="button" class="au-original-link" data-source="${d.index}">查看原文</button></div>`).join('')}</details>`;
  }
  async function add(selection){
