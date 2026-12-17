@@ -15,3 +15,14 @@ assert(compare(121).diff.some(modelAmount));
 assert(compare(120,'EUR').review.some(modelAmount));
 assert(!compare(120,'USD','Y').same.some(modelAmount));
 assert.equal(reconcile([invoice,{...invoice,id:'INV-1-1'}]).length,2);
+
+const single=(id,extra={})=>({...file({数量:10,单价:12,金额:120,币种:'USD',
+ [id+' · 数量']:10,[id+' · 单价']:12,[id+' · 金额']:120,...extra}),kind:'商业发票'});
+const paired=extra=>reconcile([single('A'),single('B',{HS编码:'123456',...extra})])[0];
+assert.equal(paired().same.filter(r=>r.k.includes('↔')).length,3);
+assert.deepEqual(paired().review,[]);
+for(const extra of [{币种:'EUR'},{数量:11,'B · 数量':11},{单价:13,'B · 单价':13},
+ {金额:121,'B · 金额':121},{'C · 数量':1},{'B · 金额':119}]){
+ assert(!paired(extra).alias);
+ assert(paired(extra).review.some(r=>r.k==='A · 金额'));
+}

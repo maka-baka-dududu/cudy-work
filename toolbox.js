@@ -1442,6 +1442,31 @@ function auditDisplayValue(file,key,value){
  if(currency?.length!==1||!['金额','货款','单价','货款合计','费用合计'].includes(key.split(' · ').at(-1))||!/^[-\d,.]+$/.test(value))return value;
  return currency[0].val+' '+value;
 }
+// A shipment-local match only. Never infer a reusable SKU mapping from prices.
+function shipmentAlias(files){
+ if(!files[0]?.id||files.some(f=>f.id!==files[0].id))return '';
+ const roles=[new Set(),new Set()],all=new Set();
+ let signature='';
+ for(const {data,kind} of files){
+  const one=k=>data.get(k)?.length===1?data.get(k)[0].val:'';
+  const models=new Set([...data.keys()].filter(k=>/ · (数量|单价|金额|货款)$/.test(k)).map(k=>k.split(' · ')[0]));
+  if(models.size>1||['明细型号清单','料号 / 型号'].some(k=>data.has(k)&&(!one(k)||one(k).includes(' / '))))return '';
+  const model=[...models][0];
+  for(const id of [model,one('明细型号清单'),one('料号 / 型号')].filter(Boolean))all.add(id);
+  const customs=data.has('HS编码')||data.has('申报净重');
+  if(!customs&&kind!=='商业发票')continue;
+  if(!model||!one('币种'))return '';
+  const values=['数量','单价','金额'].map(k=>num(one(model+' · '+k)));
+  if(values.some((v,i)=>!(v>0)||v!==num(one(['数量','单价','金额'][i]))))return '';
+  const key=JSON.stringify([tidy(one('币种')),...values]);
+  if(signature&&key!==signature)return '';
+  signature=key;
+  roles[Number(customs)].add(model);
+ }
+ if(all.size!==2||roles.some(r=>r.size!==1))return '';
+ const [a,b]=roles.map(r=>[...r][0]);
+ return a===b?'':[a,b];
+}
 function reconcile(items,force=false){
  const groups=new Map(),ids=[...new Set(items.map(x=>x.id).filter(Boolean))];
  const combined=ids.filter(id=>id.includes(' & '));
@@ -1472,6 +1497,12 @@ function reconcile(items,force=false){
    if(!other||other.some(x=>lines.some(y=>x.f===y.f)))continue;
    fields.set(amount,[...lines,...other]);
    fields.delete(key);
+  }
+  const alias=name!=='待配对'&&shipmentAlias(files);
+  if(alias)for(const field of ['数量','单价','金额']){
+   const keys=alias.map(id=>id+' · '+field);
+   fields.set(alias.join(' ↔ ')+' · '+field,keys.flatMap(k=>fields.get(k)));
+   keys.forEach(k=>fields.delete(k));
   }
   // Resolve scope after grouping so sheet order and file boundaries do not affect the comparison.
   const declared=fields.get('申报净重'),packed=fields.get('净重');
@@ -1522,7 +1553,7 @@ function reconcile(items,force=false){
    }
    target.push({k,entries});
   }
-  return {name,files,diff,same,review,info};
+  return {name,files,diff,same,review,info,alias};
  });
 }
 function docs(el){
@@ -1713,6 +1744,7 @@ function docs(el){
    const accountMismatch=diff.some(row=>row.k==='收款账号');
    return `<section class="au-group au-ticket">
     <h3>${esc(name)} · ${documents.length} 份</h3><small>${documents.map(d=>esc(d.name)).join('　')}</small>
+    ${group.alias?`<p>本票型号关联　${esc(group.alias.join(' ↔ '))}（数量、币种、单价和总金额一致，仅本票适用）</p>`:''}
     <details class="au-ticket-diff" open>
       <summary>差异（${diff.length} 项）</summary>
       ${accountMismatch?'<p class="ot-fail">收款账号不同，请暂停付款并通过已知渠道确认。</p>':''}
