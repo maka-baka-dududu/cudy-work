@@ -1392,6 +1392,34 @@ function extractBatch(text,dictionary=names){
 }
 function batch(inputs,dictionary=names){return inputs.map(text=>extractBatch(text,dictionary))}
 
+function auditDocumentType(file, location=''){
+ const name = file.name||'';
+ if(file.kind==='运输委托书')return file.kind;
+ if(/报关|CUSTOMS|DECLARATION/i.test(name))return '报关资料';
+ if(/装箱单|箱单|PACKING\s*LIST|【PL】|\bP\.?\s*L\.?(?=[\s(.]|$)/i.test(name+' '+location))return '装箱单（PL）';
+ if(/形式发票|PRO\s*FORMA\s*INVOICE|【PI】|\bP\.?\s*I\.?(?=[\s(.]|$)/i.test(name+' '+location))return '形式发票（PI）';
+ if(/采购订单|PURCHASE\s*ORDER|【PO】|\bP\.?\s*O\.?(?=[\s(.]|$)/i.test(name+' '+location))return '采购订单（PO）';
+ if(file.kind==='商业发票'||/COMMERCIAL\s*INVOICE|商业发票|【CI】|\bC\.?\s*I\.?(?=[\s(.]|$)/i.test(name+' '+location))return '商业发票（CI）';
+ if(/订单要求/.test(name))return '订单要求表';
+ return '单据';
+}
+
+function auditSourceLocation(loc){
+ return String(loc||'').replace(/【(?!第 \d+ 页】)(?:工作表 )?([^】]+)】\s*\[(\d+)\]/g,'工作表 $1 · 第 $2 行')
+  .replace(/【(第 \d+ 页)】\s*行 (\d+)/g,'$1 · 第 $2 行');
+}
+
+const auditFieldLabels={
+ 订单号:'采购订单号（PO）', 发票号:'发票号', 金额:'列示总金额', 货款:'该型号货款合计',
+ 货款合计:'整单货款合计', 赠品台数:'赠品台数', 费用合计:'发票另列费用合计',
+ 表列总件数:'单据列示总件数'
+};
+function auditFieldLabel(key){
+ const parts=key.split(' · '),field=parts.pop();
+ const label=parts.length&&field==='金额'?'该型号金额':auditFieldLabels[field]||field;
+ return parts.length?label+'（'+parts.join(' · ')+'）':label;
+}
+
 function reconcile(items,force=false){
  const groups=new Map(),ids=[...new Set(items.map(x=>x.id).filter(Boolean))];
  const combined=ids.filter(id=>id.includes(' & '));
@@ -1463,7 +1491,7 @@ function docs(el){
   const file=files[Number(button.dataset.source)];
   if(!file)return;
   const old=out.querySelector('.au-source');
-  const host=button.closest('.au-invoices .ot-table')||button.closest('.au-source-origin');
+  const host=button.closest('.au-invoices .ot-table,.au-review-table')||button.closest('.au-source-origin');
   const sourceId=button.dataset.source+'|'+(button.dataset.location||'');
   const closed=old?.previousElementSibling===host&&old.dataset.sourceId===sourceId;
   old?.remove();
@@ -1628,8 +1656,45 @@ function docs(el){
   status.textContent=unread?`已读取 ${parsed.length} / ${files.length} 份。请展开「本次单据」查看尚未读取的文件。`:'';
   if(unread||pending)filePanel.open=true;
   if(!parsed.length)return;
+  function sourceLink(file,loc){
+   return `<button type="button" class="au-original-link" data-source="${file.index}" data-location="${esc(loc)}">查看原文</button>`;
+  }
   function table(rows){
-   return `<div class="ot-table"><table><thead><tr><th>字段</th><th>识别值</th><th>文件及位置</th></tr></thead><tbody>${rows.slice(0,500).map(({k,entries})=>`<tr><th>${esc(k)}</th><td colspan="2">${entries.flatMap(({f,v})=>v.map(x=>`<div class="au-pair au-source-origin"><b>${esc(x.val)}</b><div><small>${esc(f.name)} · ${esc(x.loc)}</small><button type="button" class="au-original-link" data-source="${f.index}" data-location="${esc(x.loc)}">查看原文</button></div></div>`)).join('')}</td></tr>`).join('')}</tbody></table>${rows.length>500?'只展示前 500 项，请按票拆分核对。':''}</div>`;
+   return `<div class="ot-table"><table><thead><tr><th>字段</th><th>识别值</th><th>单据及原文位置</th></tr></thead><tbody>${rows.slice(0,500).map(({k,entries})=>`<tr><th>${esc(auditFieldLabel(k))}</th><td colspan="2">${entries.flatMap(({f,v})=>v.map(x=>`<div class="au-pair au-source-origin"><b>${esc(x.val)}</b><div><b class="au-doc-type">${esc(auditDocumentType(f,x.loc))}</b><small>${esc(f.name)} · ${esc(auditSourceLocation(x.loc))}</small>${sourceLink(f,x.loc)}</div></div>`)).join('')}</td></tr>`).join('')}</tbody></table>${rows.length>500?'只展示前 500 项，请按票拆分核对。':''}</div>`;
+  }
+  function reviewTable(group){
+   const computed={
+    货款:'把该型号的发票明细金额相加。',
+    货款合计:'把全部型号的发票货款相加。',
+    赠品台数:'按发票标为赠品（FOC）的明细统计。',
+    费用合计:'按发票单独列出的费用汇总。'
+   };
+   function reason(k,entries,v){
+    const field=k.split(' · ').at(-1);
+    const note=computed[field]||'';
+    if(v.length>1)return {label:'同一单据有多个值',text:'请根据原文确认适用的明细或合计。'};
+    if(group.name==='待配对')return {label:'待确认出货批次',text:'请在「本次单据」选择对应的发票号，再核对这一字段。'};
+    if(group.name==='运输委托书')return {label:'委托书列示值',text:'用于确认拖车或委托报关信息。'};
+    const missing=group.files.filter(doc=>!entries.some(entry=>entry.f===doc));
+    if(note){
+     const zero=num(v[0].val)===0;
+     const zeroNote=zero&&field==='赠品台数'?'本次未读到标为赠品的明细。':
+      zero&&field==='费用合计'?'本次未读到单列费用。':'';
+     return {label:'按单据明细计算',text:note+zeroNote};
+    }
+    if(group.files.length===1)return {label:'本票仅上传一份单据',text:'这是从本文件读到的值。如需对照，请添加同票单据。'};
+    if(missing.length)return {label:'其他单据未读到同一字段',text:'未读到此字段的文件 '+missing.map(doc=>auditDocumentType(doc)+' '+doc.name).join('；')+'。'};
+    return {label:'同组存在多个值',text:'请先核对列有多个值的单据原文，确认对应关系。'};
+   }
+   const items=group.review.flatMap(({k,entries})=>entries.map(({f,v})=>{
+    const info=reason(k,entries,v), currency=f.data.get('币种')?.[0]?.val||'';
+    const field=k.split(' · ').at(-1);
+    const money=currency&&['货款','货款合计','费用合计','金额','单价'].includes(field);
+    return `<tr><td><b>${esc(auditDocumentType(f,v[0].loc))}</b><small>${esc(f.name)}</small></td><th scope="row">${esc(auditFieldLabel(k))}</th>
+     <td>${v.map(x=>`<div class="au-source-origin"><b>${esc(money&&num(x.val)!==null&&!/[A-Z¥$€]/i.test(x.val)?currency+' '+x.val:x.val)}${field==='赠品台数'?' 台':''}</b><small>${esc(auditSourceLocation(x.loc))}</small>${sourceLink(f,x.loc)}</div>`).join('')}</td>
+     <td><b>${esc(info.label)}</b><small>${esc(info.text)}</small></td></tr>`;
+   }));
+   return `<div class="ot-table au-review-table"><table><thead><tr><th>来源单据</th><th>具体字段</th><th>读到的值和位置</th><th>核对说明</th></tr></thead><tbody>${items.slice(0,500).join('')}</tbody></table>${items.length>500?'只展示前 500 条，请按票拆分核对。':''}</div>`;
   }
   const matched=groups.reduce((n,g)=>n+g.same.length,0);
   const review=groups.reduce((n,g)=>n+(g.name==='运输委托书'||g.files.length===1&&g.files[0].checks.length&&g.name!=='待配对'?0:g.review.length),0);
@@ -1667,7 +1732,7 @@ function docs(el){
   ${groups.some(g=>g.diff.some(x=>x.k==='收款账号'))?'<p class="ot-fail">收款账号不同，请暂停付款并通过已知渠道确认。</p>':''}
   ${groups.sort((a,b)=>b.diff.length-a.diff.length).map(g=>`<section class="au-group"><h3>${esc(g.name)} · ${g.files.length} 份</h3><small>${g.files.map(f=>esc(f.name)).join('　')}</small>
    ${g.name==='运输委托书'?'<p>柜量、货物及委托报关金额单独列示。</p>':g.name==='待配对'?'<p class="ot-warn">无法确定文件对应的出货批次。可在文件旁选择对应发票，或切换为全部比较。</p>':g.files.length===1?'<p>本组只有一份，暂未跨文件核对。可继续添加同票单据。</p>':g.diff.length?table(g.diff):g.same.length?'<p>已匹配的共同字段未见差异。请查看下方核对范围。</p>':'<p class="ot-warn">没有可直接比较的共同字段，请检查表头。</p>'}
-   ${g.review.length?`<details${g.name==='运输委托书'?' open':''}><summary>${g.name==='运输委托书'||g.files.length===1?'读取字段':'单独出现、未配对或多值的字段'}（${g.review.length}）</summary>${table(g.review)}</details>`:''}
+   ${g.review.length?`<details${g.name==='运输委托书'?' open':''}><summary>${g.files.length===1||g.name==='运输委托书'?'本单据读取结果':'未能直接对照的字段'}（${g.review.length} 项）</summary>${reviewTable(g)}</details>`:''}
    ${g.same.length?`<details><summary>一致字段（${g.same.length}）</summary>${table(g.same)}</details>`:''}</section>`).join('')}
    ${issues.length?`<details class="au-warn" ${issues.length<=2?'open':''}><summary>需要核对的地方（${issues.length}）</summary>${issues.slice(0,100).map(w=>`<div class="au-source-origin">${esc(w.text)} <button type="button" class="au-original-link" data-source="${w.file.index}" data-location="${esc(w.location)}">查看原文</button></div>`).join('')}${issues.length>100?'仅显示前 100 条，请分批核对。':''}</details>`:''}
    <details><summary>单据原文（${parsed.length} 份）</summary>${parsed.map(d=>`<div class="au-source-origin au-source-file"><span>${esc(d.name)}</span><button type="button" class="au-original-link" data-source="${d.index}">查看原文</button></div>`).join('')}</details>`;
