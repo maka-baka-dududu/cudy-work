@@ -301,6 +301,13 @@ dialog:has(.odm-tools){padding:14px}
 .audit .au-group{padding:13px 14px;border:1px solid var(--line);border-radius:12px}
 .audit .au-group p{margin:.55em 0}
 .audit .au-group details:last-child{border:0;padding-bottom:0}
+.audit .au-ticket>h3{font-size:18px;overflow-wrap:anywhere}
+.audit .au-ticket>details{padding:10px 0}
+.audit .au-ticket>details>summary{font-weight:700}
+.audit .au-ticket-diff>summary{color:#9a4115}
+.audit .au-ticket-notes{margin:8px 0;padding-left:22px}
+.audit .au-ticket-notes li{margin:5px 0}
+:root[data-mode="dark"] .audit .au-ticket-diff>summary{color:#ffbc98}
 .audit .au-workspace{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start}
 .audit .au-workspace [data-clear]{margin-top:8px;font-size:12px}
 .audit .au-help label{margin-top:10px}

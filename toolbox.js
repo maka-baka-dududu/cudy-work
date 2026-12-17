@@ -1383,7 +1383,7 @@ function extractBatch(text,dictionary=names){
  }
  for(const [k,v] of data)if(v.length>1)warnings.push(k+' 存在多个值，请检查原文');
  if(!data.size&&!warnings.length)warnings.push('未识别到可核对字段');
- const inv=data.get('发票号')||[];
+ const inv=data.get('发票号')||data.get('形式发票号')||[];
  if(data.has('申报净重')&&data.has('净重')){
   const delta=num(data.get('净重')[0].val)-num(data.get('申报净重')[0].val);
   if(Math.abs(delta)>.00001)warnings.push('装箱净重与申报净重相差 '+Math.abs(delta).toFixed(3)+' kg，请确认配件是否计入');
@@ -1712,10 +1712,10 @@ function docs(el){
   const invoices=parsed.filter(d=>d.kind==='商业发票');
   const invoicesWithIssues=invoices.filter(d=>d.checks.some(check=>!check.ok));
   const fieldValue=(d,field)=>d.data.get(field)?.length===1?d.data.get(field)[0]:null;
-  const invoiceSummary=invoices.length?`<section class="au-group au-invoices">
-    <h3>商业发票自检</h3><small>逐张验算数量 × 单价及明细合计。不同发票号各自核对。</small>
+  const invoiceSummary=groupInvoices=>groupInvoices.length?`<details class="au-invoices">
+    <summary>商业发票自检（${groupInvoices.length} 份）</summary><small>逐张验算数量 × 单价及明细合计。</small>
     <div class="ot-table"><table><thead><tr><th>发票号</th><th>料号 / 型号</th><th>数量</th><th>发票金额</th><th>自检结果</th></tr></thead><tbody>
-    ${invoices.map(d=>{
+    ${groupInvoices.map(d=>{
      const total=fieldValue(d,'金额'), currency=fieldValue(d,'币种')?.val||'', errors=d.checks.filter(check=>!check.ok);
      const result=errors.length?`${errors.length} 项异常`:d.checks.length?`${d.checks.length} 项通过`:'未读到可验算的明细';
      return `<tr><th scope="row">${esc(d.id||d.name)}</th>
@@ -1723,7 +1723,31 @@ function docs(el){
       <td>${esc(fieldValue(d,'数量')?.val||'—')}</td>
       <td>${total?esc([currency,total.val].filter(Boolean).join(' ')):'—'}</td>
       <td><div class="au-source-origin"><b class="${errors.length?'ot-fail':''}">${esc(result)}</b> <button type="button" class="au-original-link" data-source="${d.index}" data-location="${esc(errors[0]?.loc||total?.loc||'')}">查看原文</button></div></td></tr>`;
-    }).join('')}</tbody></table></div></section>`:'';
+    }).join('')}</tbody></table></div></details>`:'';
+  function renderAuditGroup(group){
+   const {name,files:documents,diff,review:fields,same}=group;
+   const warnings=issues.filter(issue=>documents.includes(issue.file));
+   const reviewLabel=[fields.length?'未对照字段 '+fields.length+' 项':'',warnings.length?'提示 '+warnings.length+' 条':''].filter(Boolean).join(' · ')||'0 项';
+   const accountMismatch=diff.some(row=>row.k==='收款账号');
+   return `<section class="au-group au-ticket">
+    <h3>${esc(name)} · ${documents.length} 份</h3><small>${documents.map(d=>esc(d.name)).join('　')}</small>
+    <details class="au-ticket-diff" open>
+      <summary>差异（${diff.length} 项）</summary>
+      ${accountMismatch?'<p class="ot-fail">收款账号不同，请暂停付款并通过已知渠道确认。</p>':''}
+      ${diff.length?table(diff):`<p>${name==='待配对'?'请先在「本次单据」选择对应票号。':documents.length<2?'本组只有一份单据，暂未做跨文件对照。':same.length?'已完成对照的字段中，未发现差异。':'本组暂未找到可直接对照的共同字段。'}</p>`}
+    </details>
+    <details class="au-ticket-review"${warnings.length||name==='待配对'?' open':''}>
+      <summary>人工复核（${reviewLabel}）</summary>
+      ${warnings.length?`<ul class="au-ticket-notes">${warnings.slice(0,100).map(w=>`<li class="au-source-origin">${esc(w.text)} ${sourceLink(w.file,w.location)}</li>`).join('')}</ul>${warnings.length>100?'<small>仅显示前 100 条提示，请分批核对。</small>':''}`:''}
+      ${fields.length?reviewTable(group):warnings.length?'':'<p>本组暂无待人工复核的字段。</p>'}
+      ${invoiceSummary(documents.filter(d=>d.kind==='商业发票'))}
+    </details>
+    <details class="au-ticket-same">
+      <summary>一致（${same.length} 项）</summary>
+      ${same.length?table(same):'<p>本组暂无已确认一致的字段。</p>'}
+    </details>
+   </section>`;
+  }
   const totals=[
     [force?'跨文件差异':'组内差异',count,count?'au-flag':''],
     [invoices.length?'发票自检异常':'一致字段',invoices.length?invoicesWithIssues.length:matched,invoicesWithIssues.length?'au-flag':''],
@@ -1735,17 +1759,11 @@ function docs(el){
     <h3 id="au-invoice-alert-title">发票号不一致 · ${distinctInvoices.size} 个不同号码</h3>
     <p>如果这些文件属于同一票出货，请检查是否套用了旧版单据、忘记更新发票号，或传错了文件。后缀（如 -1）也请逐字核对。</p>
     <small>${force?'当前为全部文件对照。确认归属后，可切回按发票号分组。':'正常的分票请按各自的完整发票号核对。'}</small>
-    ${table([{k:'发票号',entries:invoiceEntries}])}
+    <details><summary>查看各文件的发票号 · ${esc([...distinctInvoices].slice(0,4).join('、'))}${distinctInvoices.size>4?' 等':''}</summary>${table([{k:'发票号',entries:invoiceEntries}])}</details>
   </section>`:''}
   <div class="au-summary" role="status">${totals.map(([label,value,style])=>`<div class="${style}"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
-  ${invoiceSummary}
-  ${related.length?`<h3>相关箱单的其他差异</h3><p>以下对照来自型号相同、发票号后缀不同的箱单。</p>${table(related)}`:''}
-  ${groups.some(g=>g.diff.some(x=>x.k==='收款账号'))?'<p class="ot-fail">收款账号不同，请暂停付款并通过已知渠道确认。</p>':''}
-  ${groups.sort((a,b)=>b.diff.length-a.diff.length).map(g=>`<section class="au-group"><h3>${esc(g.name)} · ${g.files.length} 份</h3><small>${g.files.map(f=>esc(f.name)).join('　')}</small>
-   ${g.name==='运输委托书'?'<p>柜量、货物及委托报关金额单独列示。</p>':g.name==='待配对'?'<p class="ot-warn">无法确定文件对应的出货批次。可在文件旁选择对应发票，或切换为全部比较。</p>':g.files.length===1?'<p>本组只有一份，暂未跨文件核对。可继续添加同票单据。</p>':g.diff.length?table(g.diff):g.same.length?'<p>已匹配的共同字段未见差异。请查看下方核对范围。</p>':'<p class="ot-warn">没有可直接比较的共同字段，请检查表头。</p>'}
-   ${g.review.length?`<details${g.name==='运输委托书'?' open':''}><summary>${g.files.length===1||g.name==='运输委托书'?'本单据读取结果':'未能直接对照的字段'}（${g.review.length} 项）</summary>${reviewTable(g)}</details>`:''}
-   ${g.same.length?`<details><summary>一致字段（${g.same.length}）</summary>${table(g.same)}</details>`:''}</section>`).join('')}
-   ${issues.length?`<details class="au-warn" ${issues.length<=2?'open':''}><summary>需要核对的地方（${issues.length}）</summary>${issues.slice(0,100).map(w=>`<div class="au-source-origin">${esc(w.text)} <button type="button" class="au-original-link" data-source="${w.file.index}" data-location="${esc(w.location)}">查看原文</button></div>`).join('')}${issues.length>100?'仅显示前 100 条，请分批核对。':''}</details>`:''}
+  ${groups.map(renderAuditGroup).join('')}
+  ${related.length?`<details class="au-group"><summary>跨票箱单对照（${related.length} 项）</summary><p>以下对照来自型号相同、发票号后缀不同的箱单。</p>${table(related)}</details>`:''}
    <details><summary>单据原文（${parsed.length} 份）</summary>${parsed.map(d=>`<div class="au-source-origin au-source-file"><span>${esc(d.name)}</span><button type="button" class="au-original-link" data-source="${d.index}">查看原文</button></div>`).join('')}</details>`;
  }
  async function add(selection){
