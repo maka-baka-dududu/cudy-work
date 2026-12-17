@@ -304,6 +304,8 @@ dialog:has(.odm-tools){padding:14px}
 .audit .ot-table{margin:10px 0;font-size:13px}
 .audit .ot-table table{min-width:640px}
 .audit .ot-table small{margin:2px 0;color:#63768c}
+.audit .au-invoices .ot-table thead th:last-child{width:24%}
+.audit .au-invoices .ot-table td button{white-space:nowrap}
 .audit pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
 .audit [data-result]{overflow-wrap:anywhere}
 @media(max-width:760px){.audit .au-inputs{grid-template-columns:1fr}.audit .au-inputs textarea{height:72px}}
