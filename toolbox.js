@@ -872,6 +872,9 @@ for(const [k,list] of Object.entries(aliases))for(const n of [k,...list.split('|
 const units=/\s*[\[(]?\s*(?:KGS?|千克|公斤|PCS|UNITS|台|个|箱|CTNS?|CBM|M3|立方米|USD|EUR|CNY|RMB|US\$|\$)\s*[\])]?\s*$/i;
 function field(raw,dictionary){
  const x=tidy(raw),base=x.replace(units,'');
+ // Match per-carton weights before stripping CTN as a unit.
+ const weight=keyOf(x).match(/^(NET|GROSS|NW|GW)(?:WEIGHT|WT)?(?:PER)?(?:CTNS?|CARTON|BOX|箱)(?:KGS?)?$/);
+ if(weight)return weight[1].startsWith('N')?'单箱净重':'单箱毛重';
  const k=dictionary.get(keyOf(x))||dictionary.get(keyOf(base));
  if(!k){
   const clean=keyOf(base).replace(/['’]/g,'');
@@ -895,14 +898,14 @@ function num(v){
  if(!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(s))return null;
  const n=Number(s.replaceAll(',',''));return Number.isFinite(n)&&Math.abs(n)<1e12?n:null;
 }
-const numericFields=new Set(['数量','单价','金额','箱数','毛重','净重','体积','每箱数量','货款','货款合计','费用合计','赠品台数','配件数量','整机箱数','表列总件数','委托报关金额']);
+const numericFields=new Set(['申报净重','整机净重','配件净重','数量','单价','金额','箱数','毛重','净重','体积','每箱数量','货款','货款合计','费用合计','赠品台数','配件数量','整机箱数','表列总件数','委托报关金额']);
 function cleanNumber(n){
  const rounded=Number(n.toFixed(8));
  return Math.abs(n-rounded)<=Number.EPSILON*Math.max(1,Math.abs(n))*4?rounded:n;
 }
 function norm(k,v){
  const s=tidy(v).replace(/\s+/g,' ');
- if(['净重','毛重','体积'].includes(k)&&num(s)!==null)return String(+num(s).toFixed(9));
+ if(['净重','毛重','体积','申报净重','整机净重','配件净重'].includes(k)&&num(s)!==null)return String(+num(s).toFixed(9));
  if(k==='收款账号')return s.replace(/[\s-]/g,'');
  if(k==='HS编码')return s.replace(/[ .]/g,'');
  if(k.endsWith('日期'))return s.replace(/^(\d{4})[年./-](\d\d?)[月./-](\d\d?)日?$/,(_,y,m,d)=>y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0'));
@@ -1188,6 +1191,8 @@ function extractBatch(text,dictionary=names){
    const amt=head.c.findIndex(x=>field(x,dictionary)==='金额'),unit=head.c.findIndex(x=>field(x,dictionary)==='单价'),boxes=col(/^ctns$/i),cb=col(/^cbm$/i),dim=col(/^measurements?$/i);
    if(q>=0&&m>=0&&(ci?amt>=0:boxes>=0)){
     const models=new Map(),start=records.indexOf(head)+1;
+    const weightRows=[];
+    const net=head.c.findIndex(x=>field(x,dictionary)==='净重');
     let last='',extras=0,fees=0,paid=0,free=0,total,cartons=0,productBoxes=0,productUnits=0;
     for(const row of records.slice(start)){
      const {c,loc}=row;
@@ -1201,6 +1206,7 @@ function extractBatch(text,dictionary=names){
      if(count>0)cartons+=count;
      if(/(?:CHARGE|FEE)\b/.test(label)&&ci){fees+=amount||0;put('费用 · '+c[1],c[amt],loc);last='';continue}
      if(label)last=/^(ACCESSOR(?:Y|IES)|配件)$/i.test(label)?'配件':label.split(/\s+/).at(-1);
+     if(!ci&&(qty!==null||count>0||(last==='配件'&&label)))weightRows.push({c,loc,part:last==='配件',valid:qty!==null&&!!last&&!!(label||gift)});
      if(qty===null){if(label&&last==='配件')warnings.push(loc+' 配件数量未填，合计可能不含配件');continue}
      if(!last||(!label&&!gift)){warnings.push(loc+' 无法确认型号归属');continue}
      if(ci&&!gift&&amount!==null){
@@ -1264,8 +1270,22 @@ function extractBatch(text,dictionary=names){
       if(productBoxes)put('整机箱数',productBoxes,loc);
       if(productBoxes&&models.size===1&&units%productBoxes===0&&records.slice(start,records.indexOf(total)).filter(r=>num(r.c[q]||'')>0&&!/accessor|配件/i.test(r.c[m])).length===1)put('每箱数量',units/productBoxes,loc);
       put('箱数',c[boxes],loc);put('表列总件数',c[q],loc);
-      put('净重',c[marks?col(/^n\.?w\.?$/i):kg-2],loc);
-      put('毛重',c[marks?col(/^g\.?w\.?$/i):kg-1],loc);
+      const nw=net>=0?net:marks?-1:kg-2;
+      put('净重',c[nw],loc);
+      if(extras&&nw>=0){
+       const weights=weightRows.map(r=>num(r.c[nw]||''));
+       const sum=weights.reduce((a,b)=>a+b,0),listed=num(c[nw]||'');
+       if(listed===null||weightRows.some((r,i)=>!r.valid||weights[i]===null||weights[i]<0)){
+        warnings.push(loc+' 净重明细缺失或与合计不符，请核对整机及配件 N.W.');
+       }else{
+        if(Math.abs(sum-listed)>.00001)warnings.push(loc+' 整机与配件净重相加为 '+cleanNumber(sum)+' kg，与装箱合计 '+listed+' kg 不符');
+        for(const part of [false,true]){
+         const rows=weightRows.filter(r=>r.part===part);
+         put(part?'配件净重':'整机净重',rows.reduce((a,r)=>a+num(r.c[nw]),0),rows.map(r=>r.loc).join('、'));
+        }
+       }
+      }
+      put('毛重',c[marks?head.c.findIndex(x=>field(x,dictionary)==='毛重'):kg-1],loc);
       put('体积',c[marks?cb:c.findIndex(v=>/^cbm$/i.test(v))-1],loc);
       if(cartons!==num(c[boxes]||'')||units+extras!==num(c[q]||''))warnings.push(loc+' 汇总与明细的箱数或件数不符');
      }else warnings.push(loc+' 未找到合计行');
@@ -1276,7 +1296,7 @@ function extractBatch(text,dictionary=names){
 
   if(packing){
    const h=packing.c.map(keyOf),col=pattern=>h.findIndex(v=>pattern.test(v));
-   const q=col(/^Q['’]?TY/),n=col(/^NW/),g=col(/^GW/),desc=col(/^DESCRIPTION/),box=col(/^CARTON/);
+   const q=col(/^Q['’]?TY/),n=packing.c.findIndex(x=>field(x,dictionary)==='净重'),g=packing.c.findIndex(x=>field(x,dictionary)==='毛重'),desc=col(/^DESCRIPTION/),box=col(/^CARTON/);
    const words='ZERO ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN FIFTEEN SIXTEEN SEVENTEEN EIGHTEEN NINETEEN TWENTY'.split(' ');
    let pallets,wordCount,wordLoc,per,ctns,span,volume=0,items=0,qty=0;
    for(const {c,loc,raw} of records){
@@ -1328,7 +1348,7 @@ function extractBatch(text,dictionary=names){
     const next=records[i+1]?.c||[];
     if(raw.includes('毛重')&&raw.includes('净重')&&raw.includes('包装种类'))c.forEach((v,j)=>{
      if(v.includes('毛重'))put('毛重',next[j],loc+' 下一行');
-     if(v.includes('净重'))put(data.has('配件数量')?'申报净重':'净重',next[j],loc+' 下一行');
+     if(v.includes('净重'))put('申报净重',next[j],records[i+1]?.loc);
      if(v==='件数'&&/托/.test(next[j]))put('托数',next[j].replace(/托/g,''),loc+' 下一行');
     });
     if(c[0]==='合同协议号')put('合同号',c.slice(1).find(Boolean),loc);
@@ -1385,10 +1405,6 @@ function extractBatch(text,dictionary=names){
  for(const [k,v] of data)if(v.length>1)warnings.push(k+' 存在多个值，请检查原件');
  if(!data.size&&!warnings.length)warnings.push('未识别到可核对字段');
  const inv=data.get('发票号')||data.get('形式发票号')||[];
- if(data.has('申报净重')&&data.has('净重')){
-  const delta=num(data.get('净重')[0].val)-num(data.get('申报净重')[0].val);
-  if(Math.abs(delta)>.00001)warnings.push('装箱净重 '+data.get('净重')[0].val+' kg，申报净重 '+data.get('申报净重')[0].val+' kg，相差 '+Math.abs(delta).toFixed(3)+' kg，请确认配件是否计入');
- }
  return {data,warnings:[...new Set(warnings)],ignored,checks,kind,id:inv.length===1?tidy(inv[0].val):''};
 }
 function batch(inputs,dictionary=names){return inputs.map(text=>extractBatch(text,dictionary))}
@@ -1457,9 +1473,30 @@ function reconcile(items,force=false){
    fields.set(amount,[...lines,...other]);
    fields.delete(key);
   }
-  const optional=new Set(['订单号','合同号','品名','运抵国','最终目的国','HS编码','申报净重','货款合计','赠品台数','费用合计']);
+  // Resolve scope after grouping so sheet order and file boundaries do not affect the comparison.
+  const declared=fields.get('申报净重'),packed=fields.get('净重');
+  if(declared&&packed&&name!=='待配对'){
+   const unique=key=>{
+    const values=new Set(fields.get(key)?.flatMap(e=>e.v.map(x=>num(x.val))));
+    return values.size===1?[...values][0]:null;
+   };
+   const d=unique('申报净重'),total=unique('净重'),main=unique('整机净重'),parts=unique('配件净重');
+   const split=d!==null&&total!==null&&main!==null&&parts>0&&Math.abs(d-main)<1e-9&&Math.abs(main+parts-total)<.00001;
+   const key=split?'整机净重':'净重';
+   const entries=[...declared,...fields.get(key)];
+   fields.delete('申报净重');
+   if(split){
+    review.push({k:'申报净重',entries:declared,note:'申报净重与整机 N.W. 一致。整机 '+main+' kg + 配件 '+parts+' kg = 装箱合计 '+total+' kg，请确认配件是否需计入申报。'});
+   }
+   fields.delete(key);
+   const k='申报净重与'+(split?'整机净重':'装箱总净重');
+   if(new Set(entries.map(e=>e.f)).size===1&&d!==null&&d===(split?main:total)){
+    if(!split)review.push({k,entries,note:'同一文件内申报净重与装箱合计一致，尚无其他单据可供核对。'});
+   }else fields.set(k,entries);
+  }
+  const optional=new Set(['订单号','合同号','品名','运抵国','最终目的国','HS编码','货款合计','赠品台数','费用合计']);
   for(const [k,entries] of fields){
-   const different=new Set(entries.flatMap(e=>e.v.map(x=>norm(k.split(' · ').at(-1),x.val)))).size>1;
+   const different=new Set(entries.flatMap(e=>e.v.map(x=>norm(k.startsWith('申报净重与')?'净重':k.split(' · ').at(-1),x.val)))).size>1;
    if(name!=='待配对'&&k==='明细型号清单'&&different&&entries.every(e=>e.v.length===1)){
     const lists=entries.map(e=>e.v[0].val.split(' / '));
     const unique=lists.map(list=>list.filter(id=>!lists.every(a=>a.includes(id))));
@@ -1642,8 +1679,8 @@ function docs(el){
     if(missing.length)return {label:'其他单据未读到同一字段',text:'未读到此字段的文件 '+missing.map(doc=>auditDocumentType(doc)+' '+doc.name).join('；')+'。'};
     return {label:'同组存在多个值',text:'请先核对列有多个值的单据原件，确认对应关系。'};
    }
-   const items=group.review.flatMap(({k,entries})=>entries.map(({f,v})=>{
-    const info=reason(k,entries,v), currency=f.data.get('币种')?.[0]?.val||'';
+   const items=group.review.flatMap(({k,entries,note})=>entries.map(({f,v})=>{
+    const info=note?{label:'确认申报范围',text:note}:reason(k,entries,v), currency=f.data.get('币种')?.[0]?.val||'';
     const field=k.split(' · ').at(-1);
     const money=currency&&['货款','货款合计','费用合计','金额','单价'].includes(field);
     return `<tr><td><b>${esc(auditDocumentType(f,v[0].loc))}</b><small>${esc(f.name)}</small></td><th scope="row">${esc(auditFieldLabel(k))}</th>
