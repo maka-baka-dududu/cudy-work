@@ -2607,7 +2607,7 @@
     if (window.ODMStock) return Promise.resolve();
     return stockModuleRequest ||= new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = './stock.js?v=1';
+      script.src = './stock.js?v=2';
       script.onerror = () => { stockModuleRequest = null; script.remove(); reject(Error('在库明细组件加载失败，请重试')); };
       script.onload = () => window.ODMStock ? resolve() : script.onerror();
       document.head.append(script);
@@ -2628,7 +2628,7 @@
   function renderProductionTab() {
     const options=(key, values)=>values.map(value=>`<option${productionFilters[key]===value?' selected':''}>${esc(value)}</option>`).join('');
     return `<div class="page-head"><div><h1>生产进度表</h1>
-      <p class="muted">按型号或工单查贴片、插件、组装、测试与包装进度。仅含生产类邮件，在库明细已独立拆分。</p>
+      <p class="muted">按型号或工单查贴片、插件、组装、测试与包装进度。页面每分钟查询已归档的生产邮件。</p>
     </div><button type="button" class="ghost-btn" onclick="CudyApp.openStock()">查看在库明细 →</button></div>
     <section class="card production-page">
       <form class="production-filter">
@@ -2646,7 +2646,7 @@
   }
   function renderStockTab() {
     return `<div class="page-head"><div><h1>在库明细</h1>
-      <p class="muted">直接解析在库明细邮件正文表格，区分实际备货与存卡结余、旧版本实物在库及账务调拨。</p>
+      <p class="muted">最新一期每分钟查询已归档的在库明细邮件。选择历史周报后将保留所选期数。</p>
     </div><button type="button" class="ghost-btn" onclick="CudyApp.openProduction()">查看生产进度表 →</button></div>
     <section class="card production-page stock-page">
       <form class="stock-filter">
@@ -2695,6 +2695,10 @@
       }
     }
   }
+  function refreshArchiveTab() {
+    if(document.visibilityState!=='visible'||!state.token||state.busy||isEditingActive())return;
+    if(state.tab==='production'||state.tab==='stock')appEl.querySelector('.production-page')?.refreshArchive?.();
+  }
   function mountProductionTab() {
     const page=appEl.querySelector('.production-page');
     const form=page.querySelector('form'), status=page.querySelector('[data-production-status]');
@@ -2717,19 +2721,26 @@
         source.scrollIntoView?.({block:'nearest'});
       }catch(error){if(page.isConnected&&version===detailVersion)source.textContent=error.message||'原文读取失败。';}
     }
-    async function search() {
+    let lastQueryAt=0;
+    const filters=()=>Object.fromEntries(productionFields.map(key=>[key,form.elements[key].value.trim()]));
+    page.refreshArchive=()=>{
+      const pending=filters();
+      if(!source.hidden||Date.now()-lastQueryAt<55000||productionFields.some(k=>pending[k]!==productionFilters[k]))return;
+      void search(true);
+    };
+    async function search(background=false) {
       const version=++searchVersion;
-      const values=Object.fromEntries(productionFields.map(key=>[key,form.elements[key].value.trim()]));
+      const values=filters();
       if(values.from&&values.to&&values.from>values.to){status.textContent='起始日应在结束日之前。';return;}
       productionFilters=values;
-      status.textContent='正在查询生产记录…';
-      results.replaceChildren();
+      lastQueryAt=Date.now();
+      if(!background){status.textContent='正在查询生产记录…';results.replaceChildren();}
       try{
         const {records,more}=await window.ODMMember.production({action:'progress',...values});
         if(!page.isConnected||version!==searchVersion)return;
-        status.textContent=records.length?`显示 ${records.length} 条，按收件日期从新到旧${more?'。可补充工单号或缩小日期范围。':''}`:
+        status.textContent=records.length?`显示 ${records.length} 条，当前结果最近收件日 ${records[0].date||"未知"}${more?'。可补充工单号或缩小日期范围。':''}`:
           '没有找到已归档的生产记录。可以试试缩短型号关键词或清除筛选。';
-        if(!records.length)return;
+        if(!records.length){results.replaceChildren();return;}
         results.innerHTML=`<div class="production-table" tabindex="0" aria-label="生产进度结果">
           <table><thead><tr>${['型号','工单 / 订单','工序 / 进展','记录性质','日期 / 数量','来源'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
           <tbody>${records.map((record,index)=>`<tr>
@@ -2980,7 +2991,7 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=40';
+      script.src = './toolbox.js?v=41';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);
@@ -4509,13 +4520,14 @@
     if (document.visibilityState === 'visible' && state.token && !state.busy && Date.now()-lastSync>30000 && !isEditingActive()) loadData(true);
   };
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') onTabReturn();
+    if (document.visibilityState === 'visible') {refreshArchiveTab();onTabReturn();}
   });
   window.addEventListener('focus', () => { refreshRegionClocks(); scheduleClockTick(); });
   window.addEventListener('pageshow', () => { refreshRegionClocks(); scheduleClockTick(); });
 
   setInterval(() => {
     refreshRegionClocks();
+    refreshArchiveTab();
     if (document.visibilityState === 'visible' && state.token && !state.busy && Date.now()-lastSync>30000 && !isEditingActive()) loadData(true);
   }, 60000);
 

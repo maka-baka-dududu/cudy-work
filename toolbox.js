@@ -1736,8 +1736,18 @@ function docs(el){
  $('[data-clear]').onclick=()=>{files=[];mapping.value='';mapping.closest('details').open=false;grouping.selectedIndex=0;draw();run();choose.focus()};
  $('[data-sample]').onclick=()=>{
   if(files.length){status.textContent='请先清空文件再试用示例';return}
-  files=['Model\tQty\tUnit Price\tAmount\nDEMO1\t3000\t20\t60000','SKU,Quantity,Unit Price,Amount\nDEMO1,2800,20,60000','型号\t数量\t箱数\nDEMO1\t3000\t150'].map((text,i)=>({name:['采购订单','形式发票','装箱单'][i],text}));
+  const sample=(name,sheet,rows)=>({
+   name:'示例 · '+name+'.xlsx',
+   text:'【工作表 '+sheet+'】\n'+rows.map((row,i)=>'['+(i+1)+'] '+row.join('\t')).join('\n')
+  });
+  const ticket=['Invoice No: DEMO-101'];
+  files=[
+   sample('商业发票','CI',[['COMMERCIAL INVOICE'],ticket,['Model','Qty','Unit Price','Amount'],['AX3000',3000,20,59800],['Total',3000,'',59800]]),
+   sample('装箱单','PL',[ticket,['型号','数量','箱数'],['AX3000',2980,149]]),
+   sample('报关资料','申报明细',[ticket,['型号','数量','箱数'],['AX3000',3000,150]])
+  ];
   draw();run();
+  status.textContent="示例 DEMO-101 · 装箱单少 20 台、少 1 箱。商业发票应为 3,000 × 20 = 60,000，列示金额少 200。";
  };
  mapping.oninput=schedule;grouping.onchange=run;
 }

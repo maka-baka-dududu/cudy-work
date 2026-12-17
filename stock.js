@@ -295,10 +295,15 @@
       snapshotSelect.value = prev;
     }
 
-    async function search() {
+    let lastQueryAt=0;
+    page.refreshArchive=()=>{
+      if(!sourceBox.hidden||state.snapshot||Date.now()-lastQueryAt<55000||queryInput.value.trim()!==state.query)return;
+      void search(true);
+    };
+    async function search(background=false) {
       const version = ++searchVersion;
       const query = (queryInput?.value || '').trim();
-      const snapVal = snapshotSelect?.value || state.snapshot || '';
+      const snapVal = version === 1 ? (state.snapshot || '') : snapshotSelect.value;
       const allHistory = snapVal === '__all__';
       const snapshot = allHistory ? '' : snapVal;
       state.query = query;
@@ -307,7 +312,8 @@
       state.subTab = subTab;
       onStateChange({ ...state, selectedKey });
 
-      statusEl.textContent = '正在读取在库明细…';
+      lastQueryAt=Date.now();
+      if(!background)statusEl.textContent = '正在读取在库明细…';
       try {
         const data = await window.ODMMember.production({ action: 'stock', query, snapshot, allHistory });
         if (!page.isConnected || version !== searchVersion) return;
