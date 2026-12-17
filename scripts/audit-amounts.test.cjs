@@ -37,3 +37,8 @@ assert(variants(ci,customs).same.some(r=>r.k==='A.002 · 金额'));
 assert(variants(ci,customs).same.some(r=>r.k==='A.003 · 单价'));
 assert(!variants(ci,customs.replace('42','43')).files.some(f=>f.variantNote));
 assert(!variants(ci,customs.replace('INV-2','INV-2-1')).files.some(f=>f.variantNote));
+
+const joined=batch(['Invoice No: A1&B2&C3','Invoice No: C3 ＆ A1 & B2','Invoice No:\tA1\t&\tB2\t&\tC3']);
+assert(joined.every(f=>f.id==='A1 & B2 & C3'));
+assert(reconcile(joined)[0].same.some(r=>r.k==='发票号'));
+assert.equal(reconcile([...joined,...batch(['Invoice No: A1','Invoice No: A1&B2&C3-1'])]).length,3);

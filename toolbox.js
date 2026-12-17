@@ -903,7 +903,13 @@ function cleanNumber(n){
  const rounded=Number(n.toFixed(8));
  return Math.abs(n-rounded)<=Number.EPSILON*Math.max(1,Math.abs(n))*4?rounded:n;
 }
+// A joined invoice number is one shipment, including all suffixes.
+function invoiceKey(value){
+ const s=tidy(value);
+ return s.includes('&')?s.split(/\s*&\s*/).sort().join(' & '):s;
+}
 function norm(k,v){
+ if(k==='发票号'||k==='形式发票号')return invoiceKey(v);
  const s=tidy(v).replace(/\s+/g,' ');
  if(['净重','毛重','体积','申报净重','整机净重','配件净重'].includes(k)&&num(s)!==null)return String(+num(s).toFixed(9));
  if(k==='收款账号')return s.replace(/[\s-]/g,'');
@@ -1025,6 +1031,9 @@ function parseDoc(text,dictionary=names,resolve){
     if(m){k=field(m[1],dictionary);val=m[2]}
     else if(!k){const words=s.trim().split(/\s+/);for(let n=Math.min(5,words.length-1);n>0;n--){k=field(words.slice(0,n).join(' '),dictionary);if(k){val=words.slice(n).join(' ');break}}}
    }
+   if(k==='发票号'||k==='形式发票号'){
+    while(val&&j+1<cells.length&&(/&$/.test(val)||/^&/.test(cells[j+1]))&&cells[j+1])val+=cells[++j];
+   }
    if(k&&val){add(k,val.trim(),loc);matched=true;if(['金额','单价','币种'].includes(k))currency(val)}
   }
   if(!matched)ignored.push(loc+' '+s.slice(0,120));
@@ -1077,6 +1086,7 @@ function extractBatch(text,dictionary=names,lookup){
  let kind='';
  function put(k,value,loc){
   if(value==null||!String(value).trim())return;
+  if(k==='发票号'||k==='形式发票号')value=String(value).normalize('NFKC').replace(/\s*&\s*/g,' & ');
   const key=k.split(' · ').at(-1);
   const raw=numericFields.has(key)?numericValue(key,String(value).trim(),dictionary):String(value).trim();
   const n=numericFields.has(key)?num(raw):null;
@@ -1173,8 +1183,8 @@ function extractBatch(text,dictionary=names,lookup){
     if(po&&(!packing||rowIndex<packingStart))put(/^customer$/i.test(po[1])?'客户订单号':'订单号',po[2],loc);
    }
    if(invoice){
-    const tokens=raw.slice(invoice.index+invoice[0].length-invoice[1].length).split('\t')[0].split(/\s*&\s*/);
-    put('发票号',tokens.length>1?tokens.join(' & '):invoice[1],loc);
+    const joined=raw.slice(invoice.index+invoice[0].length-invoice[1].length).match(/^[\w./-]+(?:\s*&\s*[\w./-]+)+/);
+    put('发票号',joined?.[0]||invoice[1],loc);
    }
    if(raw.includes('[公式错误]'))warnings.push(loc+' 公式错误，请检查原件');
   }
@@ -1445,7 +1455,7 @@ function extractBatch(text,dictionary=names,lookup){
  if(!data.size&&!warnings.length)warnings.push('未识别到可核对字段');
  const inv=data.get('发票号')||data.get('形式发票号')||[];
  const remap=!lookup&&data.has('申报净重')&&lines.length>1?fn=>extractBatch(text,dictionary,fn):null;
- return {lines,remap,data,warnings:[...new Set(warnings)],ignored,checks,kind,id:inv.length===1?tidy(inv[0].val):''};
+ return {lines,remap,data,warnings:[...new Set(warnings)],ignored,checks,kind,id:inv.length===1?invoiceKey(inv[0].val):''};
 }
 function batch(inputs,dictionary=names){return inputs.map(text=>extractBatch(text,dictionary))}
 
@@ -1532,16 +1542,7 @@ function shipmentAlias(files){
 }
 function reconcile(items,force=false){
  const groups=new Map(),ids=[...new Set(items.map(x=>x.id).filter(Boolean))];
- const combined=ids.filter(id=>id.includes(' & '));
- const bases=id=>id.split(' & ').map(x=>x.replace(/-\d+$/,'')).sort().join('&');
- function groupsForId(id){
-  const candidates=combined.filter(x=>id&&(id.includes(' & ')?bases(x)===bases(id):x.split(' & ').includes(id)));
-  const anchors=[...new Set(candidates.map(bases))];
-  // Only associate a base-number draft when there is one unambiguous shipment.
-  const versions=combined.filter(id=>bases(id)===anchors[0]&&id.split(' & ').some(x=>/-\d+$/.test(x)));
-  const linked=anchors.length===1&&versions.length<=1?'合并票 '+anchors[0].split('&').length+' 项 · '+anchors[0]:null;
-  return linked||id;
- }
+ const groupsForId=id=>id&&id.includes('&')?invoiceKey(id):id;
  for(const item of items){
   const group=item.kind==='运输委托书'?'运输委托书':force?'全部文件':groupsForId(item.group||item.id)||item.id||(item.data.has('客户型号')?'待配对':ids.length===1?ids[0]:ids.length?'待配对':'本次文件');
   if(!groups.has(group))groups.set(group,[]);
@@ -1714,9 +1715,8 @@ function docs(el){
    const v=f.data.get('发票号');
    return v?.length===1?[{f,v}]:[];
   });
-  const invoiceSets=invoiceEntries.map(({v})=>norm('发票号',v[0].val).split(/\s*&\s*/).sort());
-  const distinctInvoices=new Set(invoiceSets.flat());
-  const invoiceMismatch=new Set(invoiceSets.map(set=>set.join(' & '))).size>1;
+  const distinctInvoices=new Set(invoiceEntries.map(({v})=>invoiceKey(v[0].val)));
+  const invoiceMismatch=distinctInvoices.size>1;
   const issues=groups.flatMap(g=>g.files).flatMap(d=>{
    const byReason=new Map();
    for(const w of d.warnings){
