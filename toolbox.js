@@ -959,7 +959,7 @@ function parseDoc(text,dictionary=names){
     const totals=indexes.filter(j=>/TOTAL|总计|合计|总数|总重/i.test(cells[j]));
     const keep=totals.length===1?totals[0]:-1;
     for(const j of indexes)if(j!==keep)header[j]=undefined;
-    if(keep<0)warnings.push(loc+' 发现多列可解释为「'+key+'」（'+indexes.map(j=>cells[j]).join('、')+'），无法确定该选哪一列。其他字段继续核对。请查看原文确认各列含义。');
+    if(keep<0)warnings.push(loc+' 发现多列可解释为「'+key+'」（'+indexes.map(j=>cells[j]).join('、')+'），无法确定该选哪一列。其他字段继续核对。请打开本地文件确认各列含义。');
    }
    cells.forEach((c,j)=>{if(['单价','金额'].includes(cols[j]))currency(c)});
    return;
@@ -991,10 +991,10 @@ function parseDoc(text,dictionary=names){
    if(!total&&!id){
     const values=['数量','箱数','单价','金额','毛重','净重','体积'].flatMap(k=>num(r[k]||'')===null?[]:[k+' '+r[k]]);
     const detail=values.length?'读到'+values.join('、')+'，但':'';
-    warnings.push(loc+' '+detail+'无法确认这行属于哪个型号。可读取的数值用于整张单据的合计验算，按型号和其他文件对照时会跳过这行。请查看原文，确认这行是上一项的续行、合并单元格，还是型号漏填。');
+    warnings.push(loc+' '+detail+'无法确认这行属于哪个型号。可读取的数值用于整张单据的合计验算，按型号和其他文件对照时会跳过这行。请打开本地文件，确认这行是上一项的续行、合并单元格，还是型号漏填。');
     ignored.push(loc+' '+s.slice(0,120));rows.push(r);check(r,loc);return;
    }
-   if(!total&&header.includes('数量')&&num(r.数量||'')===null)warnings.push(loc+' '+(id?'型号 '+id+' 的':'这一行的')+(r.数量?'数量「'+r.数量+'」无法读成数值':'数量栏为空')+'，请查看原文确认数量和单位。');
+   if(!total&&header.includes('数量')&&num(r.数量||'')===null)warnings.push(loc+' '+(id?'型号 '+id+' 的':'这一行的')+(r.数量?'数量「'+r.数量+'」无法读成数值':'数量栏为空')+'，请打开本地文件确认数量和单位。');
    if(!total&&!r.数量&&header.includes('数量'))ignored.push(loc+' '+s.slice(0,120));
    if(!total){
     rows.push(r);
@@ -1381,7 +1381,7 @@ function extractBatch(text,dictionary=names){
   }
   warnings.push(...parsed.warnings);ignored.push(...parsed.ignored);
  }
- for(const [k,v] of data)if(v.length>1)warnings.push(k+' 存在多个值，请检查原文');
+ for(const [k,v] of data)if(v.length>1)warnings.push(k+' 存在多个值，请检查原件');
  if(!data.size&&!warnings.length)warnings.push('未识别到可核对字段');
  const inv=data.get('发票号')||data.get('形式发票号')||[];
  if(data.has('申报净重')&&data.has('净重')){
@@ -1492,101 +1492,19 @@ function docs(el){
  drop.onclick=()=>input.click();
  chooseDir.onclick=()=>dirInput.click();
  let files=[],busy=false,timer,seq=0;
- function openSource(button){
-  const file=files[Number(button.dataset.source)];
-  if(!file)return;
-  const old=out.querySelector('.au-source');
-  const host=button.closest('.au-invoices .ot-table,.au-review-table')||button.closest('.au-source-origin');
-  const sourceId=button.dataset.source+'|'+(button.dataset.location||'');
-  const closed=old?.previousElementSibling===host&&old.dataset.sourceId===sourceId;
-  old?.remove();
-  if(closed)return;
-  const pages=[];
-  let page={title:'原文',rows:[]};
-  for(const [index,line] of file.text.split(/\r?\n/).entries()){
-   const heading=line.match(/^【(?:工作表 (.+)|(第 \d+ 页))】$/);
-   if(heading){
-    if(page.rows.length)pages.push(page);
-    page={title:heading[1]||heading[2],rows:[],pdf:!!heading[2]};
-    continue;
-   }
-   const numbered=line.match(/^\[(\d+)\] (.*)$/);
-   if(numbered||line.trim())page.rows.push({number:numbered?Number(numbered[1]):page.pdf?page.rows.length+1:index+1,text:numbered?numbered[2]:line});
-  }
-  if(page.rows.length)pages.push(page);
-  if(!pages.length)return;
-  const targets=new Map();
-  for(const match of (button.dataset.location||'').matchAll(/(?:【(?:工作表 )?([^】]+)】)?(?:\[(\d+)\]|行 (\d+))( 下一行)?/g)){
-   const title=match[1]||'原文';
-   const number=Number(match[2]||match[3])+(match[4]?1:0);
-   if(!targets.has(title))targets.set(title,new Set());
-   targets.get(title).add(number);
-  }
-  const section=el.ownerDocument.createElement('section');
-  section.className='au-source';
-  section.dataset.sourceId=sourceId;
-  section.innerHTML=`<div class="au-source-bar"><strong>${esc(file.name)}</strong><button type="button" data-close-source>关闭原文</button></div>
-   <div class="au-source-bar"><label>工作表 / 页 <select data-sheet aria-label="选择工作表或页">${pages.map(p=>`<option>${esc(p.title)}</option>`).join('')}</select></label>
-   <span data-page-range></span><button type="button" data-prev>上一段</button><button type="button" data-next>下一段</button>
-   ${file.original?'<button type="button" data-original>下载原文件</button>':''}</div>
-   <div class="au-source-grid" tabindex="0" aria-label="原文表格"></div>`;
-  host.after(section);
-  const get=q=>section.querySelector(q),select=get('[data-sheet]'),prev=get('[data-prev]'),next=get('[data-next]');
-  const size=80;
-  let start=0;
-  const preferred=pages.findIndex(p=>targets.has(p.title));
-  if(preferred>=0)select.selectedIndex=preferred;
-  function render(){
-   const current=pages[select.selectedIndex];
-   const visible=current.rows.slice(start,start+size);
-   const marks=targets.get(current.title);
-   get('[data-page-range]').textContent=`第 ${visible[0].number}–${visible.at(-1).number} 行`;
-   prev.disabled=start===0;
-   next.disabled=start+size>=current.rows.length;
-   get('.au-source-grid').innerHTML=`<table><tbody>${visible.map(row=>`<tr${marks?.has(row.number)?' class="au-source-match"':''}><th scope="row">${row.number}</th>${row.text.split('\t').map(cell=>`<td>${esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-  }
-  function showSheet(){
-   const current=pages[select.selectedIndex];
-   const marks=targets.get(current.title);
-   const first=marks&&current.rows.findIndex(row=>marks.has(row.number));
-   start=Number.isInteger(first)&&first>=0?Math.floor(first/size)*size:0;
-   render();
-   const grid=get('.au-source-grid');
-   const match=grid.querySelector('.au-source-match');
-   grid.scrollTop=match?Math.max(0,match.offsetTop-64):0;
-  }
-  select.onchange=showSheet;
-  prev.onclick=()=>{start-=size;render();get('.au-source-grid').scrollTop=0};
-  next.onclick=()=>{start+=size;render();get('.au-source-grid').scrollTop=0};
-  get('[data-close-source]').onclick=()=>{section.remove();button.focus()};
-  if(file.original)get('[data-original]').onclick=()=>{
-   const link=el.ownerDocument.createElement('a');
-   const url=URL.createObjectURL(file.original);
-   link.href=url;
-   link.download=file.original.name;
-   link.click();
-   setTimeout(()=>URL.revokeObjectURL(url),1000);
-  };
-  showSheet();
-  get('.au-source-grid').focus({preventScroll:true});
-  section.scrollIntoView?.({block:'nearest'});
- }
- out.addEventListener('click',event=>{
-  const button=event.target.closest('button[data-source]');
-  if(button)openSource(button);
- });
-
  function draw(){
   workspace.hidden=!files.length;
   if(!files.length)filePanel.open=false;
   $('[data-file-heading]').textContent=`本次单据（${files.length} 份）`;
   $('[data-sample]').hidden=!!files.length;
   choose.textContent=files.length?'继续添加单据':'选择单据';
-  list.innerHTML=files.map((f,i)=>`<div class="au-file"><details><summary>${esc(f.name)}</summary><textarea aria-label="单据文字 ${i+1}" maxlength="10000000" placeholder="粘贴单据，保留表头和分列"></textarea></details><small data-meta></small><button aria-label="移除第 ${i+1} 份文件" data-remove>移除</button></div>`).join('');
+  list.innerHTML=files.map((f,i)=>`<div class="au-file">${f.manual?`<details><summary>${esc(f.name)}</summary><textarea aria-label="单据文字 ${i+1}" maxlength="10000000" placeholder="粘贴单据，保留表头和分列"></textarea></details>`:`<span class="au-filename">${esc(f.name)}</span>`}<small data-meta></small><button aria-label="移除第 ${i+1} 份文件" data-remove>移除</button></div>`).join('');
   Array.from(list.children).forEach((row,i)=>{
    const file=files[i],details=row.querySelector('details'),area=row.querySelector('textarea');
-   details.ontoggle=()=>{if(details.open&&area.value!==file.text)area.value=file.text};
-   area.oninput=()=>{file.text=area.value;file.error='';schedule()};
+   if(file.manual){
+    details.ontoggle=()=>{if(details.open&&area.value!==file.text)area.value=file.text};
+    area.oninput=()=>{file.text=area.value;file.error='';schedule()};
+   }
    row.querySelector('button').onclick=()=>{files.splice(i,1);draw();run()};
   });
  }
@@ -1615,7 +1533,7 @@ function docs(el){
     const summary=['数量','整机箱数','配件数量','箱数','金额','不同 MAC 数','不同 SN 数','委托柜量','委托报关金额'].flatMap(k=>d.data.get(k)?.length===1?[k+' '+d.data.get(k)[0].val]:[]);
     meta.textContent=summary.join(' · ')||d.data.size+' 项';
     parsed.push({...d,index:i,name:(i+1)+' · '+f.name});
-   }catch{meta.textContent='识别失败，请检查原文'}
+   }catch{meta.textContent='识别失败，请检查原件'}
   });
   const force=grouping.selectedIndex===1;
   const ids=[...new Set(parsed.map(x=>x.id).filter(Boolean))];
@@ -1667,11 +1585,8 @@ function docs(el){
   status.textContent=unread?`已读取 ${parsed.length} / ${files.length} 份。请展开「本次单据」查看尚未读取的文件。`:'';
   if(unread||pending)filePanel.open=true;
   if(!parsed.length)return;
-  function sourceLink(file,loc){
-   return `<button type="button" class="au-original-link" data-source="${file.index}" data-location="${esc(loc)}">查看原文</button>`;
-  }
   function table(rows){
-   return `<div class="ot-table"><table><thead><tr><th>字段</th><th>识别值</th><th>单据及原文位置</th></tr></thead><tbody>${rows.slice(0,500).map(({k,entries})=>`<tr><th>${esc(auditFieldLabel(k))}</th><td colspan="2">${entries.flatMap(({f,v})=>v.map(x=>`<div class="au-pair au-source-origin"><b>${esc(x.val)}</b><div><b class="au-doc-type">${esc(auditDocumentType(f,x.loc))}</b><small>${esc(f.name)} · ${esc(auditSourceLocation(x.loc))}</small>${sourceLink(f,x.loc)}</div></div>`)).join('')}</td></tr>`).join('')}</tbody></table>${rows.length>500?'只展示前 500 项，请按票拆分核对。':''}</div>`;
+   return `<div class="ot-table"><table><thead><tr><th>字段</th><th>识别值</th><th>单据及位置</th></tr></thead><tbody>${rows.slice(0,500).map(({k,entries})=>`<tr><th>${esc(auditFieldLabel(k))}</th><td colspan="2">${entries.flatMap(({f,v})=>v.map(x=>`<div class="au-pair au-source-origin"><b>${esc(x.val)}</b><div><b class="au-doc-type">${esc(auditDocumentType(f,x.loc))}</b><small>${esc(f.name)} · ${esc(auditSourceLocation(x.loc))}</small></div></div>`)).join('')}</td></tr>`).join('')}</tbody></table>${rows.length>500?'只展示前 500 项，请按票拆分核对。':''}</div>`;
   }
   function reviewTable(group){
    const computed={
@@ -1683,7 +1598,7 @@ function docs(el){
    function reason(k,entries,v){
     const field=k.split(' · ').at(-1);
     const note=computed[field]||'';
-    if(v.length>1)return {label:'同一单据有多个值',text:'请根据原文确认适用的明细或合计。'};
+    if(v.length>1)return {label:'同一单据有多个值',text:'请根据原件确认适用的明细或合计。'};
     if(group.name==='待配对')return {label:'待确认出货批次',text:'请在「本次单据」选择对应的发票号，再核对这一字段。'};
     if(group.name==='运输委托书')return {label:'委托书列示值',text:'用于确认拖车或委托报关信息。'};
     const missing=group.files.filter(doc=>!entries.some(entry=>entry.f===doc));
@@ -1695,14 +1610,14 @@ function docs(el){
     }
     if(group.files.length===1)return {label:'本票仅上传一份单据',text:'这是从本文件读到的值。如需对照，请添加同票单据。'};
     if(missing.length)return {label:'其他单据未读到同一字段',text:'未读到此字段的文件 '+missing.map(doc=>auditDocumentType(doc)+' '+doc.name).join('；')+'。'};
-    return {label:'同组存在多个值',text:'请先核对列有多个值的单据原文，确认对应关系。'};
+    return {label:'同组存在多个值',text:'请先核对列有多个值的单据原件，确认对应关系。'};
    }
    const items=group.review.flatMap(({k,entries})=>entries.map(({f,v})=>{
     const info=reason(k,entries,v), currency=f.data.get('币种')?.[0]?.val||'';
     const field=k.split(' · ').at(-1);
     const money=currency&&['货款','货款合计','费用合计','金额','单价'].includes(field);
     return `<tr><td><b>${esc(auditDocumentType(f,v[0].loc))}</b><small>${esc(f.name)}</small></td><th scope="row">${esc(auditFieldLabel(k))}</th>
-     <td>${v.map(x=>`<div class="au-source-origin"><b>${esc(money&&num(x.val)!==null&&!/[A-Z¥$€]/i.test(x.val)?currency+' '+x.val:x.val)}${field==='赠品台数'?' 台':''}</b><small>${esc(auditSourceLocation(x.loc))}</small>${sourceLink(f,x.loc)}</div>`).join('')}</td>
+     <td>${v.map(x=>`<div class="au-source-origin"><b>${esc(money&&num(x.val)!==null&&!/[A-Z¥$€]/i.test(x.val)?currency+' '+x.val:x.val)}${field==='赠品台数'?' 台':''}</b><small>${esc(auditSourceLocation(x.loc))}</small></div>`).join('')}</td>
      <td><b>${esc(info.label)}</b><small>${esc(info.text)}</small></td></tr>`;
    }));
    return `<div class="ot-table au-review-table"><table><thead><tr><th>来源单据</th><th>具体字段</th><th>读到的值和位置</th><th>核对说明</th></tr></thead><tbody>${items.slice(0,500).join('')}</tbody></table>${items.length>500?'只展示前 500 条，请按票拆分核对。':''}</div>`;
@@ -1722,7 +1637,7 @@ function docs(el){
       <td>${esc(fieldValue(d,'明细型号清单')?.val||fieldValue(d,'料号 / 型号')?.val||'—')}</td>
       <td>${esc(fieldValue(d,'数量')?.val||'—')}</td>
       <td>${total?esc([currency,total.val].filter(Boolean).join(' ')):'—'}</td>
-      <td><div class="au-source-origin"><b class="${errors.length?'ot-fail':''}">${esc(result)}</b> <button type="button" class="au-original-link" data-source="${d.index}" data-location="${esc(errors[0]?.loc||total?.loc||'')}">查看原文</button></div></td></tr>`;
+      <td><div class="au-source-origin"><b class="${errors.length?'ot-fail':''}">${esc(result)}</b>${errors[0]?.loc||total?.loc?`<small>${esc(auditSourceLocation(errors[0]?.loc||total.loc))}</small>`:''}</div></td></tr>`;
     }).join('')}</tbody></table></div></details>`:'';
   function renderAuditGroup(group){
    const {name,files:documents,diff,review:fields,same}=group;
@@ -1738,7 +1653,7 @@ function docs(el){
     </details>
     <details class="au-ticket-review"${warnings.length||name==='待配对'?' open':''}>
       <summary>人工复核（${reviewLabel}）</summary>
-      ${warnings.length?`<ul class="au-ticket-notes">${warnings.slice(0,100).map(w=>`<li class="au-source-origin">${esc(w.text)} ${sourceLink(w.file,w.location)}</li>`).join('')}</ul>${warnings.length>100?'<small>仅显示前 100 条提示，请分批核对。</small>':''}`:''}
+      ${warnings.length?`<ul class="au-ticket-notes">${warnings.slice(0,100).map(w=>`<li class="au-source-origin">${esc(w.text)}</li>`).join('')}</ul>${warnings.length>100?'<small>仅显示前 100 条提示，请分批核对。</small>':''}`:''}
       ${fields.length?reviewTable(group):warnings.length?'':'<p>本组暂无待人工复核的字段。</p>'}
       ${invoiceSummary(documents.filter(d=>d.kind==='商业发票'))}
     </details>
@@ -1775,7 +1690,7 @@ function docs(el){
    while(queue.length){
     const file=queue.shift();
     status.textContent='正在本机读取 '+(files.length+1)+' / '+(files.length+queue.length+1)+' · '+file.name;
-    const f={name:file.name,text:'',original:file};
+    const f={name:file.name,text:''};
     try{
      const text=await readFile(file);
      if(!text.trim()||text.length>10000000)throw Error('内容为空或过长，请分段粘贴');
@@ -1817,7 +1732,7 @@ function docs(el){
  const onLeave=e=>{if(!el.contains(e.relatedTarget))drop.classList.remove('over')};
  const onDrop=async e=>{e.preventDefault();drop.classList.remove('over');const picked=await collectDroppedFiles(e.dataTransfer);if(!picked.length){status.textContent='未检测到支持的单据文件（支持 XLS/XLSX/PDF/CSV/TXT）。';return}return add(picked)};
  el.ondragover=onOver;el.ondragleave=onLeave;el.ondrop=onDrop;
- $('[data-paste]').onclick=()=>{files.push({name:'粘贴单据 '+(++seq),text:''});draw();run();list.lastElementChild.querySelector('details').open=true;list.lastElementChild.querySelector('textarea').focus()};
+ $('[data-paste]').onclick=()=>{files.push({name:'粘贴单据 '+(++seq),text:'',manual:true});draw();run();list.lastElementChild.querySelector('details').open=true;list.lastElementChild.querySelector('textarea').focus()};
  $('[data-clear]').onclick=()=>{files=[];mapping.value='';mapping.closest('details').open=false;grouping.selectedIndex=0;draw();run();choose.focus()};
  $('[data-sample]').onclick=()=>{
   if(files.length){status.textContent='请先清空文件再试用示例';return}
