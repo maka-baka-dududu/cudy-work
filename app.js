@@ -2607,7 +2607,7 @@
     if (window.ODMStock) return Promise.resolve();
     return stockModuleRequest ||= new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = './stock.js?v=2';
+      script.src = './stock.js?v=2-195374a';
       script.onerror = () => { stockModuleRequest = null; script.remove(); reject(Error('在库明细组件加载失败，请重试')); };
       script.onload = () => window.ODMStock ? resolve() : script.onerror();
       document.head.append(script);
@@ -2991,7 +2991,7 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=41';
+      script.src = './toolbox.js?v=41-195374a';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);
