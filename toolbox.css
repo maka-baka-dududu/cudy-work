@@ -293,6 +293,11 @@ dialog:has(.odm-tools){padding:14px}
 .audit .au-summary .au-flag{background:#fff5eb;border-color:#f1d7b7;color:#873b08}
 .audit .au-summary strong{font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
 .audit .au-summary span{font-size:13px}
+.audit .au-invoice-alert{margin:12px 0 16px;padding:12px 14px;border:1px solid #e8b08e;border-left:4px solid #b45319;border-radius:12px;background:var(--card);color:var(--ink)}
+.audit .au-invoice-alert h3{margin:0;color:#9a4115}
+.audit .au-invoice-alert p{margin:6px 0}
+.audit .au-invoice-alert .ot-table{max-height:min(32vh,320px);margin-bottom:0}
+:root[data-mode="dark"] .audit .au-invoice-alert h3{color:#ffbc98}
 .audit .au-group{padding:13px 14px;border:1px solid var(--line);border-radius:12px}
 .audit .au-group p{margin:.55em 0}
 .audit .au-group details:last-child{border:0;padding-bottom:0}
