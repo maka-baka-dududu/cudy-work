@@ -1763,8 +1763,7 @@ function docs(el){
   </section>`:''}
   <div class="au-summary" role="status">${totals.map(([label,value,style])=>`<div class="${style}"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
   ${groups.map(renderAuditGroup).join('')}
-  ${related.length?`<details class="au-group"><summary>跨票箱单对照（${related.length} 项）</summary><p>以下对照来自型号相同、发票号后缀不同的箱单。</p>${table(related)}</details>`:''}
-   <details><summary>单据原文（${parsed.length} 份）</summary>${parsed.map(d=>`<div class="au-source-origin au-source-file"><span>${esc(d.name)}</span><button type="button" class="au-original-link" data-source="${d.index}">查看原文</button></div>`).join('')}</details>`;
+  ${related.length?`<details class="au-group"><summary>跨票箱单对照（${related.length} 项）</summary><p>以下对照来自型号相同、发票号后缀不同的箱单。</p>${table(related)}</details>`:''}`;
  }
  async function add(selection){
   if(!selection.length)return;
