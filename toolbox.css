@@ -305,6 +305,7 @@ dialog:has(.odm-tools){padding:14px}
 .audit .au-workspace [data-clear]{margin-top:8px;font-size:12px}
 .audit .au-help label{margin-top:10px}
 .audit .au-help select{max-width:100%}
+.audit .au-custom-columns{border:0;padding-bottom:0}
 .audit .au-warn{color:#914106;background:#fff8ef;border-color:#f5debd;margin:10px 0;max-height:175px;overflow:auto;line-height:1.75}
 .audit .ot-table{margin:10px 0;font-size:13px}
 .audit .ot-table table{min-width:640px}

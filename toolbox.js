@@ -843,8 +843,8 @@ function csvCells(s){
   return fields;
 }
 const aliases={
- 型号:'model|model no|model number|sku|item no|part number|part no|p/n|product code|item code|产品型号|规格型号|货号|料号|产品编码',
- 数量:"q'ty|quantity|qty|q ty|件数数量|总数量|数量及单位|pcs|units|total qty|total quantity",
+ 型号:'model|model no|model number|sku|item no|part number|part no|p/n|product code|item code|产品型号|规格型号|货号|料号|产品编码|货品编号|物料编号',
+ 数量:"q'ty|quantity|qty|q ty|件数数量|总数量|数量及单位|pcs|units|total qty|total quantity|订购量|订货量|订购件数",
  单价:'unit price|price|unit cost|u/price|unit value|申报单价',
  金额:'amount|total amount|grand total|total|总金额|合计金额|总价|货值|total value|value|invoice value|invoice total|申报总价',
  币种:'currency|币制|curr',付款条件:'payment term|payment terms|terms of payment|付款方式',
@@ -1473,8 +1473,10 @@ function docs(el){
  <details data-file-panel><summary data-file-heading>本次单据</summary><div data-files></div><button type="button" data-clear>清空本次单据</button></details>
  <details class="au-help"><summary>核对设置</summary>
  <label>比较方式 <select aria-label="比较方式"><option>按发票号自动分组</option><option>全部文件放在一起比较</option></select></label>
- <label>自定义表头 <textarea aria-label="自定义表头" placeholder="货品编号=型号&#10;订购量=数量"></textarea></label>
- <small>每行一条，适用于本次核对。可选字段　${Object.keys(aliases).join('、')}</small>
+ <details class="au-custom-columns"><summary>表头没认出来？手动指定</summary>
+ <label>原列名与目标字段 <textarea aria-label="原列名与目标字段" placeholder="客户方货品代号=型号"></textarea></label>
+ <small>每行填一条，例如「客户方货品代号=型号」。仅用于本次核对。</small>
+ </details>
  </details></div>
  <div data-result></div>
  <small>金额、收款资料及申报信息请对照原件确认。关闭后清空本次文件。</small>
@@ -1790,7 +1792,7 @@ function docs(el){
  const onDrop=async e=>{e.preventDefault();drop.classList.remove('over');const picked=await collectDroppedFiles(e.dataTransfer);if(!picked.length){status.textContent='未检测到支持的单据文件（支持 XLS/XLSX/PDF/CSV/TXT）。';return}return add(picked)};
  el.ondragover=onOver;el.ondragleave=onLeave;el.ondrop=onDrop;
  $('[data-paste]').onclick=()=>{files.push({name:'粘贴单据 '+(++seq),text:''});draw();run();list.lastElementChild.querySelector('details').open=true;list.lastElementChild.querySelector('textarea').focus()};
- $('[data-clear]').onclick=()=>{files=[];mapping.value='';grouping.selectedIndex=0;draw();run();choose.focus()};
+ $('[data-clear]').onclick=()=>{files=[];mapping.value='';mapping.closest('details').open=false;grouping.selectedIndex=0;draw();run();choose.focus()};
  $('[data-sample]').onclick=()=>{
   if(files.length){status.textContent='请先清空文件再试用示例';return}
   files=['Model\tQty\tUnit Price\tAmount\nDEMO1\t3000\t20\t60000','SKU,Quantity,Unit Price,Amount\nDEMO1,2800,20,60000','型号\t数量\t箱数\nDEMO1\t3000\t150'].map((text,i)=>({name:['采购订单','形式发票','装箱单'][i],text}));
