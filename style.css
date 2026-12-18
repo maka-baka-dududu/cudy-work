@@ -2068,3 +2068,4 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
 .mo-card button{padding:3px 7px;font-size:12px;margin-left:5px}
 @media(max-width:950px){.mo-event{grid-template-columns:1fr;gap:4px}.mo-notes:has(>div:only-child:empty){display:none}}
 @media(max-width:600px){.mo-card li{display:block}.mo-card li>b{display:block}.mo-event{padding:8px 0 12px}}
+.mo-card li>b{padding-bottom:13px}.mo-card li>b small{display:block;color:var(--muted);font-size:12px;font-weight:400}.mo-card li>b small:not(:first-child){margin-top:5px}

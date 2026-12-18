@@ -2628,7 +2628,7 @@
   function renderProductionTab() {
     const options=(key, values)=>values.map(value=>`<option${productionFilters[key]===value?' selected':''}>${esc(value)}</option>`).join('');
     return `<div class="page-head"><div><h1>生产进度表</h1>
-      <p class="muted">同一工单按工序日期从早到晚排列。未注明日期时标出收件日，计划不代表已完成。</p>
+      <p class="muted">各工序按日期排列，欠料排期单独列出。收件日期仅用于查找原邮件。</p>
     </div><button type="button" class="ghost-btn" onclick="CudyApp.openStock()">查看在库明细 →</button></div>
     <section class="card production-page">
       <form class="production-filter">
@@ -2711,10 +2711,10 @@
       const plan=String(r.plan||'').trim();
       const match=plan.match(/^(\d{4})[年./-](\d{1,2})[月./-](\d{1,2})日?$/);
       const dated=match?[match[1],match[2].padStart(2,'0'),match[3].padStart(2,'0')].join('-'):plan;
-      const label=dated||(r.date?'收件日 '+r.date:'日期未注明');
-      if(!g.dates.has(label))g.dates.set(label,{date:match?dated:r.date||'',events:new Map()});
+      const label=dated||r.end||'日期待确认';
+      if(!g.dates.has(label))g.dates.set(label,{date:match?dated:r.end||'9999',events:new Map()});
       const events=g.dates.get(label).events;
-      const id=JSON.stringify([r.model,r.process,r.kind,r.quantity,r.key]);
+      const id=JSON.stringify([r.model,r.process,r.kind,r.quantity,r.key,r.dateLabel,r.end,plan]);
       if(!events.has(id))events.set(id,{row:r,notes:new Map()});
       const notes=events.get(id).notes;
       const note=r.status||(r.fallback?'原文命中，展开核对':'');
@@ -2724,14 +2724,16 @@
     const cards=[...groups.values()].map(g=>{
       const days=[...g.dates].sort((a,b)=>a[1].date.localeCompare(b[1].date));
       return `<article class="mo-card"><div class="mo-heading"><strong>${esc(g.order||'未注明工单号')}</strong><span>${esc([...g.models].join(' · '))}</span></div>
-        <ol>${days.map(([label,day])=>`<li><b>${esc(label)}</b><div>${[...day.events.values()].sort((a,b)=>rank(a.row)-rank(b.row)).map(({row:r,notes})=>{
+        <ol>${days.map(([,day])=>[...day.events.values()].sort((a,b)=>rank(a.row)-rank(b.row)).map(({row:r,notes})=>{
+          const dateType=r.dateLabel||(r.kind==='计划 / 待处理'?'计划日期':'工序日期');
+          const when=r.plan?`<small>${esc(dateType)}</small>${esc(r.plan)}`:r.end?'':'日期待确认';
           const entries=[...notes],multiple=entries.length>1;
-          return `<div class="mo-event"><div class="mo-step"><strong>${esc(r.process||'其他进展')}</strong>
+          return `<li><b>${when}${r.end?`<small>计划完成</small>${esc(r.end)}`:''}</b><div class="mo-event"><div class="mo-step"><strong>${esc(r.process||'其他进展')}</strong>
             <span class="production-kind" data-kind="${esc(r.kind)}">${esc(r.kind)}</span>
             ${g.models.size>1?esc(r.model):''} ${esc(r.quantity)}</div>
             <div class="mo-notes">${entries.map(([note,i])=>`<div>${esc(note)}${multiple?` <button type="button" data-production-row="${i}">看原文</button>`:''}</div>`).join('')}</div>
-            <div class="mo-source">${esc(r.date)} · ${esc(r.folder)}${multiple?'':` <button type="button" data-production-row="${entries[0][1]}">看原文</button>`}</div></div>`;
-        }).join('')}</div></li>`).join('')}</ol></article>`;
+            <div class="mo-source">收件 ${esc(r.date)} · ${esc(r.folder)}${multiple?'':` <button type="button" data-production-row="${entries[0][1]}">看原文</button>`}</div></div></li>`;
+        }).join('')).join('')}</ol></article>`;
     });
     return {html:cards.join(''),count:[...groups.values()].filter(g=>g.order).length};
   }
