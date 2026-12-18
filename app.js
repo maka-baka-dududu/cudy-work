@@ -2725,6 +2725,7 @@
     const cards=[...groups.values()].sort((a,b)=>(b.latest||'').localeCompare(a.latest||'')).map(g=>{
       const days=[...g.dates].sort((a,b)=>a[1].date.localeCompare(b[1].date));
       return `<details class="mo-card" data-mo-order="${esc(g.order)}"><summary class="mo-heading"><strong>${esc(g.order||'未注明工单号')}</strong><span>${esc([...g.models].join(' · '))}</span><small class="muted" style="margin-left:auto">最近收件 ${esc(g.latest||'—')}</small></summary>
+        <div class="mo-columns"><span>工序日期</span><div class="mo-event"><span>工序 / 记录性质 / 数量</span><span>进展与异常</span><span>收件日期 / 来源</span></div></div>
         <ol>${days.map(([,day])=>[...day.events.values()].sort((a,b)=>rank(a.row)-rank(b.row)).map(({row:r,notes})=>{
           const dateType=r.dateLabel||(r.kind==='计划 / 待处理'?'计划日期':'工序日期');
           const when=r.plan?`<small>${esc(dateType)}</small>${esc(r.plan)}`:r.end?'':'日期待确认';

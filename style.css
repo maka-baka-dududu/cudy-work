@@ -2062,7 +2062,7 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
 .mo-card li:last-child:before{bottom:auto;height:25px}
 .mo-card li:only-child:before{display:none}
 .mo-card li:after{top:21px;bottom:auto;left:0;width:10px;height:10px;border:0;background:#168579;border-radius:50%}
-.mo-event{display:grid;grid-template-columns:minmax(175px,1fr) minmax(160px,1.6fr) minmax(160px,auto);align-items:start;gap:8px 16px;padding:13px 0;line-height:1.8}
+.mo-event{display:grid;grid-template-columns:minmax(175px,1fr) minmax(160px,1.6fr) minmax(160px,0.95fr);align-items:start;gap:8px 16px;padding:13px 0;line-height:1.8}
 .mo-event+.mo-event,.mo-card li+li{border-top:1px solid var(--line)}
 .mo-source{color:var(--muted);font-size:12px}
 .mo-card button{padding:3px 7px;font-size:12px;margin-left:5px}
@@ -2075,3 +2075,13 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
 .mo-card>summary::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none}
 .mo-card[open]>summary::before{transform:rotate(45deg)}
 .mo-card>summary:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+.mo-columns{display:grid;grid-template-columns:136px minmax(0,1fr);gap:12px;padding:10px 16px 10px 36px;border-bottom:1px solid var(--line);font-weight:650;line-height:1.8}
+.mo-columns .mo-event{padding:0}
+@media(max-width:950px){
+ .mo-columns{display:none}
+ .mo-card li>b::before,.mo-step::before,.mo-notes::before,.mo-source::before{display:block;color:var(--muted);font-size:12px;font-weight:600}
+ .mo-card li>b::before{content:"工序日期"}
+ .mo-step::before{content:"工序 / 记录性质 / 数量";flex-basis:100%}
+ .mo-notes::before{content:"进展与异常"}
+ .mo-source::before{content:"收件日期 / 来源"}
+}
