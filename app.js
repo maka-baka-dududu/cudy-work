@@ -130,9 +130,6 @@
     } catch { return null; }
   }
 
-  const ODM_GLOBAL_REGIONS = Object.freeze(['东亚', '东南亚', '南亚', '中亚', '中东', '非洲', '欧洲', '俄罗斯及独联体', '北美', '拉美', '大洋洲']);
-  const odmRegionName = region => region || '其他';
-
   function regionClockSpec(regionName) {
     const r = String(regionName || '');
     if (/英国|uk/i.test(r)) return { tz: 'Europe/London', label: '伦敦' };
@@ -140,9 +137,7 @@
     if (/欧|eu/i.test(r)) return { tz: 'Europe/Berlin', label: '中欧' };
     if (/北美|美国|加拿大/i.test(r)) return { tz: 'America/New_York', label: '美东' };
     if (/拉美|南美|中美|巴西|墨/i.test(r)) return { tz: 'America/Sao_Paulo', label: '拉美' };
-    if (/中东|迪拜|mea/i.test(r)) return { tz: 'Asia/Dubai', label: '迪拜' };
-    if (/非洲|南非|非大区/i.test(r)) return { tz: 'Africa/Johannesburg', label: '约翰内斯堡' };
-    if (/中亚|哈萨克斯坦/i.test(r)) return { tz: 'Asia/Almaty', label: '阿拉木图' };
+    if (/中东|非|迪拜|mea/i.test(r)) return { tz: 'Asia/Dubai', label: '迪拜' };
     if (/日本|日韩|东亚/i.test(r)) return { tz: 'Asia/Tokyo', label: '东京' };
     if (/澳洲|澳新|大洋洲/i.test(r)) return { tz: 'Australia/Sydney', label: '悉尼' };
     if (/东南亚|亚太|apac/i.test(r)) return { tz: 'Asia/Singapore', label: '新加坡' };
@@ -1186,9 +1181,9 @@
   function renderOdmTab() {
     const all = state.odmCustomers;
     const term = state.query.trim().toLowerCase();
-    const regions = [...new Set([...all.map(r => odmRegionName(r.region)), ...ODM_GLOBAL_REGIONS])];
+    const regions = [...new Set(all.map(r => r.region).filter(Boolean))];
     const filtered = all.filter(r =>
-      (state.odmRegion === 'all' || odmRegionName(r.region) === state.odmRegion) &&
+      (state.odmRegion === 'all' || r.region === state.odmRegion) &&
       (state.odmStatus === 'all' || r.status === state.odmStatus) &&
       (state.odmOwner === 'all' || (state.odmOwner === '_none' ? !parseOwners(r.owner).length : parseOwners(r.owner).includes(state.odmOwner))) &&
       (!term || Object.values(r).filter(Boolean).join('\n').toLowerCase().includes(term))
@@ -1196,7 +1191,7 @@
     const segButtons = `<button type="button" class="seg-btn ${state.odmStatus === 'all' ? 'is-active' : ''}" onclick="CudyApp.odmFilter('status','all')">全部 ${all.length}</button>` +
       ODM_STATUSES.map(st => `<button type="button" class="seg-btn ${state.odmStatus === st ? 'is-active' : ''}" onclick="CudyApp.odmFilter('status','${st}')"><span class="seg-dot d-${st}"></span>${st} ${all.filter(r => r.status === st).length}</button>`).join('');
     const regionOpts = `<option value="all" ${state.odmRegion === 'all' ? 'selected' : ''}>全部大区 (${all.length})</option>` +
-      regions.map(rg => `<option value="${esc(rg)}" ${state.odmRegion === rg ? 'selected' : ''}>${esc(rg)} (${all.filter(r => odmRegionName(r.region) === rg).length})</option>`).join('');
+      regions.map(rg => `<option value="${esc(rg)}" ${state.odmRegion === rg ? 'selected' : ''}>${esc(rg)} (${all.filter(r => r.region === rg).length})</option>`).join('');
     const unassignedCnt = all.filter(r => !parseOwners(r.owner).length).length;
     const ownerOpts = `<option value="all" ${state.odmOwner === 'all' ? 'selected' : ''}>全部负责人 (${all.length})</option>` +
       ODM_OWNERS.map(o => `<option value="${esc(o)}" ${state.odmOwner === o ? 'selected' : ''}>${esc(o)} (${all.filter(r => parseOwners(r.owner).includes(o)).length})</option>`).join('') +
@@ -1885,17 +1880,16 @@
     const coopCount = odms.filter(r => r.status === '已合作').length;
     const followCount = odms.filter(r => r.status === '跟进中').length;
     const todoCount = odms.filter(r => r.status === '待开发').length;
-    const regionsMap = new Map(ODM_GLOBAL_REGIONS.map(region => [region, { total: 0, coop: 0 }]));
+    const regionsMap = new Map();
     for (const r of odms) {
-      const rg = odmRegionName(r.region);
+      const rg = r.region || '其他';
       if (!regionsMap.has(rg)) regionsMap.set(rg, { total: 0, coop: 0 });
       const cur = regionsMap.get(rg);
       cur.total++;
       if (r.status === '已合作') cur.coop++;
     }
     const regionStats = [...regionsMap.entries()].sort((a, b) => b[1].total - a[1].total);
-    const maxRegion = Math.max(1, regionStats[0]?.[1].total || 0);
-    const activeRegionCount = regionStats.filter(([, info]) => info.total > 0).length;
+    const maxRegion = regionStats.length ? regionStats[0][1].total : 1;
 
     const coopPct = odms.length ? Math.round((coopCount / odms.length) * 100) : 0;
 
@@ -1917,26 +1911,11 @@
         </div>
       </section>
 
-      ${guest ? '' : `<section class="home-quick" aria-labelledby="home-quick-title">
-        <h2 id="home-quick-title">常用入口</h2>
-        <div class="home-quick-grid">
-          <button type="button" class="home-quick-link" onclick="CudyApp.openProduction()">
-            <span><strong>生产进度表</strong><small>按型号、工单查进度</small></span><span aria-hidden="true">→</span>
-          </button>
-          <button type="button" class="home-quick-link" onclick="CudyApp.openStock()">
-            <span><strong>在库明细</strong><small>查库存和备货</small></span><span aria-hidden="true">→</span>
-          </button>
-          <button type="button" class="home-quick-link" onclick="CudyApp.tools(1)">
-            <span><strong>单据核对</strong><small>比对发票、装箱单与报关资料</small></span><span aria-hidden="true">→</span>
-          </button>
-        </div>
-      </section>`}
-
       <section class="kpi-grid">
         <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','all')">
           <span class="kpi-label">ODM 客户总数</span>
           <div class="kpi-num">${guest ? '—' : odms.length}</div>
-          <div class="kpi-sub">${guest ? '仅团队可见' : `覆盖 ${activeRegionCount} 个全球大区`}</div>
+          <div class="kpi-sub">${guest ? '仅团队可见' : `覆盖 ${regionStats.length} 个全球大区`}</div>
         </button>
         <button type="button" class="kpi-card is-won" onclick="CudyApp.openOdmPreset('all','已合作')">
           <span class="kpi-label"><span class="seg-dot d-已合作"></span>已合作</span>
@@ -1958,7 +1937,7 @@
       <section class="ot-home">
         <b>ODM工具箱</b>
         <button onclick="CudyApp.tools(0)">智能装柜</button>
-        ${guest ? `<button onclick="CudyApp.tools(1)">单据核对</button>` : ''}
+        <button onclick="CudyApp.tools(1)">单据核对</button>
         <button type="button" onclick="CudyApp.openDocsStudio()">商务制单</button>
         <button onclick="CudyApp.tools(2)">产品选型</button>
         <button onclick="CudyApp.tools(4)">汇率换算</button>
@@ -2020,7 +1999,7 @@
             </div>
             <span class="module-foot">进入讨论区 →</span>
           </button>
-          ${guest ? `<button type="button" class="module-card" onclick="CudyApp.openProduction()">
+          <button type="button" class="module-card" onclick="CudyApp.openProduction()">
             <div>
               <div class="module-head"><span class="module-icon is-teal" aria-hidden="true">▤</span></div>
               <div class="module-body"><b>生产进度表</b><span class="desc">按型号和工单查贴片、插件、组装、测试与包装进展。</span></div>
@@ -2033,7 +2012,7 @@
               <div class="module-body"><b>在库明细</b><span class="desc">查邮件正文旧版本实物库存、存卡结余与客户备货分布。</span></div>
             </div>
             <span class="module-foot">查看在库明细 →</span>
-          </button>` : ''}
+          </button>
           ${guest?'':`<button type="button" class="module-card" onclick="CudyApp.switchTab('balances')">
             <div><div class="module-head"><span class="module-icon is-teal">¥</span></div>
             <div class="module-body"><b>到期余额表</b><span class="desc">按客户、销售员和到期日查询应收款，分币种汇总。</span></div></div>
@@ -2067,9 +2046,9 @@
               </div>
             </div>` : regionStats.map(([rg, info]) => `<button type="button" class="region-bar-row" onclick="CudyApp.openOdmPreset(${esc(JSON.stringify(rg))},'all')">
               <span class="region-bar-name">${esc(rg)}${renderRegionClockBadge(rg)}</span>
-              <span class="region-bar-track" aria-hidden="true">${info.total ? `<span class="region-bar-fill" style="width:${Math.max(8, Math.round((info.total / maxRegion) * 100))}%"></span>` : ''}</span>
+              <span class="region-bar-track"><span class="region-bar-fill" style="width:${Math.max(8, Math.round((info.total / maxRegion) * 100))}%"></span></span>
               <span class="region-bar-val"><b>${info.total}</b> 家${info.coop ? `<em> · ${info.coop} 合作</em>` : ''}</span>
-            </button>`).join('')}
+            </button>`).join('') || '<p class="muted">暂无 ODM 数据</p>'}
           </div>
         </div>
       </section>`;
