@@ -2343,7 +2343,17 @@
     }
   }
   function checkReleases() {
-    if (state.editor && !state.guest && document.visibilityState === 'visible') window.ODMReleases?.refresh(refreshUserMenu);
+    if (!state.token || !state.editor || state.guest || document.visibilityState !== 'visible') return;
+    const session=state.token;
+    window.ODMReleases?.refresh(refreshUserMenu).then(()=>{
+      if (session!==state.token || state.guest) return;
+      window.ODMReleases.prompt(session,()=>state.token===session&&!state.guest,version=>{
+        const read=getReadNotifs();
+        read.add('release:'+version);
+        saveReadNotifs(read);
+        refreshUserMenu();
+      });
+    });
   }
   window.addEventListener('storage',e=>{
     if (e.key===notifReadKey() || e.key===notifReadKey()+':deleted') refreshUserMenu();

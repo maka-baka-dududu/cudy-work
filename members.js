@@ -345,5 +345,9 @@ async function setTheme(theme){
  if(!active)return {ok:true,theme:userTheme};
  return call(active.user,'theme',{theme:userTheme},active.sid);
 }
-window.ODMMember={translate,translationKey,parsePo,teamFetch,production,login,restore,logout,open,refresh,getUrgentTasks,getPlannerAPI,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
+function releaseRead(version,confirm=false){
+ if(!active)throw Error('请先登录');
+ return call(active.user,'release-read',{version,confirm},active.sid);
+}
+window.ODMMember={releaseRead,translate,translationKey,parsePo,teamFetch,production,login,restore,logout,open,refresh,getUrgentTasks,getPlannerAPI,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
 })();

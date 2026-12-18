@@ -23,7 +23,30 @@
     } catch { /* Offline clients keep the last working list. */ }
     finally { loading = false; }
   }
-  function show(version) {
+  let checking=false, seenSession, seenVersion;
+  async function prompt(session,active,mark) {
+    const version=feed.announcements[0]?.version;
+    if (!version || checking || (session===seenSession && version===seenVersion)) return;
+    checking=true;
+    try {
+      const {read}=await window.ODMMember.releaseRead(version);
+      if (!active() || feed.announcements[0]?.version!==version) return;
+      const finish=()=>{
+        seenSession=session;
+        seenVersion=version;
+        mark(version);
+      };
+      if (read) finish();
+      else await new Promise(resolve=>show(version,async()=>{
+        if (!active()) return;
+        const saved=await window.ODMMember.releaseRead(version,true);
+        if (!saved.read) throw Error();
+        if (active()) finish();
+      },resolve));
+    } catch { /* Retry on the next visible refresh. */ }
+    finally { checking=false; }
+  }
+  function show(version,ack,done) {
     const dialog = document.createElement('dialog');
     dialog.className = 'ud-release';
     dialog.setAttribute('aria-label','版本公告');
@@ -33,8 +56,10 @@
       dialog.append(el);
       return el;
     }
-    const close=append('button','关闭');
-    close.onclick=()=>dialog.close();
+    if (ack) {
+      dialog.classList.add('ud-release-full');
+      dialog.oncancel=e=>e.preventDefault();
+    } else append('button','关闭').onclick=()=>dialog.close();
     append('h2',version?'版本公告':'更新记录 · v'+feed.version);
     const entries=feed.announcements.filter(a=>!version || a.version===version);
     if (!entries.length) append('p','暂无已发布的版本公告');
@@ -51,9 +76,18 @@
         }
       }
     }
-    dialog.onclose=()=>dialog.remove();
+    if (ack) {
+      const button=append('button','已读');
+      button.className='primary';
+      button.onclick=async()=>{
+        button.disabled=true;
+        try { await ack(); dialog.close(); }
+        catch { button.disabled=false; button.textContent='保存失败，点击重试'; }
+      };
+    }
+    dialog.onclose=()=>{dialog.remove();done?.()};
     document.body.append(dialog);
     dialog.showModal();
   }
-  window.ODMReleases={refresh,show,get feed(){return feed}};
+  window.ODMReleases={refresh,show,prompt,get feed(){return feed}};
 })();
