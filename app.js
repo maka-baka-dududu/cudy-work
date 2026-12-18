@@ -2705,10 +2705,11 @@
       const order=String(r.order||'').normalize('NFKC').trim().toUpperCase();
       const known=order&&!/^(?:无|未知|未明确|暂无|待定|N\/A|NONE|NULL|[-—]+)$/.test(order);
       const key=known?order:index;
-      if(!groups.has(key))groups.set(key,{order:known?order:'',models:new Set(),dates:new Map()});
+      if(!groups.has(key))groups.set(key,{order:known?order:'',models:new Set(),dates:new Map(),parts:[]});
       const g=groups.get(key);
       if(r.model)g.models.add(r.model);
       if(r.date&&(!g.latest||r.date>g.latest))g.latest=r.date;
+      if(r.material){g.parts.push({r,index});return}
       const plan=String(r.plan||'').trim();
       const match=plan.match(/^(\d{4})[年./-](\d{1,2})[月./-](\d{1,2})日?$/);
       const dated=match?[match[1],match[2].padStart(2,'0'),match[3].padStart(2,'0')].join('-'):plan;
@@ -2723,19 +2724,30 @@
     });
     const rank=r=>productionStages.findIndex(stage=>r.process?.includes(stage));
     const cards=[...groups.values()].sort((a,b)=>(b.latest||'').localeCompare(a.latest||'')).map(g=>{
+      // Collapse only presentation variants, never distinct regional or hardware versions.
+      const aliases=new Map();
+      for(const name of g.models){
+        const key=name.toUpperCase().replace(/\s+PCBA$/,'').replace(/[_ ]+REV(?=\d)/,'_V').replace(/[_ ]+V(?=\d)/,'_V');
+        if(!aliases.has(key)||name.endsWith(' PCBA'))aliases.set(key,name);
+      }
+      const models=[...aliases.values()];
+      const parts=g.parts.sort((a,b)=>Number(b.r.amount>0)-Number(a.r.amount>0));
+      const materials=parts.length?`<details class="mo-materials"><summary>欠料表与物料明细（${parts.length} 项）</summary>
+        <small>按物料显示最近记录。交货数量与库存缺料数量按各自原表列示。</small>
+        ${parts.map(({r,index})=>`<div><span>${esc(r.status)}</span><small>${r.plan?'排期 '+esc(r.plan)+' · ':''}收件 ${esc(r.date)}</small><button type="button" data-production-row="${index}">看原文</button></div>`).join('')}</details>`:'';
       const days=[...g.dates].sort((a,b)=>a[1].date.localeCompare(b[1].date));
-      return `<details class="mo-card" data-mo-order="${esc(g.order)}"><summary class="mo-heading"><strong>${esc(g.order||'未注明工单号')}</strong><span>${esc([...g.models].join(' · '))}</span><small class="muted" style="margin-left:auto">最近收件 ${esc(g.latest||'—')}</small></summary>
-        <div class="mo-columns"><span>工序日期</span><div class="mo-event"><span>工序 / 记录性质 / 数量</span><span>进展与异常</span><span>收件日期 / 来源</span></div></div>
+      return `<details class="mo-card" data-mo-order="${esc(g.order)}"><summary class="mo-heading"><strong>${esc(g.order||'未注明工单号')}</strong><span>${esc(models.join(' · '))}</span>${days.length?'':'<small class="muted">仅物料记录</small>'}<small class="muted" style="margin-left:auto">最近收件 ${esc(g.latest||'—')}</small></summary>
+        ${days.length?`<div class="mo-columns"><span>工序日期</span><div class="mo-event"><span>工序 / 记录性质 / 数量</span><span>进展与异常</span><span>收件日期 / 来源</span></div></div>
         <ol>${days.map(([,day])=>[...day.events.values()].sort((a,b)=>rank(a.row)-rank(b.row)).map(({row:r,notes})=>{
           const dateType=r.dateLabel||(r.kind==='计划 / 待处理'?'计划日期':'工序日期');
           const when=r.plan?`<small>${esc(dateType)}</small>${esc(r.plan)}`:r.end?'':'日期待确认';
           const entries=[...notes],multiple=entries.length>1;
           return `<li><b>${when}${r.end?`<small>计划完成</small>${esc(r.end)}`:''}</b><div class="mo-event"><div class="mo-step"><strong>${esc(r.process||'其他进展')}</strong>
             <span class="production-kind" data-kind="${esc(r.kind)}">${esc(r.kind)}</span>
-            ${g.models.size>1?esc(r.model):''} ${esc(r.quantity)}</div>
+            ${models.length>1?esc(r.model):''} ${esc(r.quantity)}</div>
             <div class="mo-notes">${entries.map(([note,i])=>`<div>${esc(note)}${multiple?` <button type="button" data-production-row="${i}">看原文</button>`:''}</div>`).join('')}</div>
             <div class="mo-source">收件 ${esc(r.date)} · ${esc(r.folder)}${multiple?'':` <button type="button" data-production-row="${entries[0][1]}">看原文</button>`}</div></div></li>`;
-        }).join('')).join('')}</ol></details>`;
+        }).join('')).join('')}</ol>`:''}${materials}</details>`;
     });
     return {html:cards.join(''),count:[...groups.values()].filter(g=>g.order).length};
   }
@@ -2778,25 +2790,33 @@
       lastQueryAt=Date.now();
       if(!background){status.textContent='正在查询生产记录…';results.replaceChildren();}
       try{
-        const {records,page:shown=0,pages=1}=await window.ODMMember.production({action:'progress',...values,page:currentPage});
+        const {records,references=[],referenceCount=0,page:shown=0,pages=1}=await window.ODMMember.production({action:'progress',...values,page:currentPage});
         if(!page.isConnected||version!==searchVersion)return;
         currentPage=shown;
         const timeline=productionTimeline(records);
-        status.textContent=records.length?`当前结果 · ${timeline.count} 个工单 / 订单，${records.length} 条记录${pages>1?' · 第 '+(shown+1)+' / '+pages+' 页':''}`:
-          '没有找到已归档的生产记录。可以试试缩短型号关键词或清除筛选。';
+        const refs=references.length?`<details class="mo-materials mo-refs"><summary>未关联工单的参考记录（${referenceCount} 条）</summary>
+          <small>原文未识别出唯一工单号，未计入工单进度。${referenceCount>references.length?'仅展示最近 '+references.length+' 条，请缩小筛选范围。':''}</small>
+          ${references.map((r,i)=>`<div><span>${esc(r.status||r.model||r.source||r.folder)}</span><small>${esc(r.date)} · ${esc(r.folder)}</small><button type="button" data-production-row="${records.length+i}">看原文</button></div>`).join('')}</details>`:'';
+        status.textContent=records.length?`当前结果 · ${timeline.count} 个工单 / 订单，${records.filter(r=>!r.material).length} 条进度${pages>1?' · 第 '+(shown+1)+' / '+pages+' 页':''}`:
+          refs?'仅找到未关联工单的参考记录。':'没有找到已归档的生产记录。可以试试缩短型号关键词或清除筛选。';
         const pager=pages>1?`<div class="mo-heading"><button type="button" data-mo-page="${shown-1}" ${shown?'':'disabled'}>上一页</button><span>第 ${shown+1} / ${pages} 页</span><button type="button" data-mo-page="${shown+1}" ${shown+1<pages?'':'disabled'}>下一页</button></div>`:'';
         const expanded=new Set([...results.querySelectorAll('.mo-card[open]')].map(card=>card.dataset.moOrder).filter(Boolean));
-        results.innerHTML=pager+timeline.html+pager;
+        const openParts=new Set([...results.querySelectorAll('.mo-card .mo-materials[open]')].map(el=>el.closest('.mo-card').dataset.moOrder));
+        const openRefs=results.querySelector('.mo-refs')?.open;
+        results.innerHTML=pager+timeline.html+pager+refs;
+        if(openRefs&&refs)results.querySelector('.mo-refs').open=true;
         for(const card of results.querySelectorAll('.mo-card')){
           if(expanded.has(card.dataset.moOrder))card.open=true;
+          const parts=card.querySelector('.mo-materials');
+          if(parts&&openParts.has(card.dataset.moOrder))parts.open=true;
         }
-        if(!records.length)return;
+        const sources=records.concat(references);
         results.onclick=event=>{
           const nav=event.target.closest('[data-mo-page]');
           if(nav){currentPage=Number(nav.dataset.moPage);runQuery(false);form.scrollIntoView({block:'nearest'});return}
           const button=event.target.closest('[data-production-row]');
           if(!button)return;
-          const record=records[Number(button.dataset.productionRow)];
+          const record=sources[Number(button.dataset.productionRow)];
           productionSelection=record.key;
           void openSource(record.key,record.evidence);
         };

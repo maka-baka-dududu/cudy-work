@@ -2085,3 +2085,10 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
  .mo-notes::before{content:"进展与异常"}
  .mo-source::before{content:"收件日期 / 来源"}
 }
+.mo-materials{padding:10px 16px;border-top:1px solid var(--line);overflow-wrap:anywhere;font-size:13px}
+.mo-materials summary{font-weight:600;cursor:pointer}
+.mo-materials small{color:var(--muted)}
+.mo-materials>div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;border-top:1px solid var(--line);padding:8px 0}
+.mo-materials>small{display:block;margin:8px 0}
+.mo-refs{border:1px solid var(--line);border-radius:12px;margin-top:16px}
+@media(max-width:700px){.mo-materials>div{grid-template-columns:1fr auto}.mo-materials>div span{grid-column:1/-1}}
