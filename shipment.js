@@ -39,7 +39,7 @@ function mount(host,guest=false){
  if(!['urgency','ship','progress'].includes(sortMode))sortMode='urgency';
  let categoryFilter='',urgencyFilter='all',searchQuery='';
  let selectedId='';
- let showAllAlerts=false,alertsCollapsed=false;
+ let showAllAlerts=false;
  const expandedIds=new Set();
  let dirty=false,pending=false,inEdit=false,searchTimer=0,composing=false;
  let toastTimer=0;
@@ -169,7 +169,7 @@ function mount(host,guest=false){
 
  async function toggleBrowserNotif(){
   if(typeof Notification==='undefined'){showToast('当前浏览器不支持桌面通知');return}
-  const on=readPref(NOTIF_KEY,'0')==='1';
+  const on=readPref(NOTIF_KEY,'0')==='1'&&Notification.permission==='granted';
   if(on){
    writePref(NOTIF_KEY,'0');showToast('已关闭桌面提醒');renderMain();return;
   }
@@ -309,9 +309,9 @@ function mount(host,guest=false){
 
   return `<section class="pl-master-card" aria-label="多项目总览时间轴">
    <div class="pl-title">
-    <b>多项目总览时间轴 <small class="pl-tip">（共 ${visible.length} 个项目对齐同一日历 · 点击左侧 ▸ 或条形可原地展开全部节点并直接勾选完成）</small></b>
+    <b title="点击项目箭头或时间条展开节点">项目排期 · ${visible.length}</b>
     <div class="pl-master-ops">
-     <button type="button" data-expand-all>${visible.every(s=>expandedIds.has(s.project.id))?'全部收起':'全部展开节点'}</button>
+     <button type="button" data-expand-all>${visible.every(s=>expandedIds.has(s.project.id))?'全部收起':'全部展开'}</button>
     </div>
    </div>
    <div class="pl-scroll" tabindex="0">
@@ -379,7 +379,7 @@ function mount(host,guest=false){
   let cur=visible.find(s=>s.project.id===selectedId)||visible[0];
   selectedId=cur.project.id;
   const p=cur.project;
-  return `<div class="pl-tabs" role="tablist" aria-label="切换项目">${visible.map(s=>`<button type="button" data-pick-id="${esc(s.project.id)}" aria-pressed="${s.project.id===selectedId}"><i class="pl-tab-dot is-${s.urgencyTone}" aria-hidden="true"></i><span>${esc(s.project.name)}</span><small>${s.ship.slice(5)}</small></button>`).join('')}</div>
+  return `<div class="pl-tabs" role="group" aria-label="切换项目">${visible.map(s=>`<button type="button" data-pick-id="${esc(s.project.id)}" aria-pressed="${s.project.id===selectedId}"><i class="pl-tab-dot is-${s.urgencyTone}" aria-hidden="true"></i><span>${esc(s.project.name)}</span><small>${s.ship.slice(5)}</small></button>`).join('')}</div>
   <div data-chart>
    <div class="mb-head">
     <h2>${esc(p.name)} <small class="mb-sub">${esc(categoryOf(p))}</small></h2>
@@ -397,49 +397,19 @@ function mount(host,guest=false){
  function urgencyInboxHtml(allTasks,filteredProjects){
   const visibleIds=new Set(filteredProjects.map(s=>s.project.id));
   const list=allTasks.filter(t=>visibleIds.has(t.project.id));
-  const over=list.filter(t=>t.tier===0),due=list.filter(t=>t.tier===1),soon=list.filter(t=>t.tier===2);
-  const notifEnabled=readPref(NOTIF_KEY,'0')==='1'&&typeof Notification!=='undefined'&&Notification.permission==='granted';
-
-  if(!list.length){
-   return `<section class="pl-inbox is-clear">
-    <div class="pl-inbox-head">
-     <div class="pl-inbox-title"><strong>✨ 紧迫度提醒中心</strong><span>当前筛选范围内无逾期或近期紧急节点</span></div>
-     <div class="pl-actions">
-      ${guest?'':`<button type="button" data-toggle-notif class="${notifEnabled?'is-on':''}">${notifEnabled?'🔔 桌面提醒已开启':'🔕 开启桌面提醒'}</button>`}
-      <button type="button" data-copy-brief>📋 复制今日播报</button>
-     </div>
-    </div>
-   </section>`;
-  }
-
-  const maxShown=showAllAlerts?list.length:6;
-  const shown=list.slice(0,maxShown);
+  if(!list.length)return '';
+  const shown=showAllAlerts?list:list.slice(0,1);
   const renderRows=rows=>rows.map(s=>`<div class="pl-alert-row" data-tier="${s.tier}">
    <button type="button" class="pl-alert-main" data-open-detail="${esc(s.project.id)}">
-    <span class="pl-tier-tag is-t${s.tier}">${s.tier===0?'🔴 逾期':s.tier===1?'🟠 今日截止':'🟡 近期提醒'}</span>
     <span class="pl-alert-name"><b>${esc(s.project.name)}</b> · ${esc(s.name)}${s.owner?` <small>（${esc(s.owner)}）</small>`:''}</span>
     <span class="pl-alert-when">${s.end} · <b>${relDayText(s.daysLeft)}</b></span>
    </button>
    <button type="button" class="pl-quick-btn" data-quick-done-btn data-pid="${esc(s.project.id)}" data-sid="${esc(s.id)}" title="一键完成此节点">✓ 完成</button>
   </div>`).join('');
 
-  return `<section class="pl-inbox${over.length?' has-overdue':due.length?' has-today':' has-soon'}" aria-label="按紧迫度提醒中心">
-   <div class="pl-inbox-head">
-    <div class="pl-inbox-title">
-     <strong>⚡ 紧迫度提醒中心</strong>
-     <div class="pl-inbox-badges">
-      ${over.length?`<span class="pl-tier-tag is-t0">🔴 逾期 ${over.length}</span>`:''}
-      ${due.length?`<span class="pl-tier-tag is-t1">🟠 今日截止 ${due.length}</span>`:''}
-      ${soon.length?`<span class="pl-tier-tag is-t2">🟡 近期提醒 ${soon.length}</span>`:''}
-     </div>
-    </div>
-    <div class="pl-actions">
-     ${guest?'':`<button type="button" data-toggle-notif class="${notifEnabled?'is-on':''}">${notifEnabled?'🔔 桌面提醒已开':'🔕 开启桌面提醒'}</button>`}
-     <button type="button" data-copy-brief>📋 复制今日播报</button>
-     <button type="button" data-collapse-alerts>${alertsCollapsed?'展开':'收起'}</button>
-    </div>
-   </div>
-   ${alertsCollapsed?'':`<div class="pl-alert-list">${renderRows(shown)}</div>${list.length>6?`<div class="pl-alert-more"><button type="button" data-more-alerts>${showAllAlerts?'收起至前 6 条':`展开全部 ${list.length} 条紧迫提醒 ▾`}</button></div>`:''}`}
+  return `<section class="pl-inbox" aria-label="待跟进节点">
+   <div class="pl-alert-list">${renderRows(shown)}</div>
+   ${list.length>1?`<button type="button" data-more-alerts aria-expanded="${showAllAlerts}">${showAllAlerts?'收起提醒':`另有 ${list.length-1} 条提醒 ▾`}</button>`:''}
   </section>`;
  }
 
@@ -468,6 +438,7 @@ function mount(host,guest=false){
   const allTasks=tasks();
   maybeNotifyBrowser(allTasks);
 
+  const notifEnabled=readPref(NOTIF_KEY,'0')==='1'&&typeof Notification!=='undefined'&&Notification.permission==='granted';
   const overCnt=allTasks.filter(t=>t.tier===0).length;
   const immCnt=allTasks.filter(t=>t.tier===1||t.tier===2).length;
   const ship7Cnt=allSums.filter(s=>!s.allDone&&s.shipDays<=7).length;
@@ -478,48 +449,44 @@ function mount(host,guest=false){
   const contentHtml=viewMode==='master'?masterTimelineHtml(visible):viewMode==='board'?boardViewHtml(visible):detailViewHtml(visible);
 
   shell(titleText,`
-   <section class="pl-kpis" aria-label="紧迫度概览">
-    <button type="button" class="pl-kpi is-overdue${urgencyFilter==='overdue'?' is-active':''}" data-uf="overdue">
-     <small>🔴 已逾期节点</small><strong>${overCnt}</strong><span>${overCnt?'需立即跟进':'无逾期'}</span>
-    </button>
-    <button type="button" class="pl-kpi is-imminent${urgencyFilter==='imminent'?' is-active':''}" data-uf="imminent">
-     <small>🟠 今日 / 近期紧急</small><strong>${immCnt}</strong><span>含今日截止与提醒期</span>
-    </button>
-    <button type="button" class="pl-kpi is-ship${urgencyFilter==='ship7'?' is-active':''}" data-uf="ship7">
-     <small>🚢 7天内待出货</small><strong>${ship7Cnt}</strong><span>即将装柜 / 截单</span>
-    </button>
-    <button type="button" class="pl-kpi is-total${urgencyFilter==='all'?' is-active':''}" data-uf="all">
-     <small>📦 进行中 / 总项目</small><strong>${activeCnt}<em> / ${allSums.length}</em></strong><span>平均进度 ${avgPct}%</span>
-    </button>
+   <section class="pl-kpis" aria-label="按状态筛选项目">
+    ${[['all','全部项目',allSums.length,`进行中 ${activeCnt}，平均进度 ${avgPct}%`],
+       ['overdue','逾期节点',overCnt,'已超过截止日'],
+       ['imminent','近期节点',immCnt,'今日截止或进入提醒期'],
+       ['ship7','7 天内出货',ship7Cnt,'近期应出货的未完成项目']]
+      .map(([key,label,count,hint])=>`<button type="button" class="pl-kpi is-${key}" data-uf="${key}" aria-pressed="${urgencyFilter===key}" title="${hint}">${label} <strong>${count}</strong></button>`).join('')}
    </section>
-
-   ${urgencyInboxHtml(allTasks,visible)}
+   <div id="plAlerts">${urgencyInboxHtml(allTasks,visible)}</div>
 
    <section class="pl-toolbar" aria-label="视图与筛选">
-    <div class="pl-view-switch" role="tablist" aria-label="切换展示方式">
-     <button type="button" data-view="master" aria-pressed="${viewMode==='master'}">总览时间轴</button>
-     <button type="button" data-view="board" aria-pressed="${viewMode==='board'}">卡片看板</button>
-     <button type="button" data-view="detail" aria-pressed="${viewMode==='detail'}">单项目详情</button>
+    <div class="pl-view-switch" role="group" aria-label="切换展示方式">
+     <button type="button" data-view="master" aria-pressed="${viewMode==='master'}">时间轴</button>
+     <button type="button" data-view="board" aria-pressed="${viewMode==='board'}">看板</button>
+     <button type="button" data-view="detail" aria-pressed="${viewMode==='detail'}">详情</button>
     </div>
     <div class="pl-filter-group">
      <input type="search" data-search placeholder="搜项目、客户、节点或负责人…" value="${esc(searchQuery)}" aria-label="搜索排期项目">
      <select data-filter aria-label="筛选项目分类"><option value="">全部分类</option>${optionsHtml([...new Set(allSums.map(s=>categoryOf(s.project)))])}</select>
      <select data-sort aria-label="项目排序">
-      <option value="urgency" ${sortMode==='urgency'?'selected':''}>按紧迫度优先</option>
-      <option value="ship" ${sortMode==='ship'?'selected':''}>按出货日最近</option>
-      <option value="progress" ${sortMode==='progress'?'selected':''}>按完成度从低到高</option>
+      <option value="urgency" ${sortMode==='urgency'?'selected':''}>紧急优先</option>
+      <option value="ship" ${sortMode==='ship'?'selected':''}>出货日最近</option>
+      <option value="progress" ${sortMode==='progress'?'selected':''}>进度从低到高</option>
      </select>
+     <details class="pl-tools"><summary>更多</summary><div>
+      ${guest?'':`<button type="button" data-toggle-notif>${notifEnabled?'关闭桌面提醒':'开启桌面提醒'}</button>`}
+      <button type="button" data-copy-brief>复制今日播报</button>
      ${allSums.length?`<button type="button" data-ics-all title="导出全部未完成项目到系统日历">导出全部日历</button>`:''}
+     </div></details>
     </div>
    </section>
 
    <div id="plMainView">${contentHtml}</div>
 
-   ${guest?'':`<details class="pl-templates-fold" ${templates.length?'':'open'}><summary><b>我的模板（${templates.length}）</b><span>可一键套用固定客户/航线节点</span></summary>
+   ${guest?'':`<details class="pl-templates-fold"><summary><b>我的模板（${templates.length}）</b></summary>
     <div class="pl-actions pl-templates-body">${templates.length?`<select data-template aria-label="选择时间轴模板">${templates.map((t,i)=>`<option value="${i}">${esc(categoryOf(t))} · ${esc(t.name)}（${t.steps.length} 个节点）</option>`).join('')}</select><button type="button" data-use>套用模板新建</button><button type="button" data-drop>删除模板</button>`:'<span>编辑排期时勾选「同时保存为模板」，下次可直接套用。</span>'}</div>
    </details>`}
 
-   ${guest?'':`<form id="mbNote"><label>私人便签<textarea rows="3" maxlength="20000" placeholder="自己的备忘，不进入团队资料或搜索">${esc(d.note||'')}</textarea></label><div class="pl-actions"><button type="submit">保存便签</button><span role="status" class="mb-sub"></span></div></form>`}
+   ${guest?'':`<details class="pl-templates-fold"><summary><b>私人便签</b></summary><form id="mbNote"><label><textarea aria-label="私人便签" rows="3" maxlength="20000" placeholder="自己的备忘，不进入团队资料或搜索">${esc(d.note||'')}</textarea></label><div class="pl-actions"><button type="submit">保存便签</button><span role="status" class="mb-sub"></span></div></form></details>`}
   `);
 
   // Bind controls
@@ -554,10 +521,11 @@ function mount(host,guest=false){
   if(notifBtn)notifBtn.onclick=()=>toggleBrowserNotif();
   const briefBtn=host.querySelector('[data-copy-brief]');
   if(briefBtn)briefBtn.onclick=()=>copyDailyBriefing(allSums,allTasks);
-  const colBtn=host.querySelector('[data-collapse-alerts]');
-  if(colBtn)colBtn.onclick=()=>{alertsCollapsed=!alertsCollapsed;renderMain()};
-  const moreBtn=host.querySelector('[data-more-alerts]');
-  if(moreBtn)moreBtn.onclick=()=>{showAllAlerts=!showAllAlerts;renderMain()};
+  const tools=host.querySelector('.pl-tools');
+  tools.onkeydown=e=>{if(e.key==='Escape'){tools.open=false;tools.querySelector('summary').focus()}};
+  tools.onfocusout=e=>{if(e.relatedTarget&&!tools.contains(e.relatedTarget))tools.open=false};
+  tools.onclick=e=>{if(e.target.closest('button'))tools.open=false};
+  host.querySelector('.mb-wrap').addEventListener('click',e=>{if(!tools.contains(e.target))tools.open=false});
 
   const tplSel=host.querySelector('[data-template]');
   if(tplSel){
@@ -583,11 +551,14 @@ function mount(host,guest=false){
   const slot=host.querySelector('#plMainView');
   if(!slot)return renderMain();
   const visible=filterSummaries(sortSummaries(getSummaries()));
+  host.querySelector('#plAlerts').innerHTML=urgencyInboxHtml(tasks(),visible);
   slot.innerHTML=viewMode==='master'?masterTimelineHtml(visible):viewMode==='board'?boardViewHtml(visible):detailViewHtml(visible);
   bindDynamicArea();
  }
 
  function bindDynamicArea(){
+  const moreBtn=host.querySelector('[data-more-alerts]');
+  if(moreBtn)moreBtn.onclick=()=>{showAllAlerts=!showAllAlerts;refreshViewOnly()};
   const findProj=id=>(getDoc().projects||[]).find(p=>p.id===id);
   host.querySelectorAll('[data-open-detail]').forEach(b=>b.onclick=()=>{
    if(!okLeave())return;
