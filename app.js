@@ -2628,7 +2628,7 @@
   function renderProductionTab() {
     const options=(key, values)=>values.map(value=>`<option${productionFilters[key]===value?' selected':''}>${esc(value)}</option>`).join('');
     return `<div class="page-head"><div><h1>生产进度表</h1>
-      <p class="muted">按型号或工单查贴片、插件、组装、测试与包装进度。页面每分钟查询已归档的生产邮件。</p>
+      <p class="muted">同一工单按工序日期从早到晚排列。未注明日期时标出收件日，计划不代表已完成。</p>
     </div><button type="button" class="ghost-btn" onclick="CudyApp.openStock()">查看在库明细 →</button></div>
     <section class="card production-page">
       <form class="production-filter">
@@ -2699,6 +2699,43 @@
     if(document.visibilityState!=='visible'||!state.token||state.busy||isEditingActive())return;
     if(state.tab==='production'||state.tab==='stock')appEl.querySelector('.production-page')?.refreshArchive?.();
   }
+  function productionTimeline(records) {
+    const groups=new Map();
+    records.forEach((r,index)=>{
+      const order=String(r.order||'').normalize('NFKC').trim().toUpperCase();
+      const known=order&&!/^(?:无|未知|未明确|暂无|待定|N\/A|NONE|NULL|[-—]+)$/.test(order);
+      const key=known?order:index;
+      if(!groups.has(key))groups.set(key,{order:known?order:'',models:new Set(),dates:new Map()});
+      const g=groups.get(key);
+      if(r.model)g.models.add(r.model);
+      const plan=String(r.plan||'').trim();
+      const match=plan.match(/^(\d{4})[年./-](\d{1,2})[月./-](\d{1,2})日?$/);
+      const dated=match?[match[1],match[2].padStart(2,'0'),match[3].padStart(2,'0')].join('-'):plan;
+      const label=dated||(r.date?'收件日 '+r.date:'日期未注明');
+      if(!g.dates.has(label))g.dates.set(label,{date:match?dated:r.date||'',events:new Map()});
+      const events=g.dates.get(label).events;
+      const id=JSON.stringify([r.model,r.process,r.kind,r.quantity,r.key]);
+      if(!events.has(id))events.set(id,{row:r,notes:new Map()});
+      const notes=events.get(id).notes;
+      const note=r.status||(r.fallback?'原文命中，展开核对':'');
+      if(!notes.has(note))notes.set(note,index);
+    });
+    const rank=r=>productionStages.findIndex(stage=>r.process?.includes(stage));
+    const cards=[...groups.values()].map(g=>{
+      const days=[...g.dates].sort((a,b)=>a[1].date.localeCompare(b[1].date));
+      return `<article class="mo-card"><div class="mo-heading"><strong>${esc(g.order||'未注明工单号')}</strong><span>${esc([...g.models].join(' · '))}</span></div>
+        <ol>${days.map(([label,day])=>`<li><b>${esc(label)}</b><div>${[...day.events.values()].sort((a,b)=>rank(a.row)-rank(b.row)).map(({row:r,notes})=>{
+          const entries=[...notes],multiple=entries.length>1;
+          return `<div class="mo-event"><div class="mo-step"><strong>${esc(r.process||'其他进展')}</strong>
+            <span class="production-kind" data-kind="${esc(r.kind)}">${esc(r.kind)}</span>
+            ${g.models.size>1?esc(r.model):''} ${esc(r.quantity)}</div>
+            <div class="mo-notes">${entries.map(([note,i])=>`<div>${esc(note)}${multiple?` <button type="button" data-production-row="${i}">看原文</button>`:''}</div>`).join('')}</div>
+            <div class="mo-source">${esc(r.date)} · ${esc(r.folder)}${multiple?'':` <button type="button" data-production-row="${entries[0][1]}">看原文</button>`}</div></div>`;
+        }).join('')}</div></li>`).join('')}</ol></article>`;
+    });
+    return {html:cards.join(''),count:[...groups.values()].filter(g=>g.order).length};
+  }
+
   function mountProductionTab() {
     const page=appEl.querySelector('.production-page');
     const form=page.querySelector('form'), status=page.querySelector('[data-production-status]');
@@ -2738,18 +2775,11 @@
       try{
         const {records,more}=await window.ODMMember.production({action:'progress',...values});
         if(!page.isConnected||version!==searchVersion)return;
-        status.textContent=records.length?`显示 ${records.length} 条，当前结果最近收件日 ${records[0].date||"未知"}${more?'。可补充工单号或缩小日期范围。':''}`:
+        const timeline=productionTimeline(records);
+        status.textContent=records.length?`当前结果 · ${timeline.count} 个工单 / 订单，${records.length} 条记录${more?'。仅显示部分记录，输入完整工单号可查更早进度。':''}`:
           '没有找到已归档的生产记录。可以试试缩短型号关键词或清除筛选。';
-        if(!records.length){results.replaceChildren();return;}
-        results.innerHTML=`<div class="production-table" tabindex="0" aria-label="生产进度结果">
-          <table><thead><tr>${['型号','工单 / 订单','工序 / 进展','记录性质','日期 / 数量','来源'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
-          <tbody>${records.map((record,index)=>`<tr>
-            <th scope="row">${esc(record.model||'—')}</th><td>${esc(record.order||'—')}</td>
-            <td><strong>${esc(record.process||'工序未明确')}</strong><small>${esc(record.status||(record.fallback?'原文命中，展开核对':'—'))}</small></td>
-            <td><span class="production-kind" data-kind="${esc(record.kind)}">${esc(record.kind)}</span></td>
-            <td>${esc(record.plan||'—')}<small>${esc(record.quantity||'')}</small></td>
-            <td><small>${esc(record.date)} · ${esc(record.folder)}</small><button type="button" data-production-row="${index}">看原文</button></td>
-          </tr>`).join('')}</tbody></table></div>`;
+        results.innerHTML=timeline.html;
+        if(!records.length)return;
         results.onclick=event=>{
           const button=event.target.closest('[data-production-row]');
           if(!button)return;
