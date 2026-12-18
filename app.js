@@ -2724,7 +2724,7 @@
     const rank=r=>productionStages.findIndex(stage=>r.process?.includes(stage));
     const cards=[...groups.values()].sort((a,b)=>(b.latest||'').localeCompare(a.latest||'')).map(g=>{
       const days=[...g.dates].sort((a,b)=>a[1].date.localeCompare(b[1].date));
-      return `<article class="mo-card"><div class="mo-heading"><strong>${esc(g.order||'未注明工单号')}</strong><span>${esc([...g.models].join(' · '))}</span><small class="muted" style="margin-left:auto">最近收件 ${esc(g.latest||'—')}</small></div>
+      return `<details class="mo-card" data-mo-order="${esc(g.order)}"><summary class="mo-heading"><strong>${esc(g.order||'未注明工单号')}</strong><span>${esc([...g.models].join(' · '))}</span><small class="muted" style="margin-left:auto">最近收件 ${esc(g.latest||'—')}</small></summary>
         <ol>${days.map(([,day])=>[...day.events.values()].sort((a,b)=>rank(a.row)-rank(b.row)).map(({row:r,notes})=>{
           const dateType=r.dateLabel||(r.kind==='计划 / 待处理'?'计划日期':'工序日期');
           const when=r.plan?`<small>${esc(dateType)}</small>${esc(r.plan)}`:r.end?'':'日期待确认';
@@ -2734,7 +2734,7 @@
             ${g.models.size>1?esc(r.model):''} ${esc(r.quantity)}</div>
             <div class="mo-notes">${entries.map(([note,i])=>`<div>${esc(note)}${multiple?` <button type="button" data-production-row="${i}">看原文</button>`:''}</div>`).join('')}</div>
             <div class="mo-source">收件 ${esc(r.date)} · ${esc(r.folder)}${multiple?'':` <button type="button" data-production-row="${entries[0][1]}">看原文</button>`}</div></div></li>`;
-        }).join('')).join('')}</ol></article>`;
+        }).join('')).join('')}</ol></details>`;
     });
     return {html:cards.join(''),count:[...groups.values()].filter(g=>g.order).length};
   }
@@ -2784,7 +2784,11 @@
         status.textContent=records.length?`当前结果 · ${timeline.count} 个工单 / 订单，${records.length} 条记录${pages>1?' · 第 '+(shown+1)+' / '+pages+' 页':''}`:
           '没有找到已归档的生产记录。可以试试缩短型号关键词或清除筛选。';
         const pager=pages>1?`<div class="mo-heading"><button type="button" data-mo-page="${shown-1}" ${shown?'':'disabled'}>上一页</button><span>第 ${shown+1} / ${pages} 页</span><button type="button" data-mo-page="${shown+1}" ${shown+1<pages?'':'disabled'}>下一页</button></div>`:'';
+        const expanded=new Set([...results.querySelectorAll('.mo-card[open]')].map(card=>card.dataset.moOrder).filter(Boolean));
         results.innerHTML=pager+timeline.html+pager;
+        for(const card of results.querySelectorAll('.mo-card')){
+          if(expanded.has(card.dataset.moOrder))card.open=true;
+        }
         if(!records.length)return;
         results.onclick=event=>{
           const nav=event.target.closest('[data-mo-page]');
