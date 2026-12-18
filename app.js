@@ -11,7 +11,7 @@
   const STAGES = ['新询盘', '已回复', '跟进中', '样品阶段', '报价跟进', '已成交', '暂停'];
   const ODM_STATUSES = ['已合作', '跟进中', '待开发'];
   const ODM_OWNERS = ['Louie', 'Michael', 'Daniel'];
-  const tabTitles = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', meetings: '会议记录', production: '生产进度表', stock: '在库明细', discussions: 'ODM 内部讨论区' };
+  const tabTitles = { odm: 'ODM 客户表', catalog: '产品规格库', rules: '部门资料与规范库', meetings: '会议记录', production: '生产进度表', stock: '在库明细', balances:'到期余额表', discussions: 'ODM 内部讨论区' };
   const guestSections = ['odm', 'rules', 'discussions', 'meetings'];
   const guestFileLimit = 2 * 1024 * 1024;
   const GUEST_FB_FEATURES = ['整体体验', '产品选型目录', '实用工具箱', '汇率换算', '装柜 / 托盘计算', '对账工具', 'AI 翻译', '会议纪要', '访客模式', '其他功能'];
@@ -1999,7 +1999,7 @@
             </div>
             <span class="module-foot">进入讨论区 →</span>
           </button>
-          ${guest ? '' : `<button type="button" class="module-card" onclick="CudyApp.openProduction()">
+          <button type="button" class="module-card" onclick="CudyApp.openProduction()">
             <div>
               <div class="module-head"><span class="module-icon is-teal" aria-hidden="true">▤</span></div>
               <div class="module-body"><b>生产进度表</b><span class="desc">按型号和工单查贴片、插件、组装、测试与包装进展。</span></div>
@@ -2012,7 +2012,11 @@
               <div class="module-body"><b>在库明细</b><span class="desc">查邮件正文旧版本实物库存、存卡结余与客户备货分布。</span></div>
             </div>
             <span class="module-foot">查看在库明细 →</span>
-          </button>`}
+          </button>
+          ${guest?'':`<button type="button" class="module-card" onclick="CudyApp.switchTab('balances')">
+            <div><div class="module-head"><span class="module-icon is-teal">¥</span></div>
+            <div class="module-body"><b>到期余额表</b><span class="desc">按客户、销售员和到期日查询应收款，分币种汇总。</span></div></div>
+            <span class="module-foot">查询余额 →</span></button>`}
           <button type="button" class="module-card meeting-home" onclick="CudyApp.switchTab('meetings')">
             <span class="module-icon is-blue" aria-hidden="true">◷</span>
             <span><b>会议记录</b><span class="desc">周二 14:00 · 部门例会纪要与后续行动</span></span>
@@ -2329,6 +2333,8 @@
     catch { toast('浏览器存储不可用，消息状态未保存'); return false; }
   }
   function refreshUserMenu() {
+    const badge=appEl.querySelector('.sf-version');
+    if(badge&&window.ODMReleases)badge.textContent='ODM v'+window.ODMReleases.feed.version;
     const wrap = document.getElementById('userMenuWrap');
     if (!wrap || !state.editor || state.guest) return;
     const dropdown = wrap.querySelector('#userMenuDropdown');
@@ -2539,6 +2545,7 @@
           </div>
         </div>
         <div class="sf-bottom">
+          <strong class="sf-version">ODM v${esc(window.ODMReleases?.feed.version||'2.1.0')}</strong>
           <span>© 2026 Cudy ODM Workspace · Designed &amp; Built by Louie</span>
           <span class="sf-status"><i></i>云端协同运行中 · ${guest ? '访客演示模式' : '团队成员模式'}</span>
         </div>
@@ -2567,16 +2574,16 @@
       return;
     }
     if(state.guest){
-      if (state.tab !== 'home' && state.tab !== 'catalog' && !guestSections.includes(state.tab)) state.tab = 'home';
+      if (state.tab !== 'home' && !['stock','production','catalog'].includes(state.tab) && !guestSections.includes(state.tab)) state.tab = 'home';
       appEl.innerHTML=`<header class="topbar"><div class="topbar-inner">
         <div class="brand"><span class="brand-title">Cudy 工作台 · 访客${state.guestName ? `（${esc(state.guestName)}）` : ''}</span>
         ${state.tab !== 'home' ? `<button type="button" class="ghost-btn" onclick="CudyApp.switchTab('home')">← 返回主页</button><span class="brand-crumb">${esc(tabTitles[state.tab])}</span>` : ''}</div>
         <div class="topbar-right">${renderModeToggleBtn()}<button type="button" class="primary" onclick="CudyApp.openGuestFeedback()">💬 提建议 / 反馈</button><button type="button" class="ghost-btn" onclick="CudyApp.logout()">返回登录</button></div>
         </div></header><main class="container">
-        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab().replaceAll('官网 + 备注','官网').replaceAll('内部备注','') : renderGuestTab()}</main>${renderSiteFooter(true)}`;
+        ${state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab().replaceAll('官网 + 备注','官网').replaceAll('内部备注','') : state.tab==='stock'?renderStockTab():state.tab==='production'?renderProductionTab():renderGuestTab()}</main>${renderSiteFooter(true)}`;
       appEl.querySelectorAll('[onclick]').forEach(b=>{const h=b.getAttribute('onclick');if(h.includes('catOpenNote')||h.includes('catFilter(')&&h.includes('noted'))b.remove()});
     }else{
-    if (!['home', 'odm', 'catalog', 'rules', 'meetings', 'discussions', 'production', 'stock'].includes(state.tab)) state.tab = 'home';
+    if (!['home', 'odm', 'catalog', 'rules', 'meetings', 'discussions', 'production', 'stock','balances'].includes(state.tab)) state.tab = 'home';
     const tabTitle = Object.hasOwn(tabTitles, state.tab) ? tabTitles[state.tab] : '';
     const timeLabel = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '已连接';
     appEl.innerHTML = `
@@ -2596,14 +2603,15 @@
       </header>
       <main class="container">
         ${state.syncError && !state.busy ? `<div role="alert" class="card" style="padding:14px;color:#92400e;background:#fffbeb">${esc(state.syncError)}。${state.loaded ? '当前展示上次成功读取的数据。' : ''} <button class="ghost-btn" onclick="CudyApp.refresh()">重新同步</button></div>` : ''}
-        ${!state.loaded && ['home','odm','rules','discussions'].includes(state.tab) ? (state.busy ? '<div class="card empty">正在同步团队资料…</div>' : '') : state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'meetings' ? renderMeetingsTab() : state.tab === 'production' ? renderProductionTab() : state.tab === 'stock' ? renderStockTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
+        ${!state.loaded && ['home','odm','rules','discussions'].includes(state.tab) ? (state.busy ? '<div class="card empty">正在同步团队资料…</div>' : '') : state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'meetings' ? renderMeetingsTab() : state.tab === 'production' ? renderProductionTab() : state.tab === 'stock' ? renderStockTab() : state.tab==='balances'?renderBalanceTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
       </main>
       ${renderSiteFooter(false)}`;
+    window.ODMMember.refresh();
+    }
+    if(state.tab==='balances'&&!state.guest)mountBalances();
     if (state.tab === 'production' || state.tab === 'stock') void refreshMailCheck();
     if (state.tab === 'production') mountProductionTab();
     if (state.tab === 'stock') void mountStockTab();
-    window.ODMMember.refresh();
-    }
     modalEl.dispatchEvent(new Event('team-data-updated'));
     const input = document.getElementById('searchInput');
     if (input) {
@@ -2666,13 +2674,13 @@
     });
   }
   function openProduction(query='', selected='') {
-    if (!state.token || state.guest) return;
+    if (!state.token && !state.guest) return;
     productionFilters={query};
     productionSelection=selected;
     window.CudyApp.switchTab('production');
   }
   function openStock(query='', selected='') {
-    if (!state.token || state.guest) return;
+    if (!state.token && !state.guest) return;
     stockFilters = query ? { ...stockFilters, query } : { ...stockFilters, query: '' };
     stockSelection = selected;
     window.CudyApp.switchTab('stock');
@@ -2706,6 +2714,26 @@
     } finally {
       delete badge.dataset.loading;
     }
+  }
+  function renderBalanceTab(){
+    return `<div class="page-head"><div><h1>到期余额表</h1><p class="muted">每期按收件时间归档，按北京时间今天判断到期。金额来自当期报表，回款情况请以财务确认为准。</p></div></div>
+    <section class="card production-page balances"><div class="production-filter">
+    <label>报表收件时间<select name="report"></select></label>
+    <label>关键词<input type="search" placeholder="客户、编号、备注…" maxlength="160"></label>
+    <label>销售员<select name="seller"></select></label>
+    <label>到期状态<select name="stage"><option value="">全部日期</option><option>已到期</option><option>今日到期</option><option>7天内到期</option><option>以后到期</option></select></label>
+    <button type="button">重置到最新一期</button></div>
+    <div role="status"></div><div class="balance-list"></div></section>`;
+  }
+  function mountBalances(){
+    const page=appEl.querySelector('.balances');
+    const init=()=>{if(page?.isConnected)window.ODMBalances.mount(page,esc)};
+    if(window.ODMBalances)return init();
+    const script=document.createElement('script');
+    script.src='./balances.js?v=1';
+    script.onload=init;
+    script.onerror=()=>{page.querySelector('[role=status]').textContent='余额表加载失败，请刷新重试'};
+    document.head.append(script);
   }
   function renderProductionTab() {
     const options=(key, values)=>values.map(value=>`<option${productionFilters[key]===value?' selected':''}>${esc(value)}</option>`).join('');
@@ -2778,8 +2806,8 @@
     }
   }
   function refreshArchiveTab() {
-    if (state.token) void refreshMailCheck();
-    if(document.visibilityState!=='visible'||!state.token||state.busy||isEditingActive())return;
+    if (state.token||state.guest) void refreshMailCheck();
+    if(document.visibilityState!=='visible'||(!state.token&&!state.guest)||state.busy||isEditingActive())return;
     if(state.tab==='production'||state.tab==='stock')appEl.querySelector('.production-page')?.refreshArchive?.();
   }
   function productionTimeline(records) {

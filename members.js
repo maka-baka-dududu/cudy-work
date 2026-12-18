@@ -55,6 +55,7 @@ async function teamFetch(url,opts={}){
  return res;
 }
 function production(body){
+ if(visitor&&!active)return visitorRequest('/guest-archive',body).then(r=>r.json());
  if(!active)throw Error('请先登录团队账号');
  return call(active.user,'production',body,active.sid);
 }

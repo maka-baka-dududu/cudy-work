@@ -2134,3 +2134,15 @@ body:has(.ud-release[open]) { overflow:hidden }
 .mail-check strong{font-size:15px;font-weight:700}
 .mail-check span{color:var(--ink);font-variant-numeric:tabular-nums}
 @media(max-width:560px){.archive-heading{flex-direction:column;align-items:flex-start}.mail-check{padding:6px 9px;gap:3px 8px}.mail-check strong{font-size:14px}}
+
+.sf-version{display:inline-flex;padding:6px 13px;border-radius:8px;background:var(--accent-soft);color:var(--accent-strong);border:1px solid var(--line);font-size:16px;font-weight:750;font-variant-numeric:tabular-nums}
+.balances .production-filter{grid-template-columns:1.4fr 1.6fr 1fr 1fr auto}
+.balances [role=status]{padding:14px;background:var(--accent-soft);border-radius:10px;margin-bottom:14px}
+.balances [role=status] p{margin:4px 0 0}
+.balance-list{overflow:auto;max-height:62vh}
+.balance-list table{min-width:980px;width:100%;font-size:14px;border-collapse:collapse}
+.balance-list :is(td,th){padding:12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+.balance-list th{position:sticky;top:0;background:var(--card)}
+.balance-list small{display:block;color:var(--muted);margin-top:5px}
+.balance-list td:nth-child(odd){white-space:nowrap}
+@media(max-width:860px){.balances .production-filter{grid-template-columns:repeat(2,minmax(0,1fr))}}
