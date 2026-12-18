@@ -2106,12 +2106,27 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
 .ud-message-tools button { flex:none; padding:5px 3px; color:var(--accent-strong) }
 .ud-message-tools .ud-delete { color:var(--muted) }
 .ud-message-tools .ud-delete:hover { color:#cc3543 }
-.ud-release { width:min(460px,92vw); max-height:80dvh; margin:auto; padding:22px; background:var(--card,#fff); color:var(--ink); border:1px solid var(--line); border-radius:16px; overflow-wrap:anywhere }
-.ud-release::backdrop { background:#0f172a66 }
-.ud-release button { float:right }
-.ud-release h2 { font-size:18px; margin:3px 0 20px }
-.ud-release h3 { font-size:15px; border-top:1px solid var(--line); padding-top:14px }
-.ud-release ul { padding-left:20px; margin:6px 0 16px; line-height:1.7 }
+dialog.ud-release {
+  position:fixed; inset:0; margin:auto; width:min(490px,calc(100vw - 32px));
+  height:fit-content; max-height:min(82dvh,680px); overflow:auto; overscroll-behavior:contain;
+  padding:clamp(18px,4vw,26px); border-radius:20px; border:1px solid #ffffff60;
+  background:var(--card); background:color-mix(in srgb,var(--card) 84%,transparent);
+  -webkit-backdrop-filter:blur(22px); backdrop-filter:blur(22px);
+  color:var(--ink); box-shadow:0 18px 64px #0f172a30; overflow-wrap:anywhere;
+  font-size:14px; line-height:1.6;
+}
+dialog.ud-release::backdrop { background:#0f172a36; backdrop-filter:blur(2px) }
+:root[data-mode="dark"] dialog.ud-release { border-color:#ffffff26 }
+:root[data-mode="dark"] dialog.ud-release::backdrop { background:#0006; backdrop-filter:blur(2px) }
+.ud-release button:not(.primary) { float:right }
+.ud-release h2 { font-size:20px; margin:0 }
+.ud-release h3 { font-size:13px; margin:5px 0 16px; color:var(--muted); font-weight:500 }
+.ud-release strong { color:var(--accent-strong) }
+.ud-release ul { padding-left:19px; margin:5px 0 14px }
+.ud-release li+li { margin-top:4px }
+.ud-release li::marker { color:var(--accent) }
+.ud-release button.primary { display:block; min-width:122px; margin:18px auto 0; padding:9px 22px }
+body:has(.ud-release[open]) { overflow:hidden }
 
 .archive-heading{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin-bottom:7px}
 .archive-heading h1{margin:0}
@@ -2119,10 +2134,3 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
 .mail-check strong{font-size:15px;font-weight:700}
 .mail-check span{color:var(--ink);font-variant-numeric:tabular-nums}
 @media(max-width:560px){.archive-heading{flex-direction:column;align-items:flex-start}.mail-check{padding:6px 9px;gap:3px 8px}.mail-check strong{font-size:14px}}
-dialog.ud-release-full[open]{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:safe center;width:100%;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;margin:0;padding:clamp(24px,6vh,72px) max(22px,calc((100vw - 640px)/2));overflow:auto;overscroll-behavior:contain;line-height:1.65}
-.ud-release-full h2{font-size:28px;margin:0}
-.ud-release-full h3{border:0;padding:0;margin:5px 0 24px;color:var(--muted)}
-.ud-release-full strong{color:var(--accent-strong)}
-.ud-release-full li+li{margin-top:5px}
-.ud-release-full button.primary{align-self:center;min-width:160px;margin-top:12px;padding:12px 24px}
-body:has(.ud-release-full[open]){overflow:hidden}
