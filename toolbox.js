@@ -1621,9 +1621,16 @@ function reconcile(items,force=false){
   return {name,files,diff,same,review,info,alias};
  });
 }
-function docs(el){
+function docs(el,editor='guest'){
  el.classList.add('audit');
- el.innerHTML=`<div class="au-import">
+ el.innerHTML=`<div style="margin:0 0 12px;padding:10px 14px;border-left:3px solid #168579;background:#1685790b;border-radius:6px">
+ <div class="ot-actions"><strong>使用说明</strong><button type="button" data-guide-edit>编辑</button></div>
+ <div data-guide-text style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;font-size:14px"></div>
+ <div data-guide-panel hidden>
+ <textarea aria-label="使用说明" data-guide-input rows="4" style="width:100%;box-sizing:border-box"></textarea>
+ <div class="ot-actions"><button type="button" data-guide-save>保存</button><button type="button" data-guide-cancel>取消</button><button type="button" data-guide-reset>恢复默认</button><small data-guide-tip role="status"></small></div>
+ </div></div>
+ <div class="au-import">
  <label class="au-drop"><strong>拖入单据或出货文件夹</strong><small>XLS、XLSX、文字 PDF、CSV、TSV、TXT · 每份最多 12 MB</small></label>
  <input aria-label="选择单据" multiple type="file" accept=".xls,.xlsx,.pdf,.csv,.tsv,.txt" hidden>
  <input type="file" data-dir-input webkitdirectory multiple hidden>
@@ -1647,6 +1654,29 @@ function docs(el){
  <small>金额、收款资料及申报信息请对照原件确认。关闭后清空本次文件。</small>
  </div>`;
  const $=q=>el.querySelector(q),out=$('[data-result]'),list=$('[data-files]'),status=$('[data-status]'),input=$('input[accept]'),dirInput=$('[data-dir-input]'),drop=$('.au-drop'),mapping=$('.au-help textarea');
+ const guide=$('[data-guide-text]'),edit=$('[data-guide-edit]'),panel=$('[data-guide-panel]'),draft=$('[data-guide-input]'),tip=$('[data-guide-tip]');
+ const guideKey='cudy_audit_guide_v1_'+editor;
+ const defaults='1. 将商业发票（CI）、装箱单（PL）和报关资料一起拖入下方，或选择出货文件夹。\n2. 系统按发票号自动分组。多票合并出单时，各份单据用 & 连接完整票号。\n3. 先看「差异」，再看「人工复核」，按工作表和行号核对原件。';
+ guide.textContent=defaults;
+ try{guide.textContent=localStorage.getItem(guideKey)||defaults}catch{}
+ function editing(active){
+  edit.hidden=guide.hidden=active;
+  panel.hidden=!active;
+  if(active){draft.value=guide.textContent;tip.textContent='修改仅保存在当前浏览器';draft.focus()}
+  else edit.focus();
+ }
+ edit.onclick=()=>editing(true);
+ $('[data-guide-cancel]').onclick=()=>editing(false);
+ $('[data-guide-reset]').onclick=()=>{draft.value=defaults;draft.focus()};
+ $('[data-guide-save]').onclick=()=>{
+  const value=draft.value.trim();
+  if(!value){tip.textContent='请填写说明或恢复默认';return}
+  try{
+   if(value===defaults)localStorage.removeItem(guideKey);
+   else localStorage.setItem(guideKey,value);
+  }catch{tip.textContent='保存失败，请检查浏览器存储权限';return}
+  guide.textContent=value;editing(false);
+ };
  const choose=$('[data-choose]'),chooseDir=$('[data-choose-dir]'),queue=[];
  const workspace=$('[data-workspace]'),filePanel=$('[data-file-panel]'),grouping=$('[aria-label="比较方式"]');
  const docExt=/\.(?:xlsx?|pdf|csv|tsv|txt)$/i;
@@ -2411,7 +2441,8 @@ function open(dialog,mode,products,chips,api={}){
       if(panels[i].hidden||!root.isConnected||panels[i].hasChildNodes())return;
       method.textContent=products.length?'本机程序 · 不调用大模型 · '+notes[i]:'规格库暂未加载，请刷新重试';
     }
-    [freight,docs,selector][i](panels[i],products,chips);
+    if(i===1)return docs(panels[i],api.guideOwner);
+    (i===0?freight:selector)(panels[i],products,chips);
   }
   bindClose();
   show(mode);dialog.showModal();

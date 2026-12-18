@@ -2991,7 +2991,7 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=46-079d2a65';
+      script.src = './toolbox.js?v=47-16479e76';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);
@@ -3053,7 +3053,7 @@
       finally { clearTimeout(indicator); }
       if (click!==toolClick || session!==state.token || modalEl.open) return;
       window.ODMTools.open(modalEl,mode,state.catData?.products || [],verifiedCatalogChips,{
-        plan: toolboxPlan, priorities: toolPriorities,
+        plan: toolboxPlan, priorities: toolPriorities, guideOwner: state.guest?'guest':state.editor,
         translate: state.guest?null:window.ODMMember.translate,
         translationKey: state.guest?null:window.ODMMember.translationKey,
         feedback: state.guest?null:{ read:toolFeedback, post:postToolFeedback, author:state.editor || '团队成员',
