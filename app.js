@@ -2607,7 +2607,7 @@
     if (window.ODMStock) return Promise.resolve();
     return stockModuleRequest ||= new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = './stock.js?v=2-195374a';
+      script.src = './stock.js?v=3-568e8c9c';
       script.onerror = () => { stockModuleRequest = null; script.remove(); reject(Error('在库明细组件加载失败，请重试')); };
       script.onload = () => window.ODMStock ? resolve() : script.onerror();
       document.head.append(script);

@@ -204,8 +204,8 @@
           <table><thead><tr>
             <th scope="col">物料编码</th>
             <th scope="col" class="is-num">库存量</th>
-            <th scope="col" class="is-num">存卡结余</th>
             <th scope="col" class="is-num">备货总数</th>
+            <th scope="col" class="is-num">存卡结余</th>
             <th scope="col">客户备货分布</th>
             <th scope="col">状态 / 差异</th>
             <th scope="col">来源</th>
@@ -217,8 +217,8 @@
             return `<tr>
               <th scope="row" class="stock-sku">${esc(row.sku)}</th>
               <td class="is-num stock-num">${fmtNum(row.stock)}</td>
-              <td class="is-num stock-num ${availCls}">${fmtNum(row.available)}</td>
               <td class="is-num stock-num">${fmtNum(row.reserved || '0')}</td>
+              <td class="is-num stock-num ${availCls}">${fmtNum(row.available)}</td>
               <td class="stock-alloc-cell">${renderAllocChips(row.allocations, terms)}</td>
               <td>
                 <span class="stock-badge" data-status="${esc(row.status)}">${esc(row.status)}</span>
@@ -397,8 +397,8 @@
       if (subTab === 'prep') {
         const rows = filterPrepRows(lastData.prepRows || []);
         downloadCsv(`Cudy-实际备货与结余明细-${tag}.csv`,
-          ['快照日期', '物料编码', '库存量', '存卡结余', '备货总数', '客户备货分布', '库存总数', '差异', '状态', '备注'],
-          rows.map(r => [r.date, r.sku, r.stock, r.available, r.reserved, r.allocations, r.total, r.diff, r.status, r.note]));
+          ['快照日期', '物料编码', '库存量', '备货总数', '存卡结余', '客户备货分布', '库存总数', '差异', '状态', '备注'],
+          rows.map(r => [r.date, r.sku, r.stock, r.reserved, r.available, r.allocations, r.total, r.diff, r.status, r.note]));
       } else if (subTab === 'old') {
         const rows = lastData.oldStockRows || [];
         downloadCsv(`Cudy-旧版本实物在库-${tag}.csv`,
