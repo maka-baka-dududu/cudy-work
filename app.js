@@ -2607,7 +2607,7 @@
     if (window.ODMStock) return Promise.resolve();
     return stockModuleRequest ||= new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = './stock.js?v=4-9422d3ab';
+      script.src = './stock.js?v=5-11573983';
       script.onerror = () => { stockModuleRequest = null; script.remove(); reject(Error('在库明细组件加载失败，请重试')); };
       script.onload = () => window.ODMStock ? resolve() : script.onerror();
       document.head.append(script);
@@ -2628,7 +2628,7 @@
   function renderProductionTab() {
     const options=(key, values)=>values.map(value=>`<option${productionFilters[key]===value?' selected':''}>${esc(value)}</option>`).join('');
     return `<div class="page-head"><div><h1>生产进度表</h1>
-      <p class="muted">各工序按日期排列，欠料排期单独列出。收件日期仅用于查找原邮件。</p>
+      <p class="muted">工单按最近收件日排序，工单内按工序日期排列。修改筛选条件后自动更新。</p>
     </div><button type="button" class="ghost-btn" onclick="CudyApp.openStock()">查看在库明细 →</button></div>
     <section class="card production-page">
       <form class="production-filter">
@@ -2708,6 +2708,7 @@
       if(!groups.has(key))groups.set(key,{order:known?order:'',models:new Set(),dates:new Map()});
       const g=groups.get(key);
       if(r.model)g.models.add(r.model);
+      if(r.date&&(!g.latest||r.date>g.latest))g.latest=r.date;
       const plan=String(r.plan||'').trim();
       const match=plan.match(/^(\d{4})[年./-](\d{1,2})[月./-](\d{1,2})日?$/);
       const dated=match?[match[1],match[2].padStart(2,'0'),match[3].padStart(2,'0')].join('-'):plan;
@@ -2721,9 +2722,9 @@
       if(!notes.has(note))notes.set(note,index);
     });
     const rank=r=>productionStages.findIndex(stage=>r.process?.includes(stage));
-    const cards=[...groups.values()].map(g=>{
+    const cards=[...groups.values()].sort((a,b)=>(b.latest||'').localeCompare(a.latest||'')).map(g=>{
       const days=[...g.dates].sort((a,b)=>a[1].date.localeCompare(b[1].date));
-      return `<article class="mo-card"><div class="mo-heading"><strong>${esc(g.order||'未注明工单号')}</strong><span>${esc([...g.models].join(' · '))}</span></div>
+      return `<article class="mo-card"><div class="mo-heading"><strong>${esc(g.order||'未注明工单号')}</strong><span>${esc([...g.models].join(' · '))}</span><small class="muted" style="margin-left:auto">最近收件 ${esc(g.latest||'—')}</small></div>
         <ol>${days.map(([,day])=>[...day.events.values()].sort((a,b)=>rank(a.row)-rank(b.row)).map(({row:r,notes})=>{
           const dateType=r.dateLabel||(r.kind==='计划 / 待处理'?'计划日期':'工序日期');
           const when=r.plan?`<small>${esc(dateType)}</small>${esc(r.plan)}`:r.end?'':'日期待确认';
@@ -2760,7 +2761,7 @@
         source.scrollIntoView?.({block:'nearest'});
       }catch(error){if(page.isConnected&&version===detailVersion)source.textContent=error.message||'原文读取失败。';}
     }
-    let lastQueryAt=0;
+    let lastQueryAt=0,autoTimer,currentPage=0;
     const filters=()=>Object.fromEntries(productionFields.map(key=>[key,form.elements[key].value.trim()]));
     page.refreshArchive=()=>{
       const pending=filters();
@@ -2769,20 +2770,25 @@
     };
     async function search(background=false) {
       const version=++searchVersion;
+      clearTimeout(autoTimer);
       const values=filters();
       if(values.from&&values.to&&values.from>values.to){status.textContent='起始日应在结束日之前。';return;}
       productionFilters=values;
       lastQueryAt=Date.now();
       if(!background){status.textContent='正在查询生产记录…';results.replaceChildren();}
       try{
-        const {records,more}=await window.ODMMember.production({action:'progress',...values});
+        const {records,page:shown=0,pages=1}=await window.ODMMember.production({action:'progress',...values,page:currentPage});
         if(!page.isConnected||version!==searchVersion)return;
+        currentPage=shown;
         const timeline=productionTimeline(records);
-        status.textContent=records.length?`当前结果 · ${timeline.count} 个工单 / 订单，${records.length} 条记录${more?'。仅显示部分记录，输入完整工单号可查更早进度。':''}`:
+        status.textContent=records.length?`当前结果 · ${timeline.count} 个工单 / 订单，${records.length} 条记录${pages>1?' · 第 '+(shown+1)+' / '+pages+' 页':''}`:
           '没有找到已归档的生产记录。可以试试缩短型号关键词或清除筛选。';
-        results.innerHTML=timeline.html;
+        const pager=pages>1?`<div class="mo-heading"><button type="button" data-mo-page="${shown-1}" ${shown?'':'disabled'}>上一页</button><span>第 ${shown+1} / ${pages} 页</span><button type="button" data-mo-page="${shown+1}" ${shown+1<pages?'':'disabled'}>下一页</button></div>`:'';
+        results.innerHTML=pager+timeline.html+pager;
         if(!records.length)return;
         results.onclick=event=>{
+          const nav=event.target.closest('[data-mo-page]');
+          if(nav){currentPage=Number(nav.dataset.moPage);runQuery(false);form.scrollIntoView({block:'nearest'});return}
           const button=event.target.closest('[data-production-row]');
           if(!button)return;
           const record=records[Number(button.dataset.productionRow)];
@@ -2791,7 +2797,17 @@
         };
       }catch(error){if(page.isConnected&&version===searchVersion)status.textContent=error.message||'查询失败，请重试。';}
     }
-    form.onsubmit=event=>{event.preventDefault();productionSelection='';detailVersion++;source.hidden=true;void search();};
+    function runQuery(reset=true){
+      if(!page.isConnected)return;
+      if(reset)currentPage=0;
+      productionSelection='';detailVersion++;source.hidden=true;void search();
+    }
+    form.oninput=event=>{
+      clearTimeout(autoTimer);searchVersion++;
+      if(!event.isComposing)autoTimer=setTimeout(()=>runQuery(),event.target.name==='query'?280:80);
+    };
+    form.onchange=event=>{if(event.target.name!=='query')runQuery()};
+    form.onsubmit=event=>{event.preventDefault();runQuery()};
     void search();
     if(productionSelection)void openSource(productionSelection);
   }

@@ -305,7 +305,7 @@
       snapshotSelect.value = prev;
     }
 
-    let lastQueryAt=0;
+    let lastQueryAt=0,autoTimer;
     page.refreshArchive=()=>{
       const check = kpiBox.querySelector('[data-mail-check]');
       if (check) check.textContent = mailCheckLabel(lastData?.checkedAt);
@@ -313,6 +313,7 @@
       void search(true);
     };
     async function search(background=false) {
+      clearTimeout(autoTimer);
       const version = ++searchVersion;
       const query = (queryInput?.value || '').trim();
       const snapVal = version === 1 ? (state.snapshot || '') : snapshotSelect.value;
@@ -371,20 +372,20 @@
       void openSource(row.key, row.raw || '');
     };
 
-    form.onsubmit = event => {
-      event.preventDefault();
+    function runQuery() {
+      if (!page.isConnected) return;
       selectedKey = '';
       detailVersion++;
       sourceBox.hidden = true;
       void search();
+    }
+    queryInput.oninput = event => {
+      clearTimeout(autoTimer);
+      searchVersion++;
+      if (!event.isComposing) autoTimer = setTimeout(runQuery, 280);
     };
-
-    snapshotSelect.onchange = () => {
-      selectedKey = '';
-      detailVersion++;
-      sourceBox.hidden = true;
-      void search();
-    };
+    form.onsubmit = event => { event.preventDefault(); runQuery(); };
+    snapshotSelect.onchange = runQuery;
 
     availSelect.onchange = () => {
       state.avail = availSelect.value;
