@@ -1023,6 +1023,8 @@
 
   function enterAccount(name,token,remoteTheme='',{ deferRender = false } = {}){
     state.editor=name;state.guest=false;state.token=token;state.tab='home';
+    notifLimit = 30;
+    checkReleases();
     document.documentElement.dataset.role = name === 'Louie' ? 'admin' : 'member';
     let cached = '';
     try { cached = localStorage.getItem(themeCacheKey(name)) || ''; } catch {}
@@ -2312,22 +2314,51 @@
     if (withdraw) withdraw.onclick = () => { if (confirm('确认撤回访客对这项资料的访问？')) void save(true); };
   }
 
+  let notifLimit = 30;
   function notifReadKey() {
     return `cudy_notif_read_v1_${(state.editor || 'member').toLowerCase()}`;
   }
-  function getReadNotifs() {
+  function getReadNotifs(suffix = '') {
     try {
-      const arr = JSON.parse(localStorage.getItem(notifReadKey()) || '[]');
+      const arr = JSON.parse(localStorage.getItem(notifReadKey()+suffix) || '[]');
       return new Set(Array.isArray(arr) ? arr : []);
     } catch { return new Set(); }
   }
-  function saveReadNotifs(set) {
-    try { localStorage.setItem(notifReadKey(), JSON.stringify([...set].slice(-300))); } catch {}
+  function saveReadNotifs(set, suffix = '') {
+    try { localStorage.setItem(notifReadKey()+suffix, JSON.stringify([...set])); return true; }
+    catch { toast('浏览器存储不可用，消息状态未保存'); return false; }
   }
+  function refreshUserMenu() {
+    const wrap = document.getElementById('userMenuWrap');
+    if (!wrap || !state.editor || state.guest) return;
+    const dropdown = wrap.querySelector('#userMenuDropdown');
+    const open = dropdown.classList.contains('is-open');
+    const top = dropdown.scrollTop, listTop = dropdown.querySelector('.ud-notif-list').scrollTop;
+    wrap.outerHTML = renderUserMenuHtml();
+    if (open) {
+      CudyApp.toggleUserMenu();
+      const menu = document.getElementById('userMenuDropdown');
+      menu.scrollTop = top;
+      menu.querySelector('.ud-notif-list').scrollTop = listTop;
+    }
+  }
+  function checkReleases() {
+    if (state.editor && !state.guest && document.visibilityState === 'visible') window.ODMReleases?.refresh(refreshUserMenu);
+  }
+  window.addEventListener('storage',e=>{
+    if (e.key===notifReadKey() || e.key===notifReadKey()+':deleted') refreshUserMenu();
+  });
   function buildUserNotifications() {
     const me = String(state.editor || '').trim().toLowerCase();
     const readSet = getReadNotifs();
+    const deleted = getReadNotifs(':deleted');
     const items = [];
+    if (me && !state.guest) for (const a of window.ODMReleases?.feed.announcements || []) {
+      const nid = 'release:'+a.version;
+      items.push({nid, kind:'release', targetId:a.version, unread:!readSet.has(nid), priority:4,
+        title:'版本更新 · v'+a.version, time:a.date,
+        preview:[...a.updates,...a.fixes].join(' · ').slice(0,90)});
+    }
     for (const d of (state.teamDiscussions || [])) {
       const comments = Array.isArray(d.comments) ? d.comments : [];
       const isToolFeedback = toolTopics.some(tool => d.id === 'odm-tool-' + tool);
@@ -2366,7 +2397,7 @@
       });
     }
     const shipTasks = window.ODMMember?.getUrgentTasks?.() || [];
-    for (const t of shipTasks.slice(0, 6)) {
+    for (const t of shipTasks) {
       const nid = `ship:${t.id}:${t.end}:${t.status}`;
       const badge = t.tier === 0 ? '🔴 排期逾期 · ' : t.tier === 1 ? '🟠 今日截止 · ' : '🟡 排期提醒 · ';
       const when = t.daysLeft < 0 ? `已逾期 ${-t.daysLeft} 天` : t.daysLeft === 0 ? '今天截止' : `还剩 ${t.daysLeft} 天`;
@@ -2382,7 +2413,7 @@
       });
     }
     items.sort((a, b) => (b.unread ? 1 : 0) - (a.unread ? 1 : 0) || (b.priority || 0) - (a.priority || 0) || b.time.localeCompare(a.time));
-    return items.slice(0, 20);
+    return items.filter(n=>!deleted.has(n.nid));
   }
   function renderUserMenuHtml() {
     const name = state.editor || '成员';
@@ -2391,15 +2422,20 @@
     const roleLabel = isAdmin ? '✦ ODM 管理员' : 'ODM 团队成员';
     const notifs = buildUserNotifications();
     const unreadCnt = notifs.filter(n => n.unread).length;
-    const notifListHtml = notifs.length ? notifs.slice(0, 8).map(n => `
+    const notifListHtml = notifs.length ? notifs.slice(0, notifLimit).map(n => `
+      <div class="ud-message">
       <button type="button" class="ud-notif-item ${n.unread ? 'is-unread' : ''}" onclick="CudyApp.openNotification(${esc(JSON.stringify(n.nid))},${esc(JSON.stringify(n.kind))},${esc(JSON.stringify(n.targetId))})">
         <div class="ud-notif-top">
           <span class="ud-notif-dot" aria-hidden="true"></span>
           <b>${esc(n.title)}</b>
         </div>
         <div class="ud-notif-preview">${esc(n.preview)}</div>
-        ${n.time ? `<div class="ud-notif-time">${esc(n.time)}</div>` : ''}
-      </button>`).join('') : `<div class="ud-notif-empty">暂无新的回复或访客留言</div>`;
+      </button>
+      <div class="ud-message-tools">
+        <span class="ud-notif-time">${esc(n.time)}</span>
+        <button type="button" class="ud-link-btn" onclick="event.stopPropagation();CudyApp.changeNotif(${esc(JSON.stringify(n.nid))},${n.unread})">${n.unread?'标为已读':'标为未读'}</button>
+        <button type="button" class="ud-link-btn ud-delete" title="仅从自己的消息列表移除" onclick="event.stopPropagation();CudyApp.changeNotif(${esc(JSON.stringify(n.nid))},'delete')">删除</button>
+      </div></div>`).join('') : `<div class="ud-notif-empty">暂无消息</div>`;
     return `<div class="user-menu-wrap" id="userMenuWrap">
       <button type="button" class="user-menu-btn ${isAdmin ? 'is-admin' : ''}" id="userMenuBtn" aria-haspopup="menu" aria-expanded="false" onclick="event.stopPropagation();CudyApp.toggleUserMenu()">
         <span class="user-avatar" aria-hidden="true">${esc(initial)}</span>
@@ -2414,6 +2450,9 @@
           <div class="ud-user-info">
             <b>${esc(name)}</b>
             <small>${esc(roleLabel)}</small>
+          </div>
+          <div class="ud-version" ${window.ODMReleases?'':'hidden'}>
+            <button class="ud-link-btn" title="查看更新记录" onclick="CudyApp.closeUserMenu();window.ODMReleases.show()">v${esc(window.ODMReleases?.feed.version || '2.1.0')}</button>
           </div>
         </div>
         <div class="ud-section ud-theme-sec">
@@ -2437,7 +2476,9 @@
             <span>🔔 个人消息${unreadCnt ? ` (${unreadCnt})` : ''}</span>
             ${unreadCnt ? '<button type="button" class="ud-link-btn" onclick="event.stopPropagation();CudyApp.markAllNotifsRead()">全部已读</button>' : ''}
           </div>
-          <div class="ud-notif-list">${notifListHtml}</div>
+          <div class="ud-notif-list">${notifListHtml}
+            ${notifs.length>notifLimit?'<button class="ud-link-btn" onclick="event.stopPropagation();CudyApp.moreNotifs()">查看更多</button>':''}
+          </div>
         </div>
         <div class="ud-section ud-actions">
           <button type="button" class="ud-item" role="menuitem" onclick="CudyApp.closeUserMenu();CudyApp.projects()">
@@ -3171,17 +3212,30 @@
       if (dd) dd.classList.remove('is-open');
       if (btn) btn.setAttribute('aria-expanded', 'false');
     },
+    moreNotifs() { notifLimit += 30; refreshUserMenu(); },
+    changeNotif(nid, action) {
+      const suffix = action==='delete' ? ':deleted' : '';
+      const set = getReadNotifs(suffix);
+      if (action===false) set.delete(nid);
+      else set.add(nid);
+      if (saveReadNotifs(set, suffix)) refreshUserMenu();
+    },
     markAllNotifsRead() {
       const set = getReadNotifs();
       for (const n of buildUserNotifications()) set.add(n.nid);
-      saveReadNotifs(set);
-      render();
+      if (!saveReadNotifs(set)) return;
+      refreshUserMenu();
       toast('已将所有消息标为已读');
     },
     openNotification(nid, kind, targetId) {
       const set = getReadNotifs();
       if (nid) { set.add(nid); saveReadNotifs(set); }
       CudyApp.closeUserMenu();
+      if (kind === 'release') {
+        refreshUserMenu();
+        window.ODMReleases.show(targetId);
+        return;
+      }
       if (kind === 'shipment') {
         location.assign('./shipment.html' + (targetId ? '#project=' + encodeURIComponent(targetId) : ''));
         return;
@@ -4588,6 +4642,7 @@
   scheduleClockTick();
 
   const onTabReturn = () => {
+    checkReleases();
     refreshRegionClocks();
     scheduleClockTick();
     if (document.visibilityState === 'visible' && state.token && !state.busy && Date.now()-lastSync>30000 && !isEditingActive()) loadData(true);
@@ -4599,6 +4654,7 @@
   window.addEventListener('pageshow', () => { refreshRegionClocks(); scheduleClockTick(); });
 
   setInterval(() => {
+    checkReleases();
     refreshRegionClocks();
     refreshArchiveTab();
     if (document.visibilityState === 'visible' && state.token && !state.busy && Date.now()-lastSync>30000 && !isEditingActive()) loadData(true);

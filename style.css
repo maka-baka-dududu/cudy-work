@@ -2092,3 +2092,23 @@ dialog:has(.meeting-tool) { width:min(760px,calc(100vw - 24px)); }
 .mo-materials>small{display:block;margin:8px 0}
 .mo-refs{border:1px solid var(--line);border-radius:12px;margin-top:16px}
 @media(max-width:700px){.mo-materials>div{grid-template-columns:1fr auto}.mo-materials>div span{grid-column:1/-1}}
+
+/* Personal inbox and release history */
+.user-dropdown { max-height:calc(100dvh - 86px); overflow-y:auto; overscroll-behavior:contain }
+.ud-message-tools .ud-notif-time { margin-right:auto }
+.ud-version { margin:0 0 0 auto }
+.ud-version button { color:var(--accent-strong); border:1px solid var(--line); border-radius:7px; padding:4px 8px }
+.ud-notif-list { grid-template-columns:minmax(0,1fr); max-height:260px }
+.ud-message { min-width:0; border-bottom:1px solid var(--line); padding-bottom:3px }
+.ud-message:last-child { border:0 }
+.ud-message-tools { display:flex; align-items:center; gap:6px; padding:2px 5px }
+.ud-message-tools .ud-notif-time { padding:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ud-message-tools button { flex:none; padding:5px 3px; color:var(--accent-strong) }
+.ud-message-tools .ud-delete { color:var(--muted) }
+.ud-message-tools .ud-delete:hover { color:#cc3543 }
+.ud-release { width:min(460px,92vw); max-height:80dvh; margin:auto; padding:22px; background:var(--card,#fff); color:var(--ink); border:1px solid var(--line); border-radius:16px; overflow-wrap:anywhere }
+.ud-release::backdrop { background:#0f172a66 }
+.ud-release button { float:right }
+.ud-release h2 { font-size:18px; margin:3px 0 20px }
+.ud-release h3 { font-size:15px; border-top:1px solid var(--line); padding-top:14px }
+.ud-release ul { padding-left:20px; margin:6px 0 16px; line-height:1.7 }
