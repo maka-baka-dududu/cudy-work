@@ -12,15 +12,6 @@
   };
   const splitAllocChips = str => String(str || '').split(/[/／]+/).map(s => s.trim()).filter(Boolean);
 
-  function mailCheckLabel(ts) {
-    if (!Number.isFinite(ts) || ts <= 0) return '等待首次邮箱检查';
-    const minutes = Math.max(0, Math.floor((Date.now() - ts) / 60000));
-    const ago = minutes < 1 ? '刚刚' : minutes < 60 ? minutes + ' 分钟前' :
-      minutes < 1440 ? Math.floor(minutes / 60) + ' 小时前' : Math.floor(minutes / 1440) + ' 天前';
-    const stamp = new Date(ts + 8 * 3600000).toISOString().slice(5, 16).replace('T', ' ');
-    return ago + '检查了邮箱 · ' + stamp;
-  }
-
   function renderAllocChips(allocations, terms) {
     const chips = splitAllocChips(allocations);
     if (!chips.length) return '<span class="stock-muted">—</span>';
@@ -154,7 +145,6 @@
           <span class="stock-kpi-label">数据快照</span>
           <strong class="stock-kpi-val is-date">${esc(snapLabel)}</strong>
           <small class="stock-kpi-sub" title="${esc(snapSub)}">${esc(snapSub)}</small>
-          <small data-mail-check class="stock-kpi-sub" style="white-space:normal" title="最近成功读取在库明细邮箱的时间（北京时间）">${mailCheckLabel(data.checkedAt)}</small>
         </div>
         <div class="stock-kpi">
           <span class="stock-kpi-label">备货明细 SKU</span>
@@ -307,8 +297,6 @@
 
     let lastQueryAt=0,autoTimer;
     page.refreshArchive=()=>{
-      const check = kpiBox.querySelector('[data-mail-check]');
-      if (check) check.textContent = mailCheckLabel(lastData?.checkedAt);
       if(!sourceBox.hidden||state.snapshot||Date.now()-lastQueryAt<55000||queryInput.value.trim()!==state.query)return;
       void search(true);
     };

@@ -2589,6 +2589,7 @@
         ${!state.loaded && ['home','odm','rules','discussions'].includes(state.tab) ? (state.busy ? '<div class="card empty">正在同步团队资料…</div>' : '') : state.tab === 'home' ? renderHomeTab() : state.tab === 'catalog' ? renderCatalogTab() : state.tab === 'rules' ? renderRulesTab() : state.tab === 'meetings' ? renderMeetingsTab() : state.tab === 'production' ? renderProductionTab() : state.tab === 'stock' ? renderStockTab() : state.tab === 'discussions' ? renderDiscussionsTab() : renderOdmTab()}
       </main>
       ${renderSiteFooter(false)}`;
+    if (state.tab === 'production' || state.tab === 'stock') void refreshMailCheck();
     if (state.tab === 'production') mountProductionTab();
     if (state.tab === 'stock') void mountStockTab();
     window.ODMMember.refresh();
@@ -2648,7 +2649,7 @@
     if (window.ODMStock) return Promise.resolve();
     return stockModuleRequest ||= new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = './stock.js?v=5-11573983';
+      script.src = './stock.js?v=6-1ce96fd9';
       script.onerror = () => { stockModuleRequest = null; script.remove(); reject(Error('在库明细组件加载失败，请重试')); };
       script.onload = () => window.ODMStock ? resolve() : script.onerror();
       document.head.append(script);
@@ -2666,9 +2667,39 @@
     stockSelection = selected;
     window.CudyApp.switchTab('stock');
   }
+  function mailCheckLabel(ts) {
+    if (!Number.isFinite(ts) || ts <= 0) return '等待首次邮箱检查';
+    const minutes = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+    const ago = minutes < 1 ? '刚刚' : minutes < 60 ? minutes + ' 分钟前' :
+      minutes < 1440 ? Math.floor(minutes / 60) + ' 小时前' : Math.floor(minutes / 1440) + ' 天前';
+    const stamp = new Date(ts + 8 * 3600000).toISOString().slice(5, 16).replace('T', ' ');
+    return `<strong>${ago}检查了邮箱</strong><span>${stamp}</span>`;
+  }
+
+  function archiveTitle(title) {
+    return `<div class="archive-heading"><h1>${title}</h1>
+      <div class="mail-check" data-mail-check title="最近一次成功检查邮箱的时间（北京时间），与报表日期分开记录">正在读取邮箱检查时间…</div></div>`;
+  }
+  async function refreshMailCheck() {
+    const badge=appEl.querySelector('[data-mail-check]');
+    const view=state.tab;
+    if (!badge || !['stock','production'].includes(view) || document.visibilityState!=='visible' || badge.dataset.loading) return;
+    badge.dataset.loading='1';
+    try {
+      const {checkedAt}=await window.ODMMember.production({action:'mail-status',view});
+      if (!badge.isConnected) return;
+      badge.dataset.ts=String(checkedAt||0);
+      badge.innerHTML=mailCheckLabel(checkedAt);
+    } catch {
+      const ts=Number(badge.dataset.ts);
+      badge.innerHTML=ts?mailCheckLabel(ts)+'<span>刷新失败</span>':'暂时无法读取邮箱检查时间';
+    } finally {
+      delete badge.dataset.loading;
+    }
+  }
   function renderProductionTab() {
     const options=(key, values)=>values.map(value=>`<option${productionFilters[key]===value?' selected':''}>${esc(value)}</option>`).join('');
-    return `<div class="page-head"><div><h1>生产进度表</h1>
+    return `<div class="page-head"><div>${archiveTitle('生产进度表')}
       <p class="muted">工单按最近收件日排序，工单内按工序日期排列。修改筛选条件后自动更新。</p>
     </div><button type="button" class="ghost-btn" onclick="CudyApp.openStock()">查看在库明细 →</button></div>
     <section class="card production-page">
@@ -2686,7 +2717,7 @@
     </section>`;
   }
   function renderStockTab() {
-    return `<div class="page-head"><div><h1>在库明细</h1>
+    return `<div class="page-head"><div>${archiveTitle('在库明细')}
       <p class="muted">最新一期每分钟查询已归档的在库明细邮件。选择历史周报后将保留所选期数。</p>
     </div><button type="button" class="ghost-btn" onclick="CudyApp.openProduction()">查看生产进度表 →</button></div>
     <section class="card production-page stock-page">
@@ -2737,6 +2768,7 @@
     }
   }
   function refreshArchiveTab() {
+    if (state.token) void refreshMailCheck();
     if(document.visibilityState!=='visible'||!state.token||state.busy||isEditingActive())return;
     if(state.tab==='production'||state.tab==='stock')appEl.querySelector('.production-page')?.refreshArchive?.();
   }
