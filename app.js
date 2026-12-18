@@ -1917,21 +1917,6 @@
         </div>
       </section>
 
-      ${guest ? '' : `<section class="home-quick" aria-labelledby="home-quick-title">
-        <h2 id="home-quick-title">常用入口</h2>
-        <div class="home-quick-grid">
-          <button type="button" class="home-quick-link" onclick="CudyApp.openProduction()">
-            <span><strong>生产进度表</strong><small>按型号、工单查进度</small></span><span aria-hidden="true">→</span>
-          </button>
-          <button type="button" class="home-quick-link" onclick="CudyApp.openStock()">
-            <span><strong>在库明细</strong><small>查库存和备货</small></span><span aria-hidden="true">→</span>
-          </button>
-          <button type="button" class="home-quick-link" onclick="CudyApp.tools(1)">
-            <span><strong>单据核对</strong><small>比对发票、装箱单与报关资料</small></span><span aria-hidden="true">→</span>
-          </button>
-        </div>
-      </section>`}
-
       <section class="kpi-grid">
         <button type="button" class="kpi-card" onclick="CudyApp.openOdmPreset('all','all')">
           <span class="kpi-label">ODM 客户总数</span>
@@ -1958,7 +1943,7 @@
       <section class="ot-home">
         <b>ODM工具箱</b>
         <button onclick="CudyApp.tools(0)">智能装柜</button>
-        ${guest ? `<button onclick="CudyApp.tools(1)">单据核对</button>` : ''}
+        <button onclick="CudyApp.tools(1)">单据核对</button>
         <button type="button" onclick="CudyApp.openDocsStudio()">商务制单</button>
         <button onclick="CudyApp.tools(2)">产品选型</button>
         <button onclick="CudyApp.tools(4)">汇率换算</button>
@@ -2020,7 +2005,7 @@
             </div>
             <span class="module-foot">进入讨论区 →</span>
           </button>
-          ${guest ? `<button type="button" class="module-card" onclick="CudyApp.openProduction()">
+          <button type="button" class="module-card" onclick="CudyApp.openProduction()">
             <div>
               <div class="module-head"><span class="module-icon is-teal" aria-hidden="true">▤</span></div>
               <div class="module-body"><b>生产进度表</b><span class="desc">按型号和工单查贴片、插件、组装、测试与包装进展。</span></div>
@@ -2033,7 +2018,7 @@
               <div class="module-body"><b>在库明细</b><span class="desc">查邮件正文旧版本实物库存、存卡结余与客户备货分布。</span></div>
             </div>
             <span class="module-foot">查看在库明细 →</span>
-          </button>` : ''}
+          </button>
           ${guest?'':`<button type="button" class="module-card" onclick="CudyApp.switchTab('balances')">
             <div><div class="module-head"><span class="module-icon is-teal">¥</span></div>
             <div class="module-body"><b>到期余额表</b><span class="desc">按客户、销售员和到期日查询应收款，分币种汇总。</span></div></div>
