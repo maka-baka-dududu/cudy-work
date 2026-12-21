@@ -47,7 +47,7 @@ function mount(){
 <label>提醒方式<select name="mode"><option value="default">默认提醒 · 按出货日倒推</option><option value="custom">自定义提醒 · 指定日期和时间</option></select></label>
 <div class="pair" id="customFields" hidden><label>提醒日<input name="due" type="date"></label><label>北京时间<input name="time" type="time" value="09:00"></label></div>
 <div id="due" role="status">填写出货日后自动倒推</div>
-    <button class="primary" type="submit">保存提醒</button> <button type="reset">清空 / 新建</button></form>
+    <button class="primary" type="submit">保存提醒</button> <button type="reset">清空</button></form>
     <section><h3>我的订单（${rows.length}）</h3>
     ${rows.map((r,i)=>`<article><strong>${esc(r.order)} · ${esc(r.model)}</strong>
      <p>${esc(r.qty)}　出货 ${esc(r.ship)}　${esc(r.label||"")} · 提前 ${r.lead} 天</p>
