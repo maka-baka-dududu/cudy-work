@@ -29,12 +29,13 @@ function mount(){
   finally{pending=false;controls.forEach(c=>c.disabled=false)}
   if(getActive()!==startUser)return;
   const projects=getSummaries(),rows=result.rows.sort((a,b)=>a.due.localeCompare(b.due));
+  const title=r=>[r.order,r.model].filter(Boolean).join(' · ')||'备料提醒 '+r.due+' '+(r.time||'09:00');
   const titles={normal:'备料',early:'原有跟进',ask:'原有询期'};
   shell('我的备料提醒',`
     <section class="rules">
     <h3>提醒规则</h3>
     <p><b>默认提醒</b>　出货前 60 天提醒，若这段时间遇国庆则提前 75 天，遇春节（腊月二十二至正月初十）则提前 90 天。北京时间 09:00 发送。</p>
-    <p><b>自定义提醒</b>　自行选择出货前的日期和北京时间，替代默认日期。两种方式都在提醒日前 3 个自然日同一时间预告一次，提醒日再发一次。</p>
+    <p><b>自定义提醒</b>　只需选择提醒日期和北京时间。未填出货日时，离线提醒最多补发至到期后第 3 天。两种方式都在提醒日前 3 个自然日同一时间预告一次，提醒日再发一次。</p>
     <p>保存即生效。Louie 代发到 ${esc(startUser.user)} 本人绑定的公司邮箱，管理员同步收到站内提醒。请自行跟进评审与备料，系统不直接通知采购或 PMC。</p>
     <strong>${result.mailbox?'收件邮箱　'+esc(result.mailbox):'本人公司邮箱待绑定，当前可保存，暂不发信。'}</strong>
     </section>
@@ -42,15 +43,15 @@ function mount(){
     <form autocomplete="off">
     <h3>新建提醒</h3>
     <label>从我的出货排期导入<select name="source"><option value="">手动填写</option>${projects.map((s,i)=>`<option value="${i}">${esc(s.project.name)} · ${esc(s.ship)}</option>`).join('')}</select></label>
-<div class="pair"><label>订单号<input name="order" required></label><label>型号<input name="model" required></label></div>
-<div class="pair"><label>数量及单位<input name="qty" placeholder="例如 3000 台" required></label><label>计划出货日<input type="date" min="2025-01-01" max="2040-12-31" name="ship" required></label></div>
 <label>提醒方式<select name="mode"><option value="default">默认提醒 · 按出货日倒推</option><option value="custom">自定义提醒 · 指定日期和时间</option></select></label>
+<div class="pair"><label>订单号（选填）<input name="order"></label><label>型号（选填）<input name="model"></label></div>
+<div class="pair"><label>数量及单位（选填）<input name="qty" placeholder="例如 3000 台"></label><label>计划出货日<span id="shipHint"></span><input type="date" min="2025-01-01" max="2040-12-31" name="ship" required></label></div>
 <div class="pair" id="customFields" hidden><label>提醒日<input name="due" type="date"></label><label>北京时间<input name="time" type="time" value="09:00"></label></div>
 <div id="due" role="status">填写出货日后自动倒推</div>
     <button class="primary" type="submit">保存提醒</button> <button type="reset">清空</button></form>
     <section><h3>我的订单（${rows.length}）</h3>
-    ${rows.map((r,i)=>`<article><strong>${esc(r.order)} · ${esc(r.model)}</strong>
-     <p>${esc(r.qty)}　出货 ${esc(r.ship)}　${esc(r.label||"")} · 提前 ${r.lead} 天</p>
+    ${rows.map((r,i)=>`<article><strong>${esc(title(r))}</strong>
+     <p>${esc([r.qty,r.ship&&'出货 '+r.ship,r.label,r.lead&&'提前 '+r.lead+' 天'].filter(Boolean).join(' · '))}</p>
      ${r.tasks.map(t=>`<p>${esc(t.day)} ${esc(t.time||'09:00')}　${titles[t.kind]} · ${t.pre?"预告":"到期"}　<b>${esc(t.status)}</b></p>`).join('')}
      <button data-edit="${i}">编辑</button> <button data-toggle="${i}">${r.enabled?'暂停提醒':'恢复提醒'}</button> <button data-remove="${i}">删除</button></article>`).join('')||'<p>暂无订单，可直接填写或导入出货排期。</p>'}
     </section></div>`);
@@ -59,6 +60,8 @@ function mount(){
   const update=()=>{
    const out=f.querySelector('#due');
    const custom=el.mode.value==='custom';
+   el.ship.required=!custom;
+   f.querySelector('#shipHint').textContent=custom?'（选填）':'（必填）';
    f.querySelector('#customFields').hidden=!custom;
    for(const input of [el.due,el.time]){input.disabled=!custom;input.required=custom}
    el.due.min=today();
@@ -104,7 +107,7 @@ function mount(){
   });
   host.querySelectorAll('[data-remove]').forEach(btn=>btn.onclick=()=>{
    const r=rows[btn.dataset.remove];
-   if(okLeave()&&confirm('删除 '+r.order+' 并取消后续提醒？'))materialView({op:'delete',id:r.id,rev:r.rev});
+   if(okLeave()&&confirm('删除 '+title(r)+' 并取消后续提醒？'))materialView({op:'delete',id:r.id,rev:r.rev});
   });
   f.onsubmit=e=>{
    e.preventDefault();

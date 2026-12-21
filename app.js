@@ -2376,8 +2376,8 @@
         const issue=/核查|未绑定|已过期|停止发送/.test(status);
         const events=list.map(x=>labels[x.kind]+(x.pre?'预告':'到期')+'（'+x.target+'）').join('、');
         return {kind:'material',nid:key+(issue?':'+status:''),targetId:key,time:a.day,priority:issue?6:5,
-          title:a.owner+' · '+a.order+' · '+(list.every(x=>x.pre)?'备料预告':'备料提醒'),
-          preview:status+' · '+events+' · '+a.model+' · 出货 '+a.ship};
+          title:a.owner+' · '+(a.order?a.order+' · ':'')+(list.every(x=>x.pre)?'备料预告':'备料提醒'),
+          preview:[status,events,a.model,a.ship&&'出货 '+a.ship].filter(Boolean).join(' · ')};
       });
       if(!last||Date.now()-last>600000)materialFeed.unshift({kind:'material',nid:'mat-offline:'+last,targetId:'offline',priority:7,
         title:'备料邮件后台未连接',preview:materialHealth+'。请检查 Mac 电源、网络和本地程序。',time:'需检查'});
