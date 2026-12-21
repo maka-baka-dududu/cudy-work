@@ -1,0 +1,17 @@
+#planner{max-width:1240px;margin:auto;padding:clamp(14px,3vw,40px)}
+.rules{padding:16px 20px;border-radius:14px;background:var(--panel,#8080800d);border:1px solid var(--line,#ccd5de);margin:16px 0}
+.rules p{line-height:1.6;margin:8px 0;font-size:14px}
+.rules h3{margin:0}
+.rules strong{color:var(--accent-strong)}
+.mat-grid>*{min-width:0}
+.mat-grid button{margin:6px 4px 0 0}
+.mat-grid .pair label{min-width:0}
+.mat-grid{display:grid;grid-template-columns:1fr 1.1fr;gap:22px;align-items:start}
+.mat-grid form,.mat-grid article{padding:20px;border:1px solid var(--line,#ccd5de);border-radius:14px;margin-bottom:12px;overflow-wrap:anywhere}
+.mat-grid label,.mat-grid details{display:block;margin:12px 0}
+.mat-grid .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mat-grid input:not([type=checkbox]),.mat-grid select{width:100%;min-width:0;padding:9px;box-sizing:border-box}
+.mat-grid input[type=checkbox]{width:auto}
+.mat-grid summary{cursor:pointer;font-weight:bold}
+.mat-grid #due{background:#076c63;color:white;padding:10px;border-radius:8px}
+@media(max-width:800px){.mat-grid{grid-template-columns:1fr}}

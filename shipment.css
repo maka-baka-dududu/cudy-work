@@ -278,12 +278,3 @@
 :root[data-mode="dark"] .pl-tabs button{background:var(--card);border-color:var(--line);color:var(--ink)}
 :root[data-mode="dark"] .pl-tabs [aria-pressed=true],:root[data-mode="dark"] .pl-view-switch button[aria-pressed="true"]{background:var(--accent-strong);color:#0f172a;border-color:var(--accent-strong)}
 :root[data-mode="dark"] .pl-ship-mark{color:var(--accent-strong);text-shadow:0 0 4px #000}
-.mat-grid{display:grid;grid-template-columns:1fr 1.1fr;gap:22px;align-items:start}
-.mat-grid form,.mat-grid article{padding:20px;border:1px solid var(--line,#ccd5de);border-radius:14px;margin-bottom:12px;overflow-wrap:anywhere}
-.mat-grid label,.mat-grid details{display:block;margin:12px 0}
-.mat-grid .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.mat-grid input:not([type=checkbox]),.mat-grid select{width:100%;min-width:0;padding:9px;box-sizing:border-box}
-.mat-grid input[type=checkbox]{width:auto}
-.mat-grid summary{cursor:pointer;font-weight:bold}
-.mat-grid #due{background:#076c63;color:white;padding:10px;border-radius:8px}
-@media(max-width:800px){.mat-grid{grid-template-columns:1fr}}
