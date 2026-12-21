@@ -30,4 +30,12 @@ export function materialDate(ship){
  if(ship>=oct&&start<=last)return plan(75,'国庆 '+oct+' 至 '+last);
  return plan(60,'常规备料');
 }
-export const previewDate=day=>move(day,-3);
+export const previewDate=(day,days=3)=>move(day,-days);
+export const noticeSlot=days=>days===3?'normal-pre':'normal-pre-'+days;
+export const noticeLimit=10;
+export function noticeDays(values=[3]){
+ if(!Array.isArray(values)||values.some(n=>!Number.isInteger(n)||n<1||n>365))throw Error('提前天数请填 1 至 365 的整数');
+ const days=[...new Set(values)].sort((a,b)=>b-a);
+ if(days.length>noticeLimit)throw Error('最多添加 '+noticeLimit+' 次提前提醒');
+ return days;
+}

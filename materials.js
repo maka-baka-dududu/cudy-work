@@ -1,6 +1,6 @@
 import {tokens,fill} from './material-text.js?v=1';
 import {recipients} from './material-mail.js?v=1';
-import {materialDate,previewDate} from './material-date.js?v=3-065bb9d9';
+import {materialDate,previewDate,noticeDays,noticeSlot,noticeLimit} from './material-date.js?v=4-acf4bbb0';
 const host=document.getElementById('planner');
 const member=window.ODMMember;
 function mount(){
@@ -39,11 +39,11 @@ function mount(){
   const title=r=>[r.order,r.model].filter(Boolean).join(' · ')||'备料提醒 '+r.due+' '+(r.time||'09:00');
   const titles={normal:'备料',early:'原有跟进',ask:'原有询期'};
   shell('我的备料提醒',`
-    <div class="guide">${icon('M12 8v4l3 2M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0')}<span>提前 3 天预告，到期当天再提醒一次</span>
+    <div class="guide">${icon('M12 8v4l3 2M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0')}<span>可多次提前提醒，到期当天固定提醒一次</span>
      <button type="button" aria-controls="rules" aria-expanded="false">提醒规则 ${icon('M6 9l6 6 6-6')}</button></div>
     <section class="rules" id="rules" hidden>
     <p><b>默认提醒</b>　出货前 60 天提醒，若这段时间遇国庆则提前 75 天，遇春节（腊月二十二至正月初十）则提前 90 天。北京时间 09:00 发送。</p>
-    <p><b>自定义提醒</b>　只需选择提醒日期和北京时间。未填出货日时，离线提醒最多补发至到期后第 3 天。两种方式都在提醒日前 3 个自然日同一时间预告一次，提醒日再发一次。</p>
+    <p><b>自定义提醒</b>　只需选择提醒日期和北京时间。未填出货日时，离线提醒最多补发至到期后第 3 天。两种方式都默认提前预告，可按自然日添加或移除预告。各次发送时间相同。离线错过多次只补最近一次，到期当天不补预告。</p>
     <p>由 Louie 代发，默认发给填写人，管理员同步收到站内提醒。可指定其他收件人和抄送人，预告和到期邮件使用同一份名单。</p>
     </section>
     <div class="mat-grid">
@@ -53,6 +53,11 @@ function mount(){
     <label>提醒方式<select name="mode"><option value="default">按出货日倒推</option><option value="custom">自定义日期和时间</option></select></label></div>
     <label>计划出货日<span id="shipHint"></span><input type="date" min="2025-01-01" max="2040-12-31" name="ship" required></label>
     <div class="pair" id="customFields" hidden><label>提醒日<span class="required">（必填）</span><input name="due" type="date"></label><label>北京时间<span class="required">（必填）</span><input name="time" type="time" value="09:00"></label></div>
+    <div class="notices">
+     <div class="mail-head">提前提醒<button type="button" id="moreNotice">＋ 添加一次</button></div>
+     <div id="noticeRows"></div>
+     <small>按备料提醒日倒推，共用一份预告邮件。到期当天固定提醒一次。</small>
+    </div>
     <div class="estimate">${calendar}<div id="due" role="status">填写出货日后自动倒推</div></div>
     <div class="trio"><label>订单号<input name="order" placeholder="选填"></label><label>型号<input name="model" placeholder="选填"></label><label>数量及单位<input name="qty" placeholder="如 3000 台"></label></div>
     <h4>${icon('M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 7l9 6 9-6')}邮件通知<button type="button" data-library>我的模板</button></h4>
@@ -70,7 +75,7 @@ function mount(){
     <details id="mailEditor">
      <summary>预览与编辑邮件</summary>
      <div class="compose-bar">
-      <select aria-label="选择邮件" name="sample"><option value="due">到期提醒</option><option value="pre">提前 3 天预告</option></select>
+      <select aria-label="选择邮件" name="sample"><option value="due">到期提醒</option><option value="pre">提前预告</option></select>
       <button type="button" data-preview>编辑本单邮件</button>
      </div>
      <div role="status" id="lockHint"></div>
@@ -94,8 +99,8 @@ function mount(){
      <div class="library-edit" hidden>
       <label>模板名称<input maxlength="50" placeholder="例如 欧洲客户备料提醒" data-name></label>
       <div class="contacts"></div>
-      <small>两封邮件共用这份名单。收件人全部留空时默认发给本人。</small>
-      <div class="phase-buttons"><button type="button" data-phase="pre">提前 3 天预告</button><button type="button" data-phase="due">到期提醒</button></div>
+      <small>所有提醒共用这份名单。收件人全部留空时默认发给本人。</small>
+      <div class="phase-buttons"><button type="button" data-phase="pre">提前预告</button><button type="button" data-phase="due">到期提醒</button></div>
       <label>主题<input data-subject maxlength="240"></label>
       <label>正文<textarea data-body rows="6" maxlength="4000"></textarea></label>
       <small>点击下方字段插入，套用时自动填入本单信息。</small>
@@ -113,7 +118,7 @@ function mount(){
      <div class="steps">${r.tasks.map(t=>{
       const state=t.status||'';
       const tone=state.startsWith('已交给邮件')?'ok':/失败|核查|异常/.test(state)?'warn':/^(待发|发送中|未到期)$/.test(state)?'active':'';
-      return `<div class="step ${tone}"><span>${t.kind==='normal'?'':esc(titles[t.kind])+' '}${t.pre?'预告':'到期'}</span><time>${esc(t.day)} ${esc(t.time||'09:00')}</time><b>${esc(state)}</b></div>`
+      return `<div class="step ${tone}"><span>${t.kind==='normal'?'':esc(titles[t.kind])+' '}${t.pre?(t.days?'提前 '+esc(String(t.days))+' 天':'预告'):'到期'}</span><time>${esc(t.day)} ${esc(t.time||'09:00')}</time><b>${esc(state)}</b></div>`
      }).join('')}</div>
      <footer><button data-edit="${i}">编辑</button><button data-toggle="${i}">${r.enabled?'暂停提醒':'恢复提醒'}</button><button data-remove="${i}">删除</button></footer></article>`).join('')||`<article class="empty">${calendar}<strong>暂无订单</strong>手动填写或导入出货排期，保存后即可查看提醒进度。</article>`}
     </section></div>`);
@@ -183,7 +188,8 @@ function mount(){
   switchView.onclick=()=>viewPreview(editor.querySelector('#mailPreview').hidden);
   const fields={subject:el.mailTitle,body:el.mailBody};
   const phase=()=>el.sample.value;
-  const locked=()=>Boolean(logs[phase()==='pre'?'normal-pre':'normal']);
+  const started=k=>k==='pre'?Object.keys(logs).some(slot=>slot==='normal-pre'||slot.startsWith('normal-pre-')):!!logs.normal;
+  const locked=()=>started(phase());
   function ready(){
    switchView.hidden=locked();
    if(locked())viewPreview(true);
@@ -224,11 +230,11 @@ function mount(){
    if(busy)return;
    const b=item.bundle;
    if(b){
-    if(logs.normal&&logs['normal-pre']){msg.textContent='两封邮件均已进入发送流程。';return}
+    if(logs.normal&&started('pre')){msg.textContent='两封邮件均已进入发送流程。';return}
     if(!confirm('将替换本单的收件名单和未发送的邮件内容。\n收件人　'+(b.to||result.mailbox||'本人邮箱待绑定')+'\n抄送　'+(b.cc||'无')))return;
     resetAddresses(b);
     for(const k of ['due','pre']){
-     if(logs[k==='pre'?'normal-pre':'normal'])continue;
+     if(started(k))continue;
      if(b.mailEdits[k])edits[k]={...b.mailEdits[k]};
      else delete edits[k];
     }
@@ -371,26 +377,65 @@ function mount(){
    }
    mailText(due,time);
   }
+  const noticeRows=f.querySelector('#noticeRows'),more=f.querySelector('#moreNotice');
+  const noticeInputs=()=>Array.from(noticeRows.querySelectorAll('input'));
+  function readOffsets(){
+   const values=noticeInputs().map(input=>input.valueAsNumber);
+   const days=noticeDays(values);
+   if(days.length!==values.length)throw Error('提前天数重复，请修改或移除重复项');
+   return days;
+  }
+  function addNotice(n){
+   const row=document.createElement('div');
+   row.className='notice-line';
+   row.innerHTML='<label>提前 <input type="number" min="1" max="365" required aria-label="提前天数"> 天</label><button type="button">移除</button>';
+   const field=row.querySelector('input'),remove=row.querySelector('button');
+   field.defaultValue=n;
+   field.readOnly=remove.disabled=!!(logs.normal||logs[noticeSlot(n)]);
+   if(remove.disabled)remove.textContent='已锁定';
+   remove.onclick=()=>{row.remove();dirty=true;update()};
+   noticeRows.append(row);
+   return field;
+  }
+  function setOffsets(values){
+   noticeRows.replaceChildren();
+   noticeDays(values).forEach(addNotice);
+  }
+  function scheduleText(d,t){
+   const days=readOffsets();
+   const lines=days.map(n=>'预告 '+previewDate(d,n)+' '+t);
+   return [...lines,'提醒 '+d+' '+t].join('\n');
+  }
+  more.onclick=()=>{
+   const used=noticeInputs().map(input=>input.valueAsNumber);
+   const n=[7,3,1,14,30,2,5,10,15,21].find(n=>!used.includes(n));
+   if(!n)return;
+   const field=addNotice(n);
+   dirty=true;update();field.focus();field.select();
+  };
+  setOffsets();
   const update=()=>{
    preview();
    const out=f.querySelector('#due');
+   more.disabled=!!logs.normal||noticeInputs().length>=noticeLimit;
    const custom=el.mode.value==='custom';
    el.ship.required=!custom;
    f.querySelector('#shipHint').classList.toggle('required',!custom);
    f.querySelector('#shipHint').textContent=custom?'（选填）':'（必填）';
    f.querySelector('#customFields').hidden=!custom;
    for(const input of [el.due,el.time]){input.disabled=!custom;input.required=custom}
+   try{readOffsets()}catch(e){out.textContent=e.message;return}
    el.due.min=today();
    el.due.max=el.ship.value?new Date(Date.parse(el.ship.value)-86400000).toISOString().slice(0,10):'';
    if(custom){
     const d=el.due.value,t=el.time.value;
-    out.textContent=!d||!t?'请选择提醒日和时间':d<today()?'提醒日不能早于今天':el.ship.value&&d>=el.ship.value?'提醒日须早于出货日':'预告 '+previewDate(d)+' '+t+'\n提醒 '+d+' '+t;
+    out.textContent=!d||!t?'请选择提醒日和时间':d<today()?'提醒日不能早于今天':el.ship.value&&d>=el.ship.value?'提醒日须早于出货日':scheduleText(d,t);
     return;
    }
    if(!el.ship.value){out.textContent='填写出货日后自动倒推';return}
    try{
     const {lead,due,label}=materialDate(el.ship.value);
-    out.textContent=label+' · 提前 '+lead+' 天\n预告 '+previewDate(due)+' 09:00\n提醒 '+due+' 09:00';
+    out.textContent=label+' · 提前 '+lead+' 天\n'+scheduleText(due,'09:00');
    }catch(e){out.textContent=e.message}
   };
 
@@ -401,11 +446,11 @@ function mount(){
    el.order.value=s.project.name;el.ship.value=s.ship;update();
   };
   f.oninput=e=>{if(e.target!==el.sample)dirty=true;update()};
-  f.onreset=()=>{editor.open=false;viewPreview(true);edits={};logs={};note.textContent='';resetAddresses();current={};dirty=false;f.querySelector('h3').textContent='新建提醒';el.source.disabled=false;setTimeout(update)};
+  f.onreset=()=>{editor.open=false;viewPreview(true);edits={};logs={};setOffsets();note.textContent='';resetAddresses();current={};dirty=false;f.querySelector('h3').textContent='新建提醒';el.source.disabled=false;setTimeout(update)};
   const keys=['order','model','qty','ship','mode','due','time'];
   host.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>{
    if(!okLeave())return;
-   const r=rows[btn.dataset.edit];f.reset();edits=structuredClone(r.mailEdits||{});logs=r.log||{};resetAddresses(r);current={id:r.id,rev:r.rev,enabled:r.enabled};
+   const r=rows[btn.dataset.edit];f.reset();edits=structuredClone(r.mailEdits||{});logs=r.log||{};setOffsets(r.offsets);resetAddresses(r);current={id:r.id,rev:r.rev,enabled:r.enabled};
    f.querySelector('h3').textContent=r.enabled?'编辑提醒':'编辑提醒（保存后仍暂停）';el.source.disabled=true;
    for(const k of keys)el[k].value=r[k]||'';
    el.mode.value=r.mode||'default';
@@ -435,6 +480,7 @@ function mount(){
    const d={enabled:true,...current,op:'save',mailEdits:edits};
    for(const k of keys)d[k]=el[k].value;
    try{
+    d.offsets=readOffsets();
     Object.assign(d,addresses());
     const route=recipients(d,result.mailbox);
     if(route.external.length&&!confirm('以下外部邮箱会收到提醒及已填写的订单信息，请核对后保存。\n'+route.external.join('、')))return;
