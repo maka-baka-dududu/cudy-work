@@ -52,19 +52,19 @@ function mount(){
     <div class="pair"><label>订单来源 · 可导入出货排期<select name="source"><option value="">手动填写</option>${projects.map((s,i)=>`<option value="${i}">${esc(s.project.name)} · ${esc(s.ship)}</option>`).join('')}</select></label>
     <label>提醒方式<select name="mode"><option value="default">按出货日倒推</option><option value="custom">自定义日期和时间</option></select></label></div>
     <label>计划出货日<span id="shipHint"></span><input type="date" min="2025-01-01" max="2040-12-31" name="ship" required></label>
-    <div class="pair" id="customFields" hidden><label>提醒日<input name="due" type="date"></label><label>北京时间<input name="time" type="time" value="09:00"></label></div>
+    <div class="pair" id="customFields" hidden><label>提醒日<span class="required">（必填）</span><input name="due" type="date"></label><label>北京时间<span class="required">（必填）</span><input name="time" type="time" value="09:00"></label></div>
     <div class="estimate">${calendar}<div id="due" role="status">填写出货日后自动倒推</div></div>
     <div class="trio"><label>订单号<input name="order" placeholder="选填"></label><label>型号<input name="model" placeholder="选填"></label><label>数量及单位<input name="qty" placeholder="如 3000 台"></label></div>
     <h4>${icon('M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 7l9 6 9-6')}邮件通知</h4>
     <div class="mail-group" data-addresses="to">
-     <div class="mail-head">收件人（留空发给本人）<button type="button" data-add>＋ 添加收件人</button></div>
+     <div class="mail-head">收件人<button type="button" data-add>＋ 添加收件人</button></div>
      <div class="mail-list"></div>
     </div>
     <div class="mail-group" data-addresses="cc">
      <div class="mail-head">抄送 CC（选填）<button type="button" data-add>＋ 添加抄送人</button></div>
      <div class="mail-list"></div>
     </div>
-    <small>手填收件人将替代本人。支持外部邮箱，收件人和抄送人互相可见。</small>
+    <small>每格填写一个邮箱。只发给他人时，请移除本人邮箱。收件人全部留空时默认发给本人。支持外部邮箱，收件人和抄送人互相可见。</small>
     <p id="routing" role="status"></p>
     <details id="mailEditor">
      <summary>预览与编辑邮件</summary>
@@ -105,7 +105,7 @@ function mount(){
    function refresh(){
     inputs().forEach((input,i)=>{
      input.setAttribute('aria-label',label+' '+(i+1));
-     input.placeholder=!i&&key==='to'?(result.mailbox||'本人邮箱待绑定，可手填邮箱'):'填写一个邮箱';
+     input.placeholder=!i&&key==='to'&&!result.mailbox?'本人邮箱待绑定，可手填邮箱':'填写一个邮箱';
      const remove=input.nextElementSibling;
      remove.hidden=list.childElementCount===1;
      remove.setAttribute('aria-label','移除'+label+' '+(i+1));
@@ -116,7 +116,7 @@ function mount(){
     row.className='mail-row';
     row.innerHTML='<input type="email" autocomplete="off" name="'+key+'"><button type="button">移除</button>';
     const input=row.firstChild;
-    input.value=value;
+    input.defaultValue=value;
     row.lastChild.onclick=()=>{
      const next=row.nextElementSibling||row.previousElementSibling;
      row.remove();refresh();dirty=true;preview();next?.firstChild.focus();
@@ -131,7 +131,9 @@ function mount(){
     set(raw=''){
      list.replaceChildren();
      const values=raw.split(/[,，;；\s]+/).filter(Boolean);
-     for(const value of values.length?values:[''])add(value);
+     if(key==='to'&&!values.length&&result.mailbox)values.push(result.mailbox);
+     while(values.length<(key==='to'?2:1))values.push('');
+     values.forEach(value=>add(value));
      refresh();
     },
     get(){
@@ -250,6 +252,7 @@ function mount(){
    const out=f.querySelector('#due');
    const custom=el.mode.value==='custom';
    el.ship.required=!custom;
+   f.querySelector('#shipHint').classList.toggle('required',!custom);
    f.querySelector('#shipHint').textContent=custom?'（选填）':'（必填）';
    f.querySelector('#customFields').hidden=!custom;
    for(const input of [el.due,el.time]){input.disabled=!custom;input.required=custom}
