@@ -2420,12 +2420,24 @@
         title:'版本更新 · v'+a.version, time:a.date,
         preview:[...a.updates,...a.fixes].join(' · ').slice(0,90)});
     }
+    const admin = me === 'louie' && !state.guest;
     for (const d of (state.teamDiscussions || [])) {
+      if (!me || state.guest) break;
       const comments = Array.isArray(d.comments) ? d.comments : [];
       const isToolFeedback = toolTopics.some(tool => d.id === 'odm-tool-' + tool);
-      const involved = String(d.author || '').trim().toLowerCase() === me ||
-        comments.some(c => String(c.author || '').trim().toLowerCase() === me);
-      if (!involved && !(me === 'louie' && isToolFeedback)) continue;
+      const author = String(d.author || '').trim();
+      const mine = author.toLowerCase() === me;
+      // 工具反馈的首条内容已在 comments 里，避免重复提醒。
+      if (admin && !mine && !isToolFeedback && d.id) {
+        const nid = 'topic:' + d.id;
+        items.push({
+          nid, kind: 'topic', targetId: d.id, unread: !readSet.has(nid),
+          title: `${author || '团队成员'} 发起了「${String(d.title || '讨论').slice(0, 24)}」`,
+          preview: String(d.content || '').replace(/\s+/g, ' ').slice(0, 64),
+          time: String(d.createdAt || ''),
+        });
+      }
+      if (!admin && !mine && !comments.some(c => String(c.author || '').trim().toLowerCase() === me)) continue;
       for (const c of comments) {
         const who = String(c.author || '').trim();
         if (!who || who.toLowerCase() === me) continue;
