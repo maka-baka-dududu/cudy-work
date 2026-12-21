@@ -111,7 +111,7 @@ html:root[data-mode=dark] #planner .mat-grid form label > span.required{
 #planner [data-store]{margin:0 6px 12px 0;color:var(--blue)!important}
 #planner .save-line{margin-top:6px}
 #planner .tpl-msg:not(:empty),#lockHint:not(:empty){color:var(--blue);margin:10px 0;font-size:13px}
-#planner #mailEditor{padding:16px 0 0}
+#planner #mailEditor>summary{padding:14px 0}
 #planner #routing:empty{display:none}
 #planner [data-library]{margin-left:auto}
 #planner :is([data-library],[data-preview],[data-apply],.tpl-vars button){background:var(--wash)!important;color:var(--blue)!important;border-color:transparent!important}

@@ -67,7 +67,8 @@ function mount(){
     </div>
     <small>每格填写一个邮箱。只发给他人时，请移除本人邮箱。收件人全部留空时默认发给本人。支持外部邮箱，收件人和抄送人互相可见。</small>
     <p id="routing" role="status"></p>
-    <section id="mailEditor">
+    <details id="mailEditor">
+     <summary>预览与编辑邮件</summary>
      <div class="compose-bar">
       <select aria-label="选择邮件" name="sample"><option value="due">到期提醒</option><option value="pre">提前 3 天预告</option></select>
       <button type="button" data-preview>编辑本单邮件</button>
@@ -85,7 +86,7 @@ function mount(){
       <div class="signature">本邮件为自动提醒，不代表已批准备料。<br><br>ODM 备料提醒（负责人 ${esc(startUser.user)}，Louie 代发）</div>
      </div>
      <button type="button" data-store>将本单邮件存为模板</button>
-    </section>
+    </details>
     <button class="primary" type="submit">保存提醒</button> <button type="reset">清空</button></form>
     <dialog id="templates" aria-labelledby="templateTitle">
      <div class="library-head"><h3 id="templateTitle">我的模板</h3><button type="button" data-close>关闭</button></div>
@@ -238,7 +239,7 @@ function mount(){
     edits[phase()]={...item.content};
    }
    dirty=true;dlg.close();viewPreview(true);preview();
-   note.textContent='已套用「'+item.name+'」，请核对后保存提醒。';
+   note.textContent='已套用「'+item.name+'」，展开预览可核对邮件。';
    note.scrollIntoView({block:'center'});
   }
   async function request(payload){
@@ -400,7 +401,7 @@ function mount(){
    el.order.value=s.project.name;el.ship.value=s.ship;update();
   };
   f.oninput=e=>{if(e.target!==el.sample)dirty=true;update()};
-  f.onreset=()=>{viewPreview(true);edits={};logs={};note.textContent='';resetAddresses();current={};dirty=false;f.querySelector('h3').textContent='新建提醒';el.source.disabled=false;setTimeout(update)};
+  f.onreset=()=>{editor.open=false;viewPreview(true);edits={};logs={};note.textContent='';resetAddresses();current={};dirty=false;f.querySelector('h3').textContent='新建提醒';el.source.disabled=false;setTimeout(update)};
   const keys=['order','model','qty','ship','mode','due','time'];
   host.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>{
    if(!okLeave())return;
@@ -428,7 +429,7 @@ function mount(){
    e.preventDefault();
    for(const [kind,content] of Object.entries(edits)){
     if(Object.values(content).some(v=>!v.trim())){
-     viewPreview(false);el.sample.value=kind;preview();note.textContent='主题和正文不能为空';return;
+     editor.open=true;viewPreview(false);el.sample.value=kind;preview();note.textContent='主题和正文不能为空';return;
     }
    }
    const d={enabled:true,...current,op:'save',mailEdits:edits};
