@@ -30,3 +30,4 @@ export function materialDate(ship){
  if(ship>=oct&&start<=last)return plan(75,'国庆 '+oct+' 至 '+last);
  return plan(60,'常规备料');
 }
+export const previewDate=day=>move(day,-3);

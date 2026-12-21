@@ -1,4 +1,4 @@
-import {materialDate} from './material-date.js?v=2';
+import {materialDate,previewDate} from './material-date.js?v=3-065bb9d9';
 const host=document.getElementById('planner');
 const member=window.ODMMember;
 function mount(){
@@ -35,11 +35,10 @@ function mount(){
     <h3>如何使用</h3>
     <p>填写订单、型号、数量和出货日，核对自动计算的日期，再勾选开启并保存。也可从个人排期复制项目名和出货日，后续变更需在这里更新。</p>
     <p><b>怎么算</b>　从出货日倒推 60 个自然日，含首尾。期间遇国庆（10 月 1–7 日，2025 年至 8 日）改为提前 75 天，遇春节（腊月二十二至正月初十，含首尾）改为提前 90 天。按计划窗口估算，周末不顺延。</p>
-    <p><b>常规备料 → 采购、PMC</b>　整机评审结束后勾选确认。到期通知 PMC 建单、采购备料。</p>
-    <p><b>长周期物料 → 仅采购</b>　另填物料和询问日，单独询问采购周期及是否需要提前备料，不授权下单。</p>
-    <p><b>急单 → 采购、PMC</b>　填写指定物料和通知日，研发及对应产品经理均确认后才可提前备料。</p>
-    <p>由 Louie 的公司邮箱代发，注明订单负责人。北京时间 09:00 起检查，条件满足后补发，每类一次，出货日起停发。</p>
-    <strong>采购、PMC 邮箱待 Louie 配置。当前可保存，暂不发送邮件。</strong>
+    <p><b>发给谁</b>　Louie 代发，仅发送到登录账号 ${esc(startUser.user)} 绑定的本人公司邮箱。请业务员自行跟进，不抄送采购或 PMC。</p>
+    <p><b>何时发</b>　每个节点提前 3 个自然日预告一次，当天再提醒一次。例如 23 日到期，20 日和 23 日北京时间 09:00 起发送。当天 9 点后开启，后台在线时下一轮检查发送，通常约 1 分钟。跨日不补发，同一单同一天的事项合为一封。</p>
+    <p><b>收到后做什么</b>　长周期物料请自行向采购询期。整机评审结束后才可启动备料，急单提前备料须先获得研发及对应产品经理确认。未确认也会提醒你跟进，邮件不代表已获批准。</p>
+    <strong>${result.mailbox?'收件邮箱　'+esc(result.mailbox):'本人公司邮箱待绑定，当前可保存，暂不发信。'}</strong>
     </section>
     <div class="mat-grid">
     <form autocomplete="off">
@@ -48,15 +47,15 @@ function mount(){
 <div class="pair"><label>订单号<input name="order" required></label><label>型号<input name="model" required></label></div>
 <div class="pair"><label>数量及单位<input name="qty" placeholder="例如 3000 台" required></label><label>计划出货日<input type="date" min="2025-01-01" max="2040-12-31" name="ship" required></label></div>
 <div id="due">填写出货日后自动倒推</div>
-<label><input type="checkbox" name="review"> 整机评审已结束，可通知采购和 PMC 建单备料</label>
-<details id="long"><summary>长周期物料 · 单独询问采购</summary><p>只确认交期，不通知下单。可在评审前询问。</p><label>物料清单<input name="materials"></label><label>询问日期<input name="ask" type="date"></label></details>
-<details id="rush"><summary>急单 · 提前准备指定物料</summary><label>获批物料与数量<input name="early" placeholder="例如 PCBA、电源"></label><label>提前通知日期<input name="earlyDate" type="date"></label><label><input type="checkbox" name="rd"> 研发已同意</label><label><input type="checkbox" name="pm"> 对应产品经理已同意</label></details>
+<label><input type="checkbox" name="review"> 已确认整机评审结束</label>
+<details id="long"><summary>长周期物料 · 提醒我询期</summary><p>只确认交期，不通知下单。可在评审前询问。</p><label>物料清单<input name="materials"></label><label>询问日期<input name="ask" type="date"></label></details>
+<details id="rush"><summary>急单 · 提醒我跟进指定物料</summary><label>物料与数量<input name="early" placeholder="例如 PCBA、电源"></label><label>跟进日期<input name="earlyDate" type="date"></label><label><input type="checkbox" name="rd"> 研发已同意</label><label><input type="checkbox" name="pm"> 对应产品经理已同意</label></details>
 <label><input type="checkbox" name="enabled"> 开启本单自动提醒</label>
     <button class="primary" type="submit">保存提醒</button> <button type="reset">清空 / 新建</button></form>
     <section><h3>我的订单（${rows.length}）</h3>
     ${rows.map((r,i)=>`<article><strong>${esc(r.order)} · ${esc(r.model)}</strong>
      <p>${esc(r.qty)}　出货 ${esc(r.ship)}　${esc(r.label||"")} · 提前 ${r.lead} 天</p>
-     ${r.tasks.map(t=>`<p>${esc(t.day)}　${titles[t.kind]}　<b>${esc(t.status)}</b></p>`).join('')}
+     ${r.tasks.map(t=>`<p>${esc(t.day)}　${titles[t.kind]} · ${t.pre?"预告":"到期"}　<b>${esc(t.status)}</b></p>`).join('')}
      <button data-edit="${i}">编辑</button> <button data-remove="${i}">删除</button></article>`).join('')||'<p>暂无订单，可直接填写或导入出货排期。</p>'}
     </section></div>`);
   const f=host.querySelector('.mat-grid form'),el=f.elements;
@@ -66,7 +65,7 @@ function mount(){
    if(!el.ship.value){out.textContent='填写出货日后自动倒推';return}
    try{
     const {lead,due,label}=materialDate(el.ship.value);
-    out.textContent=label+' · 提前 '+lead+' 天　通知日 '+due;
+    out.textContent=label+' · 提前 '+lead+' 天　预告 '+previewDate(due)+'　到期 '+due;
    }catch(e){out.textContent=e.message}
   };
 
@@ -95,7 +94,7 @@ function mount(){
    const d={...current,op:'save'};
    for(const k of keys)d[k]=el[k].type==='checkbox'?el[k].checked:el[k].value;
 
-   if(d.enabled&&!confirm('开通发信后，满足条件的到期提醒将自动发送，确认开启本单？'))return;
+   if(d.enabled&&!confirm('绑定本人公司邮箱后，预告日和到期日会自动提醒你本人。确认开启本单？'))return;
    materialView(d);
   };
   if(body.op!=='list')showToast(body.op==='delete'?'已删除':'提醒已保存');
