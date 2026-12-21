@@ -91,3 +91,16 @@ html:root body{background:var(--bg-m)!important}
  #planner .mail-head{flex-wrap:wrap;gap:2px}
 }
 #planner label span.required{color:var(--danger);font-size:12px;font-weight:600}
+#planner .tpl-row{margin-bottom:14px}
+#planner #mailEditor{margin-bottom:14px}
+.compose-bar{display:flex;gap:10px;margin:4px 0 12px}
+.compose-bar select{flex:1}
+#compose{padding-bottom:12px}
+#planner #mailEditor summary{padding:10px 0;cursor:pointer;font-weight:500;color:var(--blue)}
+#planner #mailEditor label{margin:12px 0}
+#planner #mailEditor details{display:inline-block;margin-right:10px}
+#planner #mailEditor details[open]{display:block}
+.save-line{border-bottom:1px solid var(--edge);margin-bottom:14px}
+#planner [data-store]{margin:0 6px 12px 0;color:var(--blue)!important}
+#planner .save-line{margin-top:6px}
+#planner .tpl-msg:not(:empty),#lockHint:not(:empty){color:var(--blue);margin:10px 0;font-size:13px}
