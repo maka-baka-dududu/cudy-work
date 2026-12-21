@@ -55,8 +55,7 @@ function mount(){
     <div class="pair" id="customFields" hidden><label>提醒日<span class="required">（必填）</span><input name="due" type="date"></label><label>北京时间<span class="required">（必填）</span><input name="time" type="time" value="09:00"></label></div>
     <div class="estimate">${calendar}<div id="due" role="status">填写出货日后自动倒推</div></div>
     <div class="trio"><label>订单号<input name="order" placeholder="选填"></label><label>型号<input name="model" placeholder="选填"></label><label>数量及单位<input name="qty" placeholder="如 3000 台"></label></div>
-    <h4>${icon('M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 7l9 6 9-6')}邮件通知</h4>
-    <div class="tpl-row"><select aria-label="我的模板" name="myTemplate"><option value="">选择个人模板</option></select><button type="button" data-drop hidden>删除模板</button></div>
+    <h4>${icon('M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 7l9 6 9-6')}邮件通知<button type="button" data-library>我的模板</button></h4>
     <div role="status" class="tpl-msg"></div>
     <div class="mail-group" data-addresses="to">
      <div class="mail-head">收件人<button type="button" data-add>＋ 添加收件人</button></div>
@@ -68,21 +67,42 @@ function mount(){
     </div>
     <small>每格填写一个邮箱。只发给他人时，请移除本人邮箱。收件人全部留空时默认发给本人。支持外部邮箱，收件人和抄送人互相可见。</small>
     <p id="routing" role="status"></p>
-    <details id="mailEditor">
-     <summary>编辑与预览邮件</summary>
+    <section id="mailEditor">
      <div class="compose-bar">
-     <select aria-label="编辑哪封邮件" name="sample"><option value="due">到期提醒</option><option value="pre">提前 3 天预告</option></select><button type="button" data-preview>预览</button></div>
+      <select aria-label="选择邮件" name="sample"><option value="due">到期提醒</option><option value="pre">提前 3 天预告</option></select>
+      <button type="button" data-preview>编辑本单邮件</button>
+     </div>
      <div role="status" id="lockHint"></div>
-     <div id="compose"><label>主题<input name="mailTitle" maxlength="240"></label>
-     <label>正文<textarea name="mailBody" rows="7" maxlength="4000"></textarea></label>
-     <details><summary>插入订单信息</summary><div class="tpl-vars"></div></details>
-     <button type="button" data-restore>恢复默认内容</button></div>
-     <pre id="mailPreview" hidden></pre>
-    </details>
-    <button type="button" data-store>存为个人模板</button>
-    <small>保存收件人、抄送和两封邮件的内容，不会发信。</small>
-    <div class="save-line"></div>
+     <div id="compose" hidden><label>主题<input name="mailTitle" maxlength="240"></label>
+      <label>正文<textarea name="mailBody" rows="7" maxlength="4000"></textarea></label>
+      <details><summary>插入订单信息</summary><div class="tpl-vars"></div></details>
+      <button type="button" data-restore>恢复默认内容</button></div>
+     <div id="mailPreview">
+      <div class="letter-title"></div>
+      <div class="sender"><span aria-hidden="true">L</span><div><strong>Louie</strong> <small>louie.lv@cudy.com</small>
+       <div class="letter-to"></div><div class="letter-cc"></div></div></div>
+      <div class="letter-body"></div>
+      <div class="signature">本邮件为自动提醒，不代表已批准备料。<br><br>ODM 备料提醒（负责人 ${esc(startUser.user)}，Louie 代发）</div>
+     </div>
+     <button type="button" data-store>将本单邮件存为模板</button>
+    </section>
     <button class="primary" type="submit">保存提醒</button> <button type="reset">清空</button></form>
+    <dialog id="templates" aria-labelledby="templateTitle">
+     <div class="library-head"><h3 id="templateTitle">我的模板</h3><button type="button" data-close>关闭</button></div>
+     <div class="library-list"><p>编辑模板不会改变已保存的提醒。选「套用到本单」后，可在邮件预览中核对内容。</p><button class="primary" type="button" data-new>＋ 新建模板</button><div class="cards"></div></div>
+     <div class="library-edit" hidden>
+      <label>模板名称<input maxlength="50" placeholder="例如 欧洲客户备料提醒" data-name></label>
+      <div class="contacts"></div>
+      <small>两封邮件共用这份名单。收件人全部留空时默认发给本人。</small>
+      <div class="phase-buttons"><button type="button" data-phase="pre">提前 3 天预告</button><button type="button" data-phase="due">到期提醒</button></div>
+      <label>主题<input data-subject maxlength="240"></label>
+      <label>正文<textarea data-body rows="6" maxlength="4000"></textarea></label>
+      <small>点击下方字段插入，套用时自动填入本单信息。</small>
+      <div class="tpl-vars"></div>
+      <div class="library-actions"><button class="primary" type="button" data-save>保存模板</button><button type="button" data-back>取消</button><button type="button" data-drop>删除模板</button></div>
+     </div>
+     <div role="status" class="library-msg"></div>
+    </dialog>
     <section class="orders"><h3>我的订单 <span>${rows.length}</span><small>北京时间</small></h3>
     ${rows.map((r,i)=>`<article>
      <div class="order-head"><div class="date-tile"><small>${esc(r.due.slice(5,7))} 月</small>${esc(r.due.slice(8))}</div>
@@ -100,8 +120,8 @@ function mount(){
   guide.onclick=()=>{rules.hidden=!rules.hidden;guide.setAttribute('aria-expanded',String(!rules.hidden))};
   const f=host.querySelector('.mat-grid form'),el=f.elements;
   let current={};
-  function addressFields(key,label){
-   const group=f.querySelector('[data-addresses="'+key+'"]');
+  function addressFields(key,label,root=f,changed=()=>{dirty=true;preview()}){
+   const group=root.querySelector('[data-addresses="'+key+'"]');
    const list=group.querySelector('.mail-list');
    const inputs=()=>Array.from(list.querySelectorAll('input'));
    function refresh(){
@@ -121,7 +141,7 @@ function mount(){
     input.defaultValue=value;
     row.lastChild.onclick=()=>{
      const next=row.nextElementSibling||row.previousElementSibling;
-     row.remove();refresh();dirty=true;preview();next?.firstChild.focus();
+     row.remove();refresh();changed();next?.firstChild.focus();
     };
     list.append(row);
     return input;
@@ -157,68 +177,54 @@ function mount(){
   function viewPreview(show){
    editor.querySelector('#compose').hidden=show;
    editor.querySelector('#mailPreview').hidden=!show;
-   switchView.textContent=show?'返回编辑':'预览';
+   switchView.textContent=show?'编辑本单邮件':'查看预览';
   }
   switchView.onclick=()=>viewPreview(editor.querySelector('#mailPreview').hidden);
   const fields={subject:el.mailTitle,body:el.mailBody};
   const phase=()=>el.sample.value;
   const locked=()=>Boolean(logs[phase()==='pre'?'normal-pre':'normal']);
-  const selected=()=>items.find(x=>x.id===el.myTemplate.value);
   function ready(){
-   const busy=editor.hasAttribute('aria-busy');
-   editor.querySelectorAll('#compose button').forEach(b=>b.disabled=busy||locked());
-   f.querySelector('[data-drop]').hidden=!selected();
-   f.querySelector('[data-drop]').disabled=busy;
-   f.querySelector('[data-store]').disabled=busy;
-   el.myTemplate.disabled=busy;
+   switchView.hidden=locked();
+   if(locked())viewPreview(true);
    editor.querySelector('#lockHint').textContent=locked()?'此邮件已进入发送流程，只能查看。':'';
-   for(const control of Object.values(fields))control.readOnly=locked();
-  }
-  async function templateCall(payload){
-   if(pending||getActive()!==startUser||editor.hasAttribute('aria-busy'))return;
-   editor.setAttribute('aria-busy','true');ready();
-   note.textContent=payload.op==='template-list'?'':'正在保存…';
-   try{
-    const res=await api.materials(payload);
-    if(!editor.isConnected||getActive()!==startUser)return;
-    if(!Array.isArray(res.items))throw Error('模板读取失败，请刷新后再试');
-    items=res.items;
-    el.myTemplate.replaceChildren(new Option(items.length?'选择个人模板':'暂无个人模板',''),...items.map(x=>new Option(x.name,x.id)));
-    if(payload.name)el.myTemplate.value=items.find(x=>x.name===payload.name)?.id||'';
-    note.textContent=payload.op==='template-list'?'':payload.op==='template-delete'?'模板已删除，已保存的提醒不受影响。':'个人模板已保存。';
-    if(payload.op!=='template-list')note.scrollIntoView({block:'center'});
-   }catch(e){note.textContent=e.message;note.scrollIntoView({block:'center'})}
-   finally{editor.removeAttribute('aria-busy');ready()}
   }
   el.mailTitle.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();el.mailBody.focus()}};
-  templateCall({op:'template-list'});
-  f.querySelector('[data-store]').onclick=()=>{
-   const content={subject:el.mailTitle.value,body:el.mailBody.value};
-   if(!content.subject.trim()||!content.body.trim()){note.textContent='请先填写主题和正文';return}
-   let bundle;
-   try{
-    const route=recipients(addresses(),result.mailbox);
-    bundle={to:route.to.join(', '),cc:route.cc.join(', '),mailEdits:{...edits,[phase()]:content}};
-   }catch(e){note.textContent=e.message;note.scrollIntoView({block:'center'});return}
-   const name=prompt('个人模板名称（同名可更新）',selected()?.name||'')?.trim();
-   if(!name)return;
-   const old=items.find(x=>x.name===name);
-   if(old&&!confirm('覆盖个人模板「'+name+'」？已保存的提醒不会改变。'))return;
-   templateCall({op:'template-save',name,content,bundle,id:old?.id,rev:old?.rev});
-  };
-  f.querySelector('[data-drop]').onclick=()=>{
-   const x=selected();
-   if(x&&confirm('删除个人模板「'+x.name+'」？'))templateCall({op:'template-delete',id:x.id,rev:x.rev});
-  };
-  el.myTemplate.onchange=()=>{
-   const x=selected();
-   ready();
-   if(!x)return;
-   const cancel=()=>{el.myTemplate.value='';ready()};
-   if(x.bundle){
-    const b=x.bundle;
-    if(logs.normal&&logs['normal-pre']){note.textContent='两封邮件都已进入发送流程。';cancel();return}
-    if(!confirm('套用「'+x.name+'」将替换收件名单和未发送的邮件内容。\n收件人　'+(b.to||result.mailbox||'本人邮箱待绑定')+'\n抄送　'+(b.cc||'无'))){cancel();return}
+  const dlg=host.querySelector('#templates'),q=s=>dlg.querySelector(s);
+  const list=q('.library-list'),panel=q('.library-edit'),msg=q('.library-msg');
+  const subject=q('[data-subject]'),bodyText=q('[data-body]'),name=q('[data-name]');
+  let draft={},active='due',original,modified=false,busy=false,caret=bodyText;
+  window.onbeforeunload=e=>{if(dirty||pending||busy||modified){e.preventDefault();e.returnValue=''}};
+  const mark=()=>{modified=true};
+  panel.oninput=mark;
+  for(const group of f.querySelectorAll('.mail-group'))q('.contacts').append(group.cloneNode(true));
+  const dest=addressFields('to','模板收件人',dlg,mark),copies=addressFields('cc','模板抄送人',dlg,mark);
+  const discard=()=>!busy&&(!modified||confirm('放弃未保存的模板修改？'));
+  dlg.onclose=()=>{modified=false};
+  dlg.oncancel=e=>{if(!discard())e.preventDefault()};
+  q('[data-close]').onclick=()=>{if(discard())dlg.close()};
+  function showList(){
+   modified=false;panel.hidden=true;list.hidden=false;msg.textContent='';
+   q('h3').textContent='我的模板';
+   const cards=q('.cards');cards.replaceChildren();
+   if(!items.length)cards.textContent='暂无模板。新建后可在下次填写时直接套用。';
+   for(const item of items){
+    const card=document.createElement('div');
+    card.className='tpl-card';
+    card.innerHTML='<div><strong></strong><small></small></div><button type="button" data-edit-tpl>编辑</button><button type="button" data-apply>套用到本单</button>';
+    card.querySelector('strong').textContent=item.name;
+    card.querySelector('small').textContent=item.bundle?'收件人　'+(item.bundle.to||'本人')+(item.bundle.cc?' · 抄送　'+item.bundle.cc:''):'旧模板 · 仅含当前邮件内容';
+    card.querySelector('[data-edit-tpl]').onclick=()=>editTemplate(item);
+    card.querySelector('[data-apply]').onclick=()=>apply(item);
+    cards.append(card);
+   }
+   dlg.scrollTop=0;
+  }
+  function apply(item){
+   if(busy)return;
+   const b=item.bundle;
+   if(b){
+    if(logs.normal&&logs['normal-pre']){msg.textContent='两封邮件均已进入发送流程。';return}
+    if(!confirm('将替换本单的收件名单和未发送的邮件内容。\n收件人　'+(b.to||result.mailbox||'本人邮箱待绑定')+'\n抄送　'+(b.cc||'无')))return;
     resetAddresses(b);
     for(const k of ['due','pre']){
      if(logs[k==='pre'?'normal-pre':'normal'])continue;
@@ -227,11 +233,87 @@ function mount(){
     }
     if(locked())el.sample.value=phase()==='pre'?'due':'pre';
    }else{
-    if(locked()||!confirm('旧模板只替换当前邮件内容，保留收件人和抄送。是否继续？')){cancel();return}
-    edits[phase()]={...x.content};
+    if(locked()){msg.textContent='此邮件已进入发送流程。';return}
+    if(!confirm('仅替换当前邮件内容，保留收件人和抄送？'))return;
+    edits[phase()]={...item.content};
    }
-   dirty=true;editor.open=true;viewPreview(false);preview();
-   note.textContent='已套用，请核对后保存提醒。';
+   dirty=true;dlg.close();viewPreview(true);preview();
+   note.textContent='已套用「'+item.name+'」，请核对后保存提醒。';
+   note.scrollIntoView({block:'center'});
+  }
+  async function request(payload){
+   if(busy||pending||getActive()!==startUser)return;
+   busy=true;
+   msg.textContent=payload.op==='template-list'?'正在读取…':'正在更新…';
+   panel.inert=list.inert=true;
+   try{
+    const res=await api.materials(payload);
+    if(!dlg.isConnected||getActive()!==startUser)return;
+    if(!Array.isArray(res.items))throw Error('模板读取失败，请重新打开');
+    items=res.items;showList();
+    if(payload.op==='template-save')msg.textContent='模板已保存。套用后才会修改本单。';
+    if(payload.op==='template-delete')msg.textContent='模板已删除。';
+   }catch(e){msg.textContent=e.message}
+   finally{busy=false;panel.inert=list.inert=false}
+  }
+  function switchPhase(k){
+   active=k;caret=bodyText;
+   subject.value=draft[k].subject;bodyText.value=draft[k].body;
+   dlg.querySelectorAll('[data-phase]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.phase===k)));
+  }
+  for(const button of dlg.querySelectorAll('[data-phase]'))button.onclick=()=>switchPhase(button.dataset.phase);
+  for(const input of [subject,bodyText]){
+   input.onfocus=()=>{caret=input};
+   input.oninput=()=>{draft[active][input===subject?'subject':'body']=input.value};
+  }
+  for(const token of tokens){
+   const button=document.createElement('button');
+   button.type='button';button.textContent='+ '+token;
+   button.onclick=()=>{
+    caret.focus();caret.setRangeText('{'+token+'}',caret.selectionStart,caret.selectionEnd,'end');
+    caret.dispatchEvent(new Event('input',{bubbles:true}));
+   };
+   q('.tpl-vars').append(button);
+  }
+  function editTemplate(item,fromOrder=false){
+   original=item;modified=false;msg.textContent='';
+   const source=fromOrder?addresses():item?.bundle||{};
+   dest.set(source.to);copies.set(source.cc);
+   const values=fromOrder?edits:item?.bundle?.mailEdits||{};
+   for(const k of ['due','pre']){
+    const old=item&&!item.bundle&&k===phase()?item.content:null;
+    draft[k]={...defaults(k==='pre',!fromOrder),...values[k],...old};
+   }
+   name.value=item?.name||'';
+   list.hidden=true;panel.hidden=false;
+   q('h3').textContent=item?'编辑模板':fromOrder?'将本单邮件存为模板':'新建模板';
+   q('[data-drop]').hidden=!item;
+   switchPhase(phase());
+   if(!dlg.open)dlg.showModal();
+   dlg.scrollTop=0;name.focus();
+  }
+  f.querySelector('[data-library]').onclick=()=>{showList();dlg.showModal();request({op:'template-list'})};
+  f.querySelector('[data-store]').onclick=()=>{
+   try{recipients(addresses(),result.mailbox);editTemplate(null,true)}
+   catch(e){note.textContent=e.message;note.scrollIntoView({block:'center'})}
+  };
+  q('[data-new]').onclick=()=>editTemplate(null);
+  q('[data-back]').onclick=()=>{if(discard()){showList();request({op:'template-list'})}};
+  q('[data-drop]').onclick=()=>{
+   if(original&&confirm('删除「'+original.name+'」？已保存的提醒不受影响。'))request({op:'template-delete',id:original.id,rev:original.rev});
+  };
+  q('[data-save]').onclick=()=>{
+   if(!name.value.trim()){name.focus();msg.textContent='请填写模板名称';return}
+   for(const k of ['due','pre']){
+    if(!draft[k].subject.trim()||!draft[k].body.trim()){
+     switchPhase(k);msg.textContent='请填写主题和正文';return;
+    }
+   }
+   try{
+    const route=recipients({to:dest.get(),cc:copies.get()},result.mailbox);
+    const bundle={to:route.to.join(', '),cc:route.cc.join(', '),mailEdits:draft};
+    request({op:'template-save',name:name.value.trim(),content:draft.due,bundle,id:original?.id,rev:original?.rev});
+   }catch(e){msg.textContent=e.message}
   };
   editor.querySelector('[data-restore]').onclick=()=>{
    if(locked())return;
@@ -252,29 +334,36 @@ function mount(){
    };
    editor.querySelector('.tpl-vars').append(button);
   }
-  function mailText(due,time){
+  function defaults(pre,all=false){
    const val=k=>el[k].value.trim();
-   const row={order:val('order'),model:val('model'),qty:val('qty'),ship:val('ship'),due,time};
-   const pre=phase()==='pre';
+   const row={order:!all&&val('order'),model:!all&&val('model')};
    const action=pre?'（预告）　请提前确认整机评审进度和物料交期。':'（今日提醒）　请确认整机评审已结束，再联系采购和 PMC 安排备料。';
-   const lines=[['订单号','order'],['型号','model'],['数量','qty'],['计划出货','ship']].filter(([,k])=>val(k)).map(([label,k])=>label+'　{'+(k==='ship'?'出货日':label)+'}');
-   const fallback={
+   const lines=[['订单号','order'],['型号','model'],['数量','qty'],['计划出货','ship']].filter(([,k])=>all||val(k)).map(([label,k])=>label+'　{'+(k==='ship'?'出货日':label)+'}');
+   return {
     subject:'【'+(pre?'备料预告':'备料提醒')+'】'+([row.order&&'{订单号}',row.model&&'{型号}'].filter(Boolean).join(' · ')||'{提醒日} {提醒时间}'),
     body:'您好！\n\n负责人　{负责人}\n'+(lines.length?lines.join('\n')+'\n\n':'')+'{提醒日}'+action
    };
-   const text={...fallback,...edits[phase()]};
+  }
+  function mailText(due,time){
+   const val=k=>el[k].value.trim();
+   const row={order:val('order'),model:val('model'),qty:val('qty'),ship:val('ship'),due,time};
+   const text={...defaults(phase()==='pre'),...edits[phase()]};
    for(const [key,control] of Object.entries(fields))if(control.value!==text[key])control.value=text[key];
    ready();
-   const heading=(pre?'提前 3 天预告':'到期提醒')+' · '+(locked()?'本次提醒已进入发送流程，无法修改。':!due||!time?'请设置提醒日期和时间。':'邮件预览');
-   f.querySelector('#mailPreview').textContent=heading+'\n'+f.querySelector('#routing').textContent+'\n发件人　louie.lv@cudy.com\n主题　'+fill(text.subject,row,startUser.user)+'\n\n'+fill(text.body,row,startUser.user)+'\n\n本邮件为自动提醒，不代表已批准备料。\n\nODM 备料提醒（负责人 '+startUser.user+'，Louie 代发）';
+   editor.querySelector('.letter-title').textContent=fill(text.subject,row,startUser.user);
+   editor.querySelector('.letter-body').textContent=fill(text.body,row,startUser.user);
   }
   function preview(){
    const info=f.querySelector('#routing');
-   try{const route=recipients(addresses(),result.mailbox);
-   const {to,cc,external}=route;
-   info.textContent=['收件人　'+(to.join('、')||'本人邮箱待绑定，暂不发信'),cc.length?'抄送　'+cc.join('、'):'',external.length?'外部邮箱　'+external.join('、'):''].filter(Boolean).join('\n');
-   info.classList.toggle('external',!!external.length);
-   }catch(e){info.textContent=e.message}
+   const target=editor.querySelector('.letter-to'),copy=editor.querySelector('.letter-cc');
+   copy.textContent='';target.textContent='';
+   try{
+    const route=recipients(addresses(),result.mailbox);
+    target.textContent='收件人　'+(route.to.join('、')||'本人邮箱待绑定，暂不发信');
+    if(route.cc.length)copy.textContent='抄送　'+route.cc.join('、');
+    info.textContent=route.external.length?'含外部邮箱　'+route.external.join('、'):!route.to.length?'本人邮箱待绑定，暂不发信':'';
+   }catch(e){info.textContent=e.message;target.textContent='请检查邮箱地址'}
+   info.classList.toggle('external',!!info.textContent);
    let due=el.due.value,time=el.time.value;
    if(el.mode.value==='default'){
     try{due=materialDate(el.ship.value).due;time='09:00'}catch{due=''}
@@ -310,8 +399,8 @@ function mount(){
    const s=projects[el.source.value];
    el.order.value=s.project.name;el.ship.value=s.ship;update();
   };
-  f.oninput=e=>{if(e.target!==el.sample&&e.target!==el.myTemplate)dirty=true;update()};
-  f.onreset=()=>{viewPreview(false);edits={};logs={};note.textContent='';resetAddresses();current={};dirty=false;f.querySelector('h3').textContent='新建提醒';el.source.disabled=false;setTimeout(update)};
+  f.oninput=e=>{if(e.target!==el.sample)dirty=true;update()};
+  f.onreset=()=>{viewPreview(true);edits={};logs={};note.textContent='';resetAddresses();current={};dirty=false;f.querySelector('h3').textContent='新建提醒';el.source.disabled=false;setTimeout(update)};
   const keys=['order','model','qty','ship','mode','due','time'];
   host.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>{
    if(!okLeave())return;
@@ -339,7 +428,7 @@ function mount(){
    e.preventDefault();
    for(const [kind,content] of Object.entries(edits)){
     if(Object.values(content).some(v=>!v.trim())){
-     editor.open=true;viewPreview(false);el.sample.value=kind;preview();note.textContent='主题和正文不能为空';return;
+     viewPreview(false);el.sample.value=kind;preview();note.textContent='主题和正文不能为空';return;
     }
    }
    const d={enabled:true,...current,op:'save',mailEdits:edits};
