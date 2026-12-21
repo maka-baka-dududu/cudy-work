@@ -255,6 +255,7 @@ function onSync(fn){syncListeners.add(fn);return ()=>syncListeners.delete(fn)}
 function getPlannerAPI(){
  return {
   esc,today,dayNum,shift,defaults,schedule,projectSummary,tasks,download,refresh,save,onSync,
+  materials:body=>call(active.user,'materials',body,active.sid),
   getDoc:()=>doc,
   setGuestDoc:next=>{if(!active)doc=next},
   getActive:()=>active,
