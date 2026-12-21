@@ -90,7 +90,14 @@ html:root body{background:var(--bg-m)!important}
  #planner .step b{margin-left:0}
  #planner .mail-head{flex-wrap:wrap;gap:2px}
 }
-#planner label span.required{color:var(--danger);font-size:12px;font-weight:600}
+html:root #planner .mat-grid form label:has(>input:required),
+html:root #planner .mat-grid form label > span.required{
+ color:#ce1729!important;font-weight:600;
+}
+html:root[data-mode=dark] #planner .mat-grid form label:has(>input:required),
+html:root[data-mode=dark] #planner .mat-grid form label > span.required{
+ color:#ff878e!important;
+}
 #planner .tpl-row{margin-bottom:14px}
 #planner #mailEditor{margin-bottom:14px}
 .compose-bar{display:flex;gap:10px;margin:4px 0 12px}
