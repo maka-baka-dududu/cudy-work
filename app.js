@@ -2526,7 +2526,7 @@
             <small>${esc(roleLabel)}</small>
           </div>
           <div class="ud-version" ${window.ODMReleases?'':'hidden'}>
-            <button class="ud-link-btn" title="查看更新记录" onclick="CudyApp.closeUserMenu();window.ODMReleases.show()">v${esc(window.ODMReleases?.feed.version || '2.2.0')}</button>
+            <button class="ud-link-btn" title="查看更新记录" onclick="CudyApp.closeUserMenu();window.ODMReleases.show()">v${esc(window.ODMReleases?.feed.version || '2.3.0')}</button>
           </div>
         </div>
         <div class="ud-section ud-theme-sec">
@@ -2604,7 +2604,7 @@
           </div>
         </div>
         <div class="sf-bottom">
-          <strong class="sf-version">ODM v${esc(window.ODMReleases?.feed.version||'2.2.0')}</strong>
+          <strong class="sf-version">ODM v${esc(window.ODMReleases?.feed.version||'2.3.0')}</strong>
           <span>© 2026 Cudy ODM Workspace · Designed &amp; Built by Louie</span>
           <span class="sf-status"><i></i>云端协同运行中 · ${guest ? '访客演示模式' : '团队成员模式'}</span>
         </div>

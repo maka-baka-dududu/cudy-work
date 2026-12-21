@@ -1,6 +1,6 @@
 (() => {
   const semver = /^\d+\.\d+\.\d+$/;
-  let feed = {version:'2.2.0', announcements:[]};
+  let feed = {version:'2.3.0', announcements:[]};
   let loading = false;
   function valid(entry) {
     return entry && semver.test(entry.version) && /^\d{4}-\d{2}-\d{2}$/.test(entry.date)
@@ -61,7 +61,11 @@
       dialog.oncancel=e=>e.preventDefault();
     } else append('button','关闭').onclick=()=>dialog.close();
     append('h2',version?'版本公告':'更新记录 · v'+feed.version);
-    const entries=feed.announcements.filter(a=>!version || a.version===version);
+    // History-only entries appear on demand without creating unread notices.
+    const entries=version ? feed.announcements.filter(a=>a.version===version) :
+      [...(Array.isArray(feed.history)?feed.history.filter(valid):[]), ...feed.announcements]
+        .filter((a,i,all)=>all.findIndex(x=>x.version===a.version)===i)
+        .sort((a,b)=>b.version.localeCompare(a.version,'en',{numeric:true}));
     if (!entries.length) append('p','暂无已发布的版本公告');
     for (const a of entries) {
       append('h3','v'+a.version+' · '+a.date);
