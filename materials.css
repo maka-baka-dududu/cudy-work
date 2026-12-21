@@ -22,3 +22,11 @@
 #routing,#mailPreview{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.65}
 #routing.external{border-inline-start:3px solid #e19a26;padding-inline-start:12px}
 #mailPreview{background:#8881;padding:14px;border-radius:10px}
+
+.mail-group{margin:16px 0}
+.mail-head,.mail-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mail-head{flex-wrap:wrap;font-weight:600}
+.mail-row{margin-top:6px}
+.mail-row input{flex:1;min-width:0}
+.mat-grid .mail-group button{margin:0;white-space:nowrap;font-size:13px;padding:6px 10px}
+.mail-row button[hidden]{display:none}

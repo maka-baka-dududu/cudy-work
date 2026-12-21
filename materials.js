@@ -48,8 +48,14 @@ function mount(){
 <div class="pair"><label>数量及单位（选填）<input name="qty" placeholder="例如 3000 台"></label><label>计划出货日<span id="shipHint"></span><input type="date" min="2025-01-01" max="2040-12-31" name="ship" required></label></div>
 <div class="pair" id="customFields" hidden><label>提醒日<input name="due" type="date"></label><label>北京时间<input name="time" type="time" value="09:00"></label></div>
 <div id="due" role="status">填写出货日后自动倒推</div>
-    <label>收件人（留空发给本人）<input name="to" maxlength="2000" placeholder="\${esc(result.mailbox||'本人邮箱待绑定，也可直接填写邮箱')}"></label>
-    <label>抄送 CC（选填）<input name="cc" maxlength="2000" placeholder="多个邮箱用逗号或分号分隔"></label>
+    <div class="mail-group" data-addresses="to">
+     <div class="mail-head">收件人（留空发给本人）<button type="button" data-add>＋ 添加收件人</button></div>
+     <div class="mail-list"></div>
+    </div>
+    <div class="mail-group" data-addresses="cc">
+     <div class="mail-head">抄送 CC（选填）<button type="button" data-add>＋ 添加抄送人</button></div>
+     <div class="mail-list"></div>
+    </div>
     <small>手填收件人将替代本人。支持外部邮箱，收件人和抄送人互相可见。</small>
     <p id="routing" role="status"></p>
     <details><summary>预览邮件</summary><select name="sample" aria-label="邮件类型"><option value="due">到期提醒</option><option value="pre">提前 3 天预告</option></select><pre id="mailPreview"></pre></details>
@@ -62,10 +68,59 @@ function mount(){
     </section></div>`);
   const f=host.querySelector('.mat-grid form'),el=f.elements;
   let current={};
+  function addressFields(key,label){
+   const group=f.querySelector('[data-addresses="'+key+'"]');
+   const list=group.querySelector('.mail-list');
+   const inputs=()=>Array.from(list.querySelectorAll('input'));
+   function refresh(){
+    inputs().forEach((input,i)=>{
+     input.setAttribute('aria-label',label+' '+(i+1));
+     input.placeholder=!i&&key==='to'?(result.mailbox||'本人邮箱待绑定，可手填邮箱'):'填写一个邮箱';
+     const remove=input.nextElementSibling;
+     remove.hidden=list.childElementCount===1;
+     remove.setAttribute('aria-label','移除'+label+' '+(i+1));
+    });
+   }
+   function add(value=''){
+    const row=document.createElement('div');
+    row.className='mail-row';
+    row.innerHTML='<input type="email" autocomplete="off" name="'+key+'"><button type="button">移除</button>';
+    const input=row.firstChild;
+    input.value=value;
+    row.lastChild.onclick=()=>{
+     const next=row.nextElementSibling||row.previousElementSibling;
+     row.remove();refresh();dirty=true;preview();next?.firstChild.focus();
+    };
+    list.append(row);
+    return input;
+   }
+   group.querySelector('[data-add]').onclick=()=>{
+    const input=add();refresh();input.focus();
+   };
+   return {
+    set(raw=''){
+     list.replaceChildren();
+     const values=raw.split(/[,，;；\s]+/).filter(Boolean);
+     for(const value of values.length?values:[''])add(value);
+     refresh();
+    },
+    get(){
+     const values=inputs().map(input=>input.value.trim()).filter(Boolean);
+     if(values.some(v=>/[,，;；\s]/.test(v)))throw Error('每格只填一个邮箱，请点击「＋ 添加'+label+'」');
+     return values.join(', ');
+    }
+   };
+  }
+  const to=addressFields('to','收件人'),cc=addressFields('cc','抄送人');
+  function resetAddresses(r={}){
+   to.set(r.to);cc.set(r.cc);
+  }
+  const addresses=()=>({to:to.get(),cc:cc.get()});
+  resetAddresses();
   function preview(){
    const out=f.querySelector('#mailPreview'),info=f.querySelector('#routing');
    let route;
-   try{route=recipients({to:el.to.value,cc:el.cc.value},result.mailbox)}
+   try{route=recipients(addresses(),result.mailbox)}
    catch(e){info.textContent=e.message;out.textContent='请先检查邮箱格式';return}
    const {to,cc,external}=route;
    info.textContent=['收件人　'+(to.join('、')||'本人邮箱待绑定，暂不发信'),cc.length?'抄送　'+cc.join('、'):'',external.length?'外部邮箱　'+external.join('、'):''].filter(Boolean).join('\n');
@@ -111,11 +166,11 @@ function mount(){
    el.order.value=s.project.name;el.ship.value=s.ship;update();
   };
   f.oninput=()=>{dirty=true;update()};
-  f.onreset=()=>{current={};dirty=false;f.querySelector('h3').textContent='新建提醒';el.source.disabled=false;setTimeout(update)};
-  const keys=['order','model','qty','ship','mode','due','time','to','cc'];
+  f.onreset=()=>{resetAddresses();current={};dirty=false;f.querySelector('h3').textContent='新建提醒';el.source.disabled=false;setTimeout(update)};
+  const keys=['order','model','qty','ship','mode','due','time'];
   host.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>{
    if(!okLeave())return;
-   const r=rows[btn.dataset.edit];f.reset();current={id:r.id,rev:r.rev,enabled:r.enabled};
+   const r=rows[btn.dataset.edit];f.reset();resetAddresses(r);current={id:r.id,rev:r.rev,enabled:r.enabled};
    f.querySelector('h3').textContent=r.enabled?'编辑提醒':'编辑提醒（保存后仍暂停）';el.source.disabled=true;
    for(const k of keys)el[k].value=r[k]||'';
    el.mode.value=r.mode||'default';
@@ -128,7 +183,7 @@ function mount(){
    if(!okLeave())return;
    const r=rows[btn.dataset.toggle];
    const d={op:'save',id:r.id,rev:r.rev,enabled:!r.enabled};
-   for(const k of keys)d[k]=r[k];
+   for(const k of [...keys,'to','cc'])d[k]=r[k];
    materialView(d);
   });
   host.querySelectorAll('[data-remove]').forEach(btn=>btn.onclick=()=>{
@@ -140,8 +195,9 @@ function mount(){
    const d={enabled:true,...current,op:'save'};
    for(const k of keys)d[k]=el[k].value;
    try{
+    Object.assign(d,addresses());
     const route=recipients(d,result.mailbox);
-    if(route.external.length&&!confirm('以下外部邮箱会收到提醒及已填写的订单信息，请核对后保存。\\n'+route.external.join('、')))return;
+    if(route.external.length&&!confirm('以下外部邮箱会收到提醒及已填写的订单信息，请核对后保存。\n'+route.external.join('、')))return;
    }catch(err){setErr(err.message);return}
 
    materialView(d);
