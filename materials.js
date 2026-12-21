@@ -59,7 +59,7 @@ function mount(){
      <small>按备料提醒日倒推，共用一份预告邮件。到期当天固定提醒一次。</small>
     </div>
     <div class="estimate">${calendar}<div id="due" role="status">填写出货日后自动倒推</div></div>
-    <div class="trio"><label>订单号<input name="order" placeholder="选填"></label><label>型号<input name="model" placeholder="选填"></label><label>数量及单位<input name="qty" placeholder="如 3000 台"></label></div>
+    <div class="trio"><label>订单号<input name="order" placeholder="选填"></label><label>型号<input name="model" placeholder="选填"></label><label>数量及单位<small>（选填）</small><input name="qty" placeholder="如 3000 台"></label></div>
     <h4>${icon('M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 7l9 6 9-6')}邮件通知<button type="button" data-library>我的模板</button></h4>
     <div role="status" class="tpl-msg"></div>
     <div class="mail-group" data-addresses="to">
