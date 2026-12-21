@@ -14,9 +14,14 @@ function mount(){
  window.onbeforeunload=e=>{if(dirty||pending){e.preventDefault();e.returnValue=''}};
  function setErr(msg){host.querySelector('.mb-msg').textContent=msg;window.scrollTo(0,0)}
  function showToast(msg){host.querySelector('.mb-msg').textContent=msg}
+ const icon=path=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+ const calendar=icon('M6 5h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V8q0-3 3-3ZM7 3v4m10-4v4M3 10h18m-12 5 2 2 4-4');
  function shell(title,content){
   dirty=false;
-  host.innerHTML=`<div class="mb-wrap"><header class="mb-head"><div><h2>${title}</h2><small>${esc(startUser.user)} · 个人订单 · 管理员可见提醒摘要</small></div><a href="./">← 返回工作台</a></header><p class="mb-msg" role="status"></p>${content}</div>`;
+  host.innerHTML=`<div class="mb-wrap"><header class="mb-head">
+    <div class="brand">${calendar}</div><div><h2>${title}</h2><small>${esc(startUser.user)} · 个人订单 · 管理员可见提醒摘要</small></div>
+    <a href="./">${icon('M15 6l-6 6 6 6')}工作台</a>
+   </header><p class="mb-msg" role="status"></p>${content}</div>`;
  }
  shell('我的备料提醒','正在读取订单…');
  async function materialView(body={op:'list'}){
@@ -34,8 +39,9 @@ function mount(){
   const title=r=>[r.order,r.model].filter(Boolean).join(' · ')||'备料提醒 '+r.due+' '+(r.time||'09:00');
   const titles={normal:'备料',early:'原有跟进',ask:'原有询期'};
   shell('我的备料提醒',`
-    <section class="rules">
-    <h3>提醒规则</h3>
+    <div class="guide">${icon('M12 8v4l3 2M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0')}<span>提前 3 天预告，到期当天再提醒一次</span>
+     <button type="button" aria-controls="rules" aria-expanded="false">提醒规则 ${icon('M6 9l6 6 6-6')}</button></div>
+    <section class="rules" id="rules" hidden>
     <p><b>默认提醒</b>　出货前 60 天提醒，若这段时间遇国庆则提前 75 天，遇春节（腊月二十二至正月初十）则提前 90 天。北京时间 09:00 发送。</p>
     <p><b>自定义提醒</b>　只需选择提醒日期和北京时间。未填出货日时，离线提醒最多补发至到期后第 3 天。两种方式都在提醒日前 3 个自然日同一时间预告一次，提醒日再发一次。</p>
     <p>由 Louie 代发，默认发给填写人，管理员同步收到站内提醒。可指定其他收件人和抄送人，预告和到期邮件使用同一份名单。</p>
@@ -43,12 +49,13 @@ function mount(){
     <div class="mat-grid">
     <form autocomplete="off">
     <h3>新建提醒</h3>
-    <label>从我的出货排期导入<select name="source"><option value="">手动填写</option>${projects.map((s,i)=>`<option value="${i}">${esc(s.project.name)} · ${esc(s.ship)}</option>`).join('')}</select></label>
-<label>提醒方式<select name="mode"><option value="default">默认提醒 · 按出货日倒推</option><option value="custom">自定义提醒 · 指定日期和时间</option></select></label>
-<div class="pair"><label>订单号（选填）<input name="order"></label><label>型号（选填）<input name="model"></label></div>
-<div class="pair"><label>数量及单位（选填）<input name="qty" placeholder="例如 3000 台"></label><label>计划出货日<span id="shipHint"></span><input type="date" min="2025-01-01" max="2040-12-31" name="ship" required></label></div>
-<div class="pair" id="customFields" hidden><label>提醒日<input name="due" type="date"></label><label>北京时间<input name="time" type="time" value="09:00"></label></div>
-<div id="due" role="status">填写出货日后自动倒推</div>
+    <div class="pair"><label>订单来源 · 可导入出货排期<select name="source"><option value="">手动填写</option>${projects.map((s,i)=>`<option value="${i}">${esc(s.project.name)} · ${esc(s.ship)}</option>`).join('')}</select></label>
+    <label>提醒方式<select name="mode"><option value="default">按出货日倒推</option><option value="custom">自定义日期和时间</option></select></label></div>
+    <label>计划出货日<span id="shipHint"></span><input type="date" min="2025-01-01" max="2040-12-31" name="ship" required></label>
+    <div class="pair" id="customFields" hidden><label>提醒日<input name="due" type="date"></label><label>北京时间<input name="time" type="time" value="09:00"></label></div>
+    <div class="estimate">${calendar}<div id="due" role="status">填写出货日后自动倒推</div></div>
+    <div class="trio"><label>订单号<input name="order" placeholder="选填"></label><label>型号<input name="model" placeholder="选填"></label><label>数量及单位<input name="qty" placeholder="如 3000 台"></label></div>
+    <h4>${icon('M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 7l9 6 9-6')}邮件通知</h4>
     <div class="mail-group" data-addresses="to">
      <div class="mail-head">收件人（留空发给本人）<button type="button" data-add>＋ 添加收件人</button></div>
      <div class="mail-list"></div>
@@ -74,12 +81,21 @@ function mount(){
      <pre id="mailPreview"></pre>
     </details>
     <button class="primary" type="submit">保存提醒</button> <button type="reset">清空</button></form>
-    <section><h3>我的订单（${rows.length}）</h3>
-    ${rows.map((r,i)=>`<article><strong>${esc(title(r))}</strong>
+    <section class="orders"><h3>我的订单 <span>${rows.length}</span><small>北京时间</small></h3>
+    ${rows.map((r,i)=>`<article>
+     <div class="order-head"><div class="date-tile"><small>${esc(r.due.slice(5,7))} 月</small>${esc(r.due.slice(8))}</div>
+     <div><strong>${esc([r.order,r.model].filter(Boolean).join(' · ')||'备料提醒')}</strong>
+     <div>${esc(r.due)} ${esc(r.time||'09:00')} 提醒${r.enabled?'':' · 已暂停'}</div></div></div>
      <p>${esc([r.qty,r.ship&&'出货 '+r.ship,r.label,r.lead&&'提前 '+r.lead+' 天'].filter(Boolean).join(' · '))}</p>
-     ${r.tasks.map(t=>`<p>${esc(t.day)} ${esc(t.time||'09:00')}　${titles[t.kind]} · ${t.pre?"预告":"到期"}　<b>${esc(t.status)}</b></p>`).join('')}
-     <button data-edit="${i}">编辑</button> <button data-toggle="${i}">${r.enabled?'暂停提醒':'恢复提醒'}</button> <button data-remove="${i}">删除</button></article>`).join('')||'<p>暂无订单，可直接填写或导入出货排期。</p>'}
+     <div class="steps">${r.tasks.map(t=>{
+      const state=t.status||'';
+      const tone=state.startsWith('已交给邮件')?'ok':/失败|核查|异常/.test(state)?'warn':/^(待发|发送中|未到期)$/.test(state)?'active':'';
+      return `<div class="step ${tone}"><span>${t.kind==='normal'?'':esc(titles[t.kind])+' '}${t.pre?'预告':'到期'}</span><time>${esc(t.day)} ${esc(t.time||'09:00')}</time><b>${esc(state)}</b></div>`
+     }).join('')}</div>
+     <footer><button data-edit="${i}">编辑</button><button data-toggle="${i}">${r.enabled?'暂停提醒':'恢复提醒'}</button><button data-remove="${i}">删除</button></footer></article>`).join('')||`<article class="empty">${calendar}<strong>暂无订单</strong>手动填写或导入出货排期，保存后即可查看提醒进度。</article>`}
     </section></div>`);
+  const guide=host.querySelector('.guide button'),rules=host.querySelector('#rules');
+  guide.onclick=()=>{rules.hidden=!rules.hidden;guide.setAttribute('aria-expanded',String(!rules.hidden))};
   const f=host.querySelector('.mat-grid form'),el=f.elements;
   let current={};
   function addressFields(key,label){
@@ -241,13 +257,13 @@ function mount(){
    el.due.max=el.ship.value?new Date(Date.parse(el.ship.value)-86400000).toISOString().slice(0,10):'';
    if(custom){
     const d=el.due.value,t=el.time.value;
-    out.textContent=!d||!t?'请选择提醒日和时间':d<today()?'提醒日不能早于今天':el.ship.value&&d>=el.ship.value?'提醒日须早于出货日':'预告 '+previewDate(d)+' '+t+'　提醒 '+d+' '+t;
+    out.textContent=!d||!t?'请选择提醒日和时间':d<today()?'提醒日不能早于今天':el.ship.value&&d>=el.ship.value?'提醒日须早于出货日':'预告 '+previewDate(d)+' '+t+'\n提醒 '+d+' '+t;
     return;
    }
    if(!el.ship.value){out.textContent='填写出货日后自动倒推';return}
    try{
     const {lead,due,label}=materialDate(el.ship.value);
-    out.textContent=label+' · 提前 '+lead+' 天　预告 '+previewDate(due)+' 09:00　提醒 '+due+' 09:00';
+    out.textContent=label+' · 提前 '+lead+' 天\n预告 '+previewDate(due)+' 09:00\n提醒 '+due+' 09:00';
    }catch(e){out.textContent=e.message}
   };
 
