@@ -351,5 +351,9 @@ function releaseRead(version,confirm=false){
  if(!active)throw Error('请先登录');
  return call(active.user,'release-read',{version,confirm},active.sid);
 }
-window.ODMMember={releaseRead,translate,translationKey,parsePo,teamFetch,production,login,restore,logout,open,refresh,getUrgentTasks,getPlannerAPI,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
+function materialAlerts(){
+ if(active?.user!=='Louie')throw Error('仅管理员可查看');
+ return call(active.user,'material-alerts',{},active.sid);
+}
+window.ODMMember={materialAlerts,releaseRead,translate,translationKey,parsePo,teamFetch,production,login,restore,logout,open,refresh,getUrgentTasks,getPlannerAPI,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
 })();

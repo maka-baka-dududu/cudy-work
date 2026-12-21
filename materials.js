@@ -14,7 +14,7 @@ function mount(){
  function showToast(msg){host.querySelector('.mb-msg').textContent=msg}
  function shell(title,content){
   dirty=false;
-  host.innerHTML=`<div class="mb-wrap"><header class="mb-head"><div><h2>${title}</h2><small>${esc(startUser.user)} · 仅自己可见</small></div><a href="./">← 返回工作台</a></header><p class="mb-msg" role="status"></p>${content}</div>`;
+  host.innerHTML=`<div class="mb-wrap"><header class="mb-head"><div><h2>${title}</h2><small>${esc(startUser.user)} · 个人订单 · 管理员可见提醒摘要</small></div><a href="./">← 返回工作台</a></header><p class="mb-msg" role="status"></p>${content}</div>`;
  }
  shell('我的备料提醒','正在读取订单…');
  async function materialView(body={op:'list'}){
@@ -35,8 +35,8 @@ function mount(){
     <h3>如何使用</h3>
     <p>填写订单、型号、数量和出货日，核对自动计算的日期，再勾选开启并保存。也可从个人排期复制项目名和出货日，后续变更需在这里更新。</p>
     <p><b>怎么算</b>　从出货日倒推 60 个自然日，含首尾。期间遇国庆（10 月 1–7 日，2025 年至 8 日）改为提前 75 天，遇春节（腊月二十二至正月初十，含首尾）改为提前 90 天。按计划窗口估算，周末不顺延。</p>
-    <p><b>发给谁</b>　Louie 代发，仅发送到登录账号 ${esc(startUser.user)} 绑定的本人公司邮箱。请业务员自行跟进，不抄送采购或 PMC。</p>
-    <p><b>何时发</b>　每个节点提前 3 个自然日预告一次，当天再提醒一次。例如 23 日到期，20 日和 23 日北京时间 09:00 起发送。当天 9 点后开启，后台在线时下一轮检查发送，通常约 1 分钟。跨日不补发，同一单同一天的事项合为一封。</p>
+    <p><b>发给谁</b>　Louie 代发，仅发送到登录账号 ${esc(startUser.user)} 绑定的本人公司邮箱。业务员自行跟进，不抄送采购或 PMC。Louie 管理员同时收到站内提醒，可查看负责人、订单号、型号、日期和发送状态。</p>
+    <p><b>何时发</b>　每个节点提前 3 个自然日预告一次，当天再提醒一次。例如 23 日到期，20 日和 23 日北京时间 09:00 起发送。当天 9 点后开启，后台在线时下一轮检查发送，通常约 1 分钟。如遇断网或休眠，恢复后在 09:00 起补查。预告只补到节点前一天，到期提醒只补到出货前一天。开启前已过的日期不补发。同一单同轮事项合并。</p>
     <p><b>收到后做什么</b>　长周期物料请自行向采购询期。整机评审结束后才可启动备料，急单提前备料须先获得研发及对应产品经理确认。未确认也会提醒你跟进，邮件不代表已获批准。</p>
     <strong>${result.mailbox?'收件邮箱　'+esc(result.mailbox):'本人公司邮箱待绑定，当前可保存，暂不发信。'}</strong>
     </section>

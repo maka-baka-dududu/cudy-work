@@ -2354,9 +2354,48 @@
       menu.querySelector('.ud-notif-list').scrollTop = listTop;
     }
   }
+  let materialFeed=[],materialOwner='',materialHealth='等待检查',materialBusy=false;
+  async function checkMaterialAlerts(){
+    if(state.editor!=='Louie'||state.guest||!state.token||materialBusy)return;
+    const token=state.token;
+    materialBusy=true;
+    try{
+      const {alerts,last}=await window.ODMMember.materialAlerts();
+      if(state.token!==token)return;
+      const seen=last?new Date(last).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'暂无记录';
+      materialHealth='备料后台最近连接　'+seen+'（北京时间）';
+      const groups=new Map();
+      for(const a of alerts){
+        const k=['material',a.owner,a.id,a.day].join(':');
+        if(!groups.has(k))groups.set(k,[]);
+        groups.get(k).push(a);
+      }
+      materialFeed=Array.from(groups,([key,list])=>{
+        const a=list[0], labels={normal:'常规备料',early:'急单备料',ask:'长周期询期'};
+        const status=[...new Set(list.map(x=>x.status))].join(' / ');
+        const issue=/核查|未绑定|已过期|停止发送/.test(status);
+        const events=list.map(x=>labels[x.kind]+(x.pre?'预告':'到期')+'（'+x.target+'）').join('、');
+        return {kind:'material',nid:key+(issue?':'+status:''),targetId:key,time:a.day,priority:issue?6:5,
+          title:a.owner+' · '+a.order+' · '+(list.every(x=>x.pre)?'备料预告':'备料提醒'),
+          preview:status+' · '+events+' · '+a.model+' · 出货 '+a.ship};
+      });
+      if(!last||Date.now()-last>600000)materialFeed.unshift({kind:'material',nid:'mat-offline:'+last,targetId:'offline',priority:7,
+        title:'备料邮件后台未连接',preview:materialHealth+'。请检查 Mac 电源、网络和本地程序。',time:'需检查'});
+      materialOwner=token;
+    }catch{
+      if(state.token!==token)return;
+      if(materialOwner!==token)materialFeed=[];
+      materialHealth='备料后台状态读取失败';
+      materialFeed=materialFeed.filter(x=>x.targetId!=='offline');
+      materialFeed.unshift({kind:'material',nid:'mat-unavailable',targetId:'offline',priority:7,title:materialHealth,preview:'无法确认最新提醒，请检查网络。页面将在下一分钟重试。',time:'需检查'});
+      materialOwner=token;
+    }finally{materialBusy=false}
+    refreshUserMenu();
+  }
   function checkReleases() {
     if (!state.token || !state.editor || state.guest || document.visibilityState !== 'visible') return;
     const session=state.token;
+    void checkMaterialAlerts();
     window.ODMReleases?.refresh(refreshUserMenu).then(()=>{
       if (session!==state.token || state.guest) return;
       window.ODMReleases.prompt(session,()=>state.token===session&&!state.guest,version=>{
@@ -2418,6 +2457,7 @@
         time: String(fb.createdAt || ''),
       });
     }
+    if(me==='louie'&&!state.guest&&materialOwner===state.token)for(const item of materialFeed)items.push({...item,unread:!readSet.has(item.nid)});
     const shipTasks = window.ODMMember?.getUrgentTasks?.() || [];
     for (const t of shipTasks) {
       const nid = `ship:${t.id}:${t.end}:${t.status}`;
@@ -2498,6 +2538,7 @@
             <span>🔔 个人消息${unreadCnt ? ` (${unreadCnt})` : ''}</span>
             ${unreadCnt ? '<button type="button" class="ud-link-btn" onclick="event.stopPropagation();CudyApp.markAllNotifsRead()">全部已读</button>' : ''}
           </div>
+          ${isAdmin&&materialOwner===state.token?'<small>'+esc(materialHealth)+'</small>':''}
           <div class="ud-notif-list">${notifListHtml}
             ${notifs.length>notifLimit?'<button class="ud-link-btn" onclick="event.stopPropagation();CudyApp.moreNotifs()">查看更多</button>':''}
           </div>
@@ -3312,6 +3353,14 @@
         window.ODMReleases.show(targetId);
         return;
       }
+      if(kind==='material'){
+        refreshUserMenu();
+        const item=materialFeed.find(n=>n.nid===nid);
+        if(state.editor==='Louie'&&!state.guest&&materialOwner===state.token&&item){
+          openModal(`<form method="dialog" style="max-width:500px;padding:24px;overflow-wrap:anywhere"><h2>${esc(item.title)}</h2><p>${esc(item.time)} · ${esc(item.preview)}</p><p>${esc(materialHealth)}</p><p>“已交给邮件 App”仅表示本地已提交。如需核查，请在 Cudy 邮箱检查发件箱、已发送和退信。</p><button>关闭</button></form>`);
+        }
+        return;
+      }
       if (kind === 'shipment') {
         location.assign('./shipment.html' + (targetId ? '#project=' + encodeURIComponent(targetId) : ''));
         return;
@@ -3700,6 +3749,7 @@
       location.assign(url);
     },
     async logout(){
+      materialFeed=[];materialOwner='';
       guestRequest++;state.guestRecords=[];state.guestStatus='';
       clearDataSnapshots();
       state.token='';state.guest=false;state.guestName='';state.theme='blue';delete document.documentElement.dataset.theme;delete document.documentElement.dataset.role;clearStoredToken();appEl.replaceChildren();modalEl.close();modalEl.replaceChildren();
