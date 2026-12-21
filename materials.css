@@ -30,3 +30,9 @@
 .mail-row input{flex:1;min-width:0}
 .mat-grid .mail-group button{margin:0;white-space:nowrap;font-size:13px;padding:6px 10px}
 .mail-row button[hidden]{display:none}
+#mailEditor textarea{display:block;width:100%;box-sizing:border-box;font:inherit;line-height:1.6;resize:vertical;padding:10px;color:inherit;background:transparent;border:1px solid var(--line,#ccd5de);border-radius:8px}
+#mailEditor .tpl-row{display:flex;gap:6px;align-items:center;margin-top:12px}
+#mailEditor .tpl-row select{flex:1}
+#mailEditor button{white-space:nowrap;font-size:13px;padding:6px 10px}
+.tpl-vars{margin:6px 0}
+.tpl-msg{margin:8px 0;font-weight:600}
