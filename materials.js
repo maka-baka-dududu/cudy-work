@@ -29,15 +29,13 @@ function mount(){
   finally{pending=false;controls.forEach(c=>c.disabled=false)}
   if(getActive()!==startUser)return;
   const projects=getSummaries(),rows=result.rows.sort((a,b)=>a.due.localeCompare(b.due));
-  const titles={normal:'常规备料',early:'急单提前备料',ask:'采购询期'};
+  const titles={normal:'备料',early:'原有跟进',ask:'原有询期'};
   shell('我的备料提醒',`
     <section class="rules">
-    <h3>如何使用</h3>
-    <p>填写订单、型号、数量和出货日，核对日期后保存，新订单会自动提醒。需要时可在订单列表暂停或恢复。也可从个人排期复制项目名和出货日，后续变更需在这里更新。</p>
-    <p><b>怎么算</b>　从出货日倒推 60 个自然日，含首尾。期间遇国庆（10 月 1–7 日，2025 年至 8 日）改为提前 75 天，遇春节（腊月二十二至正月初十，含首尾）改为提前 90 天。按计划窗口估算，周末不顺延。</p>
-    <p><b>发给谁</b>　Louie 代发，仅发送到登录账号 ${esc(startUser.user)} 绑定的本人公司邮箱。业务员自行跟进，不抄送采购或 PMC。Louie 管理员同时收到站内提醒，可查看负责人、订单号、型号、日期和发送状态。</p>
-    <p><b>何时发</b>　每个节点提前 3 个自然日预告一次，当天再提醒一次。例如 23 日到期，20 日和 23 日北京时间 09:00 起发送。当天 9 点后保存新订单，后台在线时下一轮检查发送，通常约 1 分钟。如遇断网或休眠，恢复后在 09:00 起补查。预告只补到节点前一天，到期提醒只补到出货前一天。保存或恢复前已过的日期不补发。同一单同轮事项合并。</p>
-    <p><b>收到后做什么</b>　长周期物料请自行向采购询期。整机评审结束后才可启动备料，急单提前备料须先获得研发及对应产品经理确认。未确认也会提醒你跟进，邮件不代表已获批准。</p>
+    <h3>提醒规则</h3>
+    <p><b>默认提醒</b>　出货前 60 天提醒，若这段时间遇国庆则提前 75 天，遇春节（腊月二十二至正月初十）则提前 90 天。北京时间 09:00 发送。</p>
+    <p><b>自定义提醒</b>　自行选择出货前的日期和北京时间，替代默认日期。两种方式都在提醒日前 3 个自然日同一时间预告一次，提醒日再发一次。</p>
+    <p>保存即生效。Louie 代发到 ${esc(startUser.user)} 本人绑定的公司邮箱，管理员同步收到站内提醒。请自行跟进评审与备料，系统不直接通知采购或 PMC。</p>
     <strong>${result.mailbox?'收件邮箱　'+esc(result.mailbox):'本人公司邮箱待绑定，当前可保存，暂不发信。'}</strong>
     </section>
     <div class="mat-grid">
@@ -46,28 +44,38 @@ function mount(){
     <label>从我的出货排期导入<select name="source"><option value="">手动填写</option>${projects.map((s,i)=>`<option value="${i}">${esc(s.project.name)} · ${esc(s.ship)}</option>`).join('')}</select></label>
 <div class="pair"><label>订单号<input name="order" required></label><label>型号<input name="model" required></label></div>
 <div class="pair"><label>数量及单位<input name="qty" placeholder="例如 3000 台" required></label><label>计划出货日<input type="date" min="2025-01-01" max="2040-12-31" name="ship" required></label></div>
-<div id="due">填写出货日后自动倒推</div>
-<label><input type="checkbox" name="review"> 已确认整机评审结束</label>
-<details id="long"><summary>长周期物料 · 提醒我询期</summary><p>只确认交期，不通知下单。可在评审前询问。</p><label>物料清单<input name="materials"></label><label>询问日期<input name="ask" type="date"></label></details>
-<details id="rush"><summary>急单 · 提醒我跟进指定物料</summary><label>物料与数量<input name="early" placeholder="例如 PCBA、电源"></label><label>跟进日期<input name="earlyDate" type="date"></label><label><input type="checkbox" name="rd"> 研发已同意</label><label><input type="checkbox" name="pm"> 对应产品经理已同意</label></details>
+<label>提醒方式<select name="mode"><option value="default">默认提醒 · 按出货日倒推</option><option value="custom">自定义提醒 · 指定日期和时间</option></select></label>
+<div class="pair" id="customFields" hidden><label>提醒日<input name="due" type="date"></label><label>北京时间<input name="time" type="time" value="09:00"></label></div>
+<div id="due" role="status">填写出货日后自动倒推</div>
     <button class="primary" type="submit">保存提醒</button> <button type="reset">清空 / 新建</button></form>
     <section><h3>我的订单（${rows.length}）</h3>
     ${rows.map((r,i)=>`<article><strong>${esc(r.order)} · ${esc(r.model)}</strong>
      <p>${esc(r.qty)}　出货 ${esc(r.ship)}　${esc(r.label||"")} · 提前 ${r.lead} 天</p>
-     ${r.tasks.map(t=>`<p>${esc(t.day)}　${titles[t.kind]} · ${t.pre?"预告":"到期"}　<b>${esc(t.status)}</b></p>`).join('')}
+     ${r.tasks.map(t=>`<p>${esc(t.day)} ${esc(t.time||'09:00')}　${titles[t.kind]} · ${t.pre?"预告":"到期"}　<b>${esc(t.status)}</b></p>`).join('')}
      <button data-edit="${i}">编辑</button> <button data-toggle="${i}">${r.enabled?'暂停提醒':'恢复提醒'}</button> <button data-remove="${i}">删除</button></article>`).join('')||'<p>暂无订单，可直接填写或导入出货排期。</p>'}
     </section></div>`);
   const f=host.querySelector('.mat-grid form'),el=f.elements;
   let current={};
   const update=()=>{
    const out=f.querySelector('#due');
+   const custom=el.mode.value==='custom';
+   f.querySelector('#customFields').hidden=!custom;
+   for(const input of [el.due,el.time]){input.disabled=!custom;input.required=custom}
+   el.due.min=today();
+   el.due.max=el.ship.value?new Date(Date.parse(el.ship.value)-86400000).toISOString().slice(0,10):'';
+   if(custom){
+    const d=el.due.value,t=el.time.value;
+    out.textContent=!d||!t?'请选择提醒日和时间':d<today()?'提醒日不能早于今天':el.ship.value&&d>=el.ship.value?'提醒日须早于出货日':'预告 '+previewDate(d)+' '+t+'　提醒 '+d+' '+t;
+    return;
+   }
    if(!el.ship.value){out.textContent='填写出货日后自动倒推';return}
    try{
     const {lead,due,label}=materialDate(el.ship.value);
-    out.textContent=label+' · 提前 '+lead+' 天　预告 '+previewDate(due)+'　到期 '+due;
+    out.textContent=label+' · 提前 '+lead+' 天　预告 '+previewDate(due)+' 09:00　提醒 '+due+' 09:00';
    }catch(e){out.textContent=e.message}
   };
 
+  update();
   el.source.onchange=()=>{
    if(el.source.value==='')return;
    const s=projects[el.source.value];
@@ -75,13 +83,16 @@ function mount(){
   };
   f.oninput=()=>{dirty=true;update()};
   f.onreset=()=>{current={};dirty=false;f.querySelector('h3').textContent='新建提醒';el.source.disabled=false;setTimeout(update)};
-  const keys=['order','model','qty','ship','materials','ask','early','earlyDate','rd','pm','review'];
+  const keys=['order','model','qty','ship','mode','due','time'];
   host.querySelectorAll('[data-edit]').forEach(btn=>btn.onclick=()=>{
    if(!okLeave())return;
    const r=rows[btn.dataset.edit];f.reset();current={id:r.id,rev:r.rev,enabled:r.enabled};
    f.querySelector('h3').textContent=r.enabled?'编辑提醒':'编辑提醒（保存后仍暂停）';el.source.disabled=true;
-   for(const k of keys)if(el[k].type==='checkbox')el[k].checked=r[k];else el[k].value=r[k];
-   f.querySelector('#long').open=!!r.materials;f.querySelector('#rush').open=!!r.early;
+   for(const k of keys)el[k].value=r[k]||'';
+   el.mode.value=r.mode||'default';
+   el.time.value=r.time||'09:00';
+   if(r.mode!=='custom')el.due.value='';
+
    update();f.scrollIntoView();
   });
   host.querySelectorAll('[data-toggle]').forEach(btn=>btn.onclick=()=>{
@@ -98,7 +109,7 @@ function mount(){
   f.onsubmit=e=>{
    e.preventDefault();
    const d={enabled:true,...current,op:'save'};
-   for(const k of keys)d[k]=el[k].type==='checkbox'?el[k].checked:el[k].value;
+   for(const k of keys)d[k]=el[k].value;
 
    materialView(d);
   };
