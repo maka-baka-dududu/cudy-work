@@ -28,11 +28,10 @@ html:root body{background:var(--bg-m)!important}
 #planner .rules{background:var(--paper);border-radius:14px;padding:10px 22px;margin-bottom:20px;font-size:13px;line-height:1.8}
 .mat-grid{display:grid;grid-template-columns:1.07fr 1fr;gap:26px;align-items:start}
 #planner :is(.mat-grid>*,label,.mail-row input,.tpl-row select){min-width:0}
-#planner :is(form,article){background:var(--paper);border:1px solid var(--edge);box-shadow:0 4px 16px #1d326208,0 1px 3px #1d326204;border-radius:20px;padding:clamp(18px,2vw,28px);overflow-wrap:anywhere;margin:0 0 16px}
+#planner :is(.setup-panel,.email-panel,article){background:var(--paper);border:1px solid var(--edge);box-shadow:0 4px 16px #1d326208,0 1px 3px #1d326204;border-radius:20px;padding:clamp(18px,2vw,28px);overflow-wrap:anywhere;margin:0 0 16px}
 #planner h3{font-size:19px;margin:0 0 18px;color:var(--ink)}
 #planner h3 span{font-size:13px;color:var(--blue);background:var(--wash);padding:1px 9px;border-radius:15px}
-#planner h4{font-size:16px;border-top:1px solid var(--edge);padding-top:18px;margin:20px 0 10px}
-#planner h4 svg{color:var(--blue)}
+
 #planner :is(label,.mail-head){color:var(--ink);font-size:13px;font-weight:500}
 #planner label{display:block;margin:0 0 15px}
 #planner .mb-wrap :is(input,select,textarea){display:block;box-sizing:border-box;width:100%;min-width:0;background:var(--paper)!important;color:var(--ink)!important;border:1px solid var(--input)!important;border-radius:10px;padding:9px 11px;margin:0;font-family:inherit;font-size:14px;line-height:1.5;min-height:41px;box-shadow:none}
@@ -55,7 +54,7 @@ html:root body{background:var(--bg-m)!important}
 #mailPreview{background:var(--bg-m);padding:14px;border-radius:10px}
 #planner button.primary{background:#315bda!important;color:white!important;border-color:transparent!important;padding:10px 24px;margin-right:6px;font-weight:600}
 #planner button[type=reset]{padding:10px 18px}
-#planner .orders h3{margin:4px 4px 14px}
+
 #planner .order-head{gap:15px;font-size:13px;color:var(--muted)}
 #planner article strong{display:block;color:var(--ink);font-size:17px;margin-bottom:3px}
 #planner .date-tile{flex:none;text-align:center;width:54px;padding:6px 0;background:var(--wash);color:var(--blue);font-size:23px;line-height:1.2;font-weight:650;border-radius:13px}
@@ -153,3 +152,29 @@ html:root[data-mode=dark] #planner .mat-grid form label > span.required{
 #planner .notice-line label{display:flex;align-items:center;gap:10px;margin:0;font-weight:500}
 #planner .mb-wrap .notice-line input{width:88px;margin:0;min-height:34px;padding:5px 10px}
 #planner .notice-line button{padding:5px 10px}
+
+/* Keep status colors independent of the three section headings. */
+.mat-grid{--gutter:clamp(18px,2vw,28px)}
+.setup-panel{--tone-zone:#2857be;--tint:#edf4ff}
+.email-panel,#templates{--tone-zone:#7142b9;--tint:#f4efff;--blue:var(--tone-zone);--wash:var(--tint)}
+.orders{--tone-zone:#096e63;--tint:#e5f7f3}
+html[data-mode=dark] .setup-panel{--tone-zone:#a5c6ff;--tint:#203657}
+html[data-mode=dark] :is(.email-panel,#templates){--tone-zone:#d0b6ff;--tint:#362b50}
+html[data-mode=dark] .orders{--tone-zone:#81e1cf;--tint:#163c3a}
+#planner .zone-head{
+ display:flex;align-items:center;gap:10px;min-height:62px;box-sizing:border-box;
+ padding:12px var(--gutter);background:var(--tint);color:var(--tone-zone);
+ margin:calc(-1 * var(--gutter)) calc(-1 * var(--gutter)) 20px;
+ border-radius:19px 19px 0 0;font-size:18px;font-weight:650;
+}
+#planner .zone-head h3{color:inherit;font:inherit;margin:0}
+#planner .zone-head svg{color:inherit}
+#planner .setup-panel{padding-bottom:10px}
+#planner .orders .zone-head{margin:0 0 14px;border-radius:18px;border:1px solid color-mix(in srgb,var(--tone-zone) 14%,transparent)}
+#planner .orders .zone-head span,#planner [data-library]{color:var(--tone-zone)!important;background:var(--paper)!important}
+#planner .orders .zone-head small{color:inherit}
+#planner .orders .date-tile,.orders .empty svg{background:var(--tint);color:var(--tone-zone)}
+#planner .orders .date-tile small{color:inherit}
+#planner .email-panel #mailPreview{--wash:var(--tint);--blue:var(--tone-zone)}
+#planner .email-panel .primary{background:#6840b5!important}
+#planner .notices{margin-bottom:14px}

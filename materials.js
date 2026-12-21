@@ -48,7 +48,7 @@ function mount(){
     </section>
     <div class="mat-grid">
     <form autocomplete="off">
-    <h3>新建提醒</h3>
+    <section class="setup-panel"><div class="zone-head">${calendar}<h3>新建提醒</h3></div>
     <div class="pair"><label>订单来源 · 可导入出货排期<select name="source"><option value="">手动填写</option>${projects.map((s,i)=>`<option value="${i}">${esc(s.project.name)} · ${esc(s.ship)}</option>`).join('')}</select></label>
     <label>提醒方式<select name="mode"><option value="default">按出货日倒推</option><option value="custom">自定义日期和时间</option></select></label></div>
     <label>计划出货日<span id="shipHint"></span><input type="date" min="2025-01-01" max="2040-12-31" name="ship" required></label>
@@ -60,7 +60,9 @@ function mount(){
     </div>
     <div class="estimate">${calendar}<div id="due" role="status">填写出货日后自动倒推</div></div>
     <div class="trio"><label>订单号<input name="order" placeholder="选填"></label><label>型号<input name="model" placeholder="选填"></label><label>数量及单位<small>（选填）</small><input name="qty" placeholder="如 3000 台"></label></div>
-    <h4>${icon('M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 7l9 6 9-6')}邮件通知<button type="button" data-library>我的模板</button></h4>
+    </section>
+    <section class="email-panel">
+    <h4 class="zone-head">${icon('M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 7l9 6 9-6')}邮件通知<button type="button" data-library>我的模板</button></h4>
     <div role="status" class="tpl-msg"></div>
     <div class="mail-group" data-addresses="to">
      <div class="mail-head">收件人<button type="button" data-add>＋ 添加收件人</button></div>
@@ -92,7 +94,7 @@ function mount(){
      </div>
      <button type="button" data-store>将本单邮件存为模板</button>
     </details>
-    <button class="primary" type="submit">保存提醒</button> <button type="reset">清空</button></form>
+    <button class="primary" type="submit">保存提醒</button> <button type="reset">清空</button></section></form>
     <dialog id="templates" aria-labelledby="templateTitle">
      <div class="library-head"><h3 id="templateTitle">我的模板</h3><button type="button" data-close>关闭</button></div>
      <div class="library-list"><p>编辑模板不会改变已保存的提醒。选「套用到本单」后，可在邮件预览中核对内容。</p><button class="primary" type="button" data-new>＋ 新建模板</button><div class="cards"></div></div>
@@ -109,7 +111,7 @@ function mount(){
      </div>
      <div role="status" class="library-msg"></div>
     </dialog>
-    <section class="orders"><h3>我的订单 <span>${rows.length}</span><small>北京时间</small></h3>
+    <section class="orders"><h3 class="zone-head">${icon('M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8 3h8v4H8zM8 14l3 3 5-6')}我的订单 <span>${rows.length}</span><small>北京时间</small></h3>
     ${rows.map((r,i)=>`<article>
      <div class="order-head"><div class="date-tile"><small>${esc(r.due.slice(5,7))} 月</small>${esc(r.due.slice(8))}</div>
      <div><strong>${esc([r.order,r.model].filter(Boolean).join(' · ')||'备料提醒')}</strong>
