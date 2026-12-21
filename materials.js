@@ -1,4 +1,4 @@
-import {materialDate} from './material-date.js?v=1';
+import {materialDate} from './material-date.js?v=2';
 const host=document.getElementById('planner');
 const member=window.ODMMember;
 function mount(){
@@ -34,7 +34,7 @@ function mount(){
     <section class="rules">
     <h3>如何使用</h3>
     <p>填写订单、型号、数量和出货日，核对自动计算的日期，再勾选开启并保存。也可从个人排期复制项目名和出货日，后续变更需在这里更新。</p>
-    <p><b>怎么算</b>　从出货日倒推 60 个自然日，含首尾。期间遇国庆（10 月 1–7 日，2025 年至 8 日）改为提前 75 天，遇春节（正月初一前两天至初七）改为提前 90 天。按计划窗口估算，周末不顺延。</p>
+    <p><b>怎么算</b>　从出货日倒推 60 个自然日，含首尾。期间遇国庆（10 月 1–7 日，2025 年至 8 日）改为提前 75 天，遇春节（腊月二十二至正月初十，含首尾）改为提前 90 天。按计划窗口估算，周末不顺延。</p>
     <p><b>常规备料 → 采购、PMC</b>　整机评审结束后勾选确认。到期通知 PMC 建单、采购备料。</p>
     <p><b>长周期物料 → 仅采购</b>　另填物料和询问日，单独询问采购周期及是否需要提前备料，不授权下单。</p>
     <p><b>急单 → 采购、PMC</b>　填写指定物料和通知日，研发及对应产品经理均确认后才可提前备料。</p>
