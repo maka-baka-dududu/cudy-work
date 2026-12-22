@@ -1355,9 +1355,9 @@
 
   // Map exact catalog IDs to standalone viewers. Load the model only on click.
   const modelViews = new Map([
-    ['wr5000-1-0', 'wr5000-v1.html'],
-    ['tr3000-1-0', 'tr3000-v1.html?v=2'],
-    ['tr3000-256mb-1-0', 'tr3000-v1.html?v=2&amp;variant=256'],
+    ['wr5000-1-0', 'wr5000-v1.html?v=3'],
+    ['tr3000-1-0', 'tr3000-v1.html?v=3'],
+    ['tr3000-256mb-1-0', 'tr3000-v1.html?v=3&amp;variant=256'],
     ...[
       'wr3600e-2-0', 'wr3600e-1-0', 'wr3600s-1-0', 'wr3000e-3-0',
       'wr3000e-2-0', 'wr3600-2-0', 'wr3600h-2-0', 'wbr3000uax-1-0', 'wr3600-1-0',
