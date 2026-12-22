@@ -1370,15 +1370,14 @@
       'tr3600-1-0', 'tr1200-1-0', 'wr6500-1-0', 'wr6500h-1-0', 'wr11000-1-0',
       'wr3000p-1-0', 'wr3000h-1-0', 'wr3000s-1-0', 'r700-1-0', 'x6-2-0',
       'x6-1-1',
-    ].map(id => [id, 'routers.html?v=2&amp;id=' + encodeURIComponent(id)]),
+    ].map(id => [id, 'routers.html?v=3&amp;id=' + encodeURIComponent(id)]),
   ]);
-  const blenderViews = new Set(['wr5000-1-0','tr3000-1-0','tr3000-256mb-1-0','tr30-1-0','tr1200-1-0','tr3600-1-0','wr300-2-0','wr300-1-0','wr1200e-2-0','wr1200e-1-0']);
   function modelLink(p) {
     if (p.id === 'wr19000-1-0') return '<small class="muted">3D 待补外观图</small>';
     const file = modelViews.get(p.id);
     if (!file) return '';
     return `<a class="cat-view-3d" href="./models/${file}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" aria-label="查看 ${esc(p.model)} 的 3D 系列外观参考（新窗口）" title="拖动旋转 · 系列外观参考">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 22 7.5v9L12 22 2 16.5v-9L12 2Zm0 20V13L2 7.5M12 13l10-5.5"/></svg>${blenderViews.has(p.id) ? 'Blender 3D' : '3D 示意'}</a><small class="model-caution">外观示意，可能与实物不符</small>`;
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 22 7.5v9L12 22 2 16.5v-9L12 2Zm0 20V13L2 7.5M12 13l10-5.5"/></svg>Blender 3D</a><small class="model-caution">外观示意，可能与实物不符</small>`;
   }
   function catThumbHtml(src, cls = 'cat-thumb', productId = '', fromSpec = false) {
     if (!src) return `<span class="${cls} cat-thumb-empty" aria-hidden="true"></span>`;
