@@ -2146,3 +2146,9 @@ body:has(.ud-release[open]) { overflow:hidden }
 .balance-list small{display:block;color:var(--muted);margin-top:5px}
 .balance-list td:nth-child(odd){white-space:nowrap}
 @media(max-width:860px){.balances .production-filter{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Catalog model viewers */
+body a.cat-view-3d{display:inline-flex;align-items:center;gap:5px;background:#e6f2ff!important;color:#1254ad!important;border:1px solid #bedcff;border-radius:8px;padding:5px 9px;font-size:12px;white-space:nowrap;font-weight:600;line-height:1.4;text-decoration:none;vertical-align:middle}
+.cat-prod a.cat-view-3d,.cat-cmp-h a.cat-view-3d{margin:4px 0}
+body a.cat-view-3d:is(:hover,:focus-visible){outline:2px solid #508ad8;outline-offset:1px}
+[data-mode=dark] a.cat-view-3d{background:#183455!important;color:#bcdcff!important;border-color:#355c86}
