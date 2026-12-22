@@ -2152,3 +2152,5 @@ body a.cat-view-3d{display:inline-flex;align-items:center;gap:5px;background:#e6
 .cat-prod a.cat-view-3d,.cat-cmp-h a.cat-view-3d{margin:4px 0}
 body a.cat-view-3d:is(:hover,:focus-visible){outline:2px solid #508ad8;outline-offset:1px}
 [data-mode=dark] a.cat-view-3d{background:#183455!important;color:#bcdcff!important;border-color:#355c86}
+
+body small.model-caution{display:block!important;white-space:normal!important;max-width:164px;line-height:1.45;font-weight:600;font-size:11px;color:#884300!important;background:#fff3d9;padding:3px 6px;border-radius:5px;margin:3px 0;overflow:visible}

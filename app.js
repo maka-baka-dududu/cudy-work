@@ -1355,8 +1355,8 @@
 
   // Map exact catalog IDs to standalone viewers. Load the model only on click.
   const modelViews = new Map([
-    ['tr3000-1-0', 'tr3000-v1.html'],
-    ['tr3000-256mb-1-0', 'tr3000-v1.html'],
+    ['tr3000-1-0', 'tr3000-v1.html?v=2'],
+    ['tr3000-256mb-1-0', 'tr3000-v1.html?v=2&amp;variant=256'],
     ...[
       'wr3600e-2-0', 'wr3600e-1-0', 'wr3600s-1-0', 'wr3000e-3-0', 'wr5000-1-0',
       'wr3000e-2-0', 'wr3600-2-0', 'wr3600h-2-0', 'wbr3000uax-1-0', 'wr3600-1-0',
@@ -1369,14 +1369,14 @@
       'tr3600-1-0', 'tr1200-1-0', 'wr6500-1-0', 'wr6500h-1-0', 'wr11000-1-0',
       'wr3000p-1-0', 'wr3000h-1-0', 'wr3000s-1-0', 'r700-1-0', 'x6-2-0',
       'x6-1-1',
-    ].map(id => [id, 'routers.html?id=' + encodeURIComponent(id)]),
+    ].map(id => [id, 'routers.html?v=2&amp;id=' + encodeURIComponent(id)]),
   ]);
   function modelLink(p) {
     if (p.id === 'wr19000-1-0') return '<small class="muted">3D 待补外观图</small>';
     const file = modelViews.get(p.id);
     if (!file) return '';
     return `<a class="cat-view-3d" href="./models/${file}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" aria-label="查看 ${esc(p.model)} 的 3D 系列外观参考（新窗口）" title="拖动旋转 · 系列外观参考">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 22 7.5v9L12 22 2 16.5v-9L12 2Zm0 20V13L2 7.5M12 13l10-5.5"/></svg>3D 预览</a>`;
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 22 7.5v9L12 22 2 16.5v-9L12 2Zm0 20V13L2 7.5M12 13l10-5.5"/></svg>3D 预览</a><small class="model-caution">外观示意，可能与实物不符</small>`;
   }
   function catThumbHtml(src, cls = 'cat-thumb', productId = '', fromSpec = false) {
     if (!src) return `<span class="${cls} cat-thumb-empty" aria-hidden="true"></span>`;
