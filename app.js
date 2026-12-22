@@ -1370,7 +1370,7 @@
       'tr3600-1-0', 'tr1200-1-0', 'wr6500-1-0', 'wr6500h-1-0', 'wr11000-1-0',
       'wr3000p-1-0', 'wr3000h-1-0', 'wr3000s-1-0', 'r700-1-0', 'x6-2-0',
       'x6-1-1',
-    ].map(id => [id, 'routers.html?v=3&amp;id=' + encodeURIComponent(id)]),
+    ].map(id => [id, 'routers.html?v=4&amp;id=' + encodeURIComponent(id)]),
   ]);
   function modelLink(p) {
     if (p.id === 'wr19000-1-0') return '<small class="muted">3D 待补外观图</small>';
