@@ -3272,7 +3272,7 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=48-bb6fb3eb';
+      script.src = './toolbox.js?v=49-6a37fcbb';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);
