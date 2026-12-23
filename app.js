@@ -1355,9 +1355,9 @@
 
   // Map exact catalog IDs to standalone viewers. Load the model only on click.
   const modelViews = new Map([
-    ['wr5000-1-0', 'wr5000-v1.html?v=10'],
-    ['tr3000-1-0', 'tr3000-v1.html?v=10'],
-    ['tr3000-256mb-1-0', 'tr3000-v1.html?v=10&amp;variant=256'],
+    ['wr5000-1-0', 'wr5000-v1.html?v=11'],
+    ['tr3000-1-0', 'tr3000-v1.html?v=11'],
+    ['tr3000-256mb-1-0', 'tr3000-v1.html?v=11&amp;variant=256'],
     ...[
       'wr3600e-2-0', 'wr3600e-1-0', 'wr3600s-1-0', 'wr3000e-3-0',
       'wr3000e-2-0', 'wr3600-2-0', 'wr3600h-2-0', 'wbr3000uax-1-0', 'wr3600-1-0',
@@ -1379,7 +1379,7 @@
       'lt12-1-0', 'lt700e-1-0', 'lt700-1-0', 'lt500e-1-0', 'lt400e-1-0',
       'lt500d-2-0', 'lt500-1-0', 'lt500-2-0', 'lt400-1-1', 'lt400-2-0',
       'lt300-2-0',
-    ].map(id => [id, 'routers.html?v=12&amp;id=' + encodeURIComponent(id)]),
+    ].map(id => [id, 'routers.html?v=13&amp;id=' + encodeURIComponent(id)]),
   ]);
   function modelLink(p) {
     if (['wr19000-1-0','lt410-1-0','p7-1-0'].includes(p.id)) return '<small class="muted">3D 待补外观图</small>';
