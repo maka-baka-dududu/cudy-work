@@ -1370,10 +1370,19 @@
       'tr3600-1-0', 'tr1200-1-0', 'wr6500-1-0', 'wr6500h-1-0', 'wr11000-1-0',
       'wr3000p-1-0', 'wr3000h-1-0', 'wr3000s-1-0', 'r700-1-0', 'x6-2-0',
       'x6-1-1',
-    ].map(id => [id, 'routers.html?v=9&amp;id=' + encodeURIComponent(id)]),
+      'lt500-outdoor-2-0', 'mf5-1-0', 'p6-odu-1-0', 'lt400-outdoor-2-0', 'lt400-3-0',
+      'p6-1-0', 'p5-2-0', 'p2-2-0', 'ir5g-1-0', 'lt700-2-0',
+      'p2-odu-1-0', 'lt500-3-0', 'lt500d-3-0', 'ir02-1-0', 'lt400-2-1',
+      'ir04-1-0', 'lt300-3-0', 'p2-1-0', 'p4-1-0', 'mf4-2-0',
+      'lt400-outdoor-1-0', 'lt500-outdoor-1-0', 'lt700-outdoor-1-0', 'lt15v-1-0', 'lt700v-1-0',
+      'lt500v-1-0', 'lt400v-1-0', 'p5-1-0', 'lt18-1-0', 'lt15e-1-0',
+      'lt12-1-0', 'lt700e-1-0', 'lt700-1-0', 'lt500e-1-0', 'lt400e-1-0',
+      'lt500d-2-0', 'lt500-1-0', 'lt500-2-0', 'lt400-1-1', 'lt400-2-0',
+      'lt300-2-0',
+    ].map(id => [id, 'routers.html?v=10&amp;id=' + encodeURIComponent(id)]),
   ]);
   function modelLink(p) {
-    if (p.id === 'wr19000-1-0') return '<small class="muted">3D 待补外观图</small>';
+    if (['wr19000-1-0','lt410-1-0','p7-1-0'].includes(p.id)) return '<small class="muted">3D 待补外观图</small>';
     const file = modelViews.get(p.id);
     if (!file) return '';
     return `<a class="cat-view-3d" href="./models/${file}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" aria-label="查看 ${esc(p.model)} 的 3D 系列外观参考（新窗口）" title="拖动旋转 · 系列外观参考">
