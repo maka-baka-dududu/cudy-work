@@ -1379,14 +1379,20 @@
       'lt12-1-0', 'lt700e-1-0', 'lt700-1-0', 'lt500e-1-0', 'lt400e-1-0',
       'lt500d-2-0', 'lt500-1-0', 'lt500-2-0', 'lt400-1-1', 'lt400-2-0',
       'lt300-2-0',
-    ].map(id => [id, 'routers.html?v=14&amp;id=' + encodeURIComponent(id)]),
+    ].map(id => [id, 'routers.html?v=15&amp;id=' + encodeURIComponent(id)]),
+  ]);
+  const unboxingViews = new Map([
+    ['p4-1-0', 'p4-package.html?v=20261228'],
+    ['lt400-1-1', 'lt400-package.html?v=20261228'],
   ]);
   function modelLink(p) {
     if (['wr19000-1-0','lt410-1-0','p7-1-0'].includes(p.id)) return '<small class="muted">3D 待补外观图</small>';
     const file = modelViews.get(p.id);
+    const unboxing = unboxingViews.get(p.id);
+    const unboxLink = unboxing ? ` <a class="cat-view-3d" href="./models/${unboxing}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" aria-label="查看 ${esc(p.model)} 的 3D 开箱演示（新窗口）">3D 开箱</a>` : '';
     if (!file) return '';
     return `<a class="cat-view-3d" href="./models/${file}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" aria-label="查看 ${esc(p.model)} 的 3D 系列外观参考（新窗口）" title="拖动旋转 · 系列外观参考">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 22 7.5v9L12 22 2 16.5v-9L12 2Zm0 20V13L2 7.5M12 13l10-5.5"/></svg>Blender 3D</a><small class="model-caution">外观示意，可能与实物不符</small>`;
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 22 7.5v9L12 22 2 16.5v-9L12 2Zm0 20V13L2 7.5M12 13l10-5.5"/></svg>Blender 3D</a>${unboxLink}<small class="model-caution">外观示意，可能与实物不符</small>`;
   }
   function catThumbHtml(src, cls = 'cat-thumb', productId = '', fromSpec = false) {
     if (!src) return `<span class="${cls} cat-thumb-empty" aria-hidden="true"></span>`;
