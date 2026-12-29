@@ -1379,11 +1379,11 @@
       'lt12-1-0', 'lt700e-1-0', 'lt700-1-0', 'lt500e-1-0', 'lt400e-1-0',
       'lt500d-2-0', 'lt500-1-0', 'lt500-2-0', 'lt400-1-1', 'lt400-2-0',
       'lt300-2-0',
-    ].map(id => [id, 'routers.html?v=30&amp;id=' + encodeURIComponent(id)]),
+    ].map(id => [id, 'routers.html?v=31&amp;id=' + encodeURIComponent(id)]),
   ]);
   const unboxingViews = new Map([
-    ['p4-1-0', 'p4-package.html?v=20261229g'],
-    ['lt400-1-1', 'lt400-package.html?v=20261229g'],
+    ['p4-1-0', 'p4-package.html?v=20261229h'],
+    ['lt400-1-1', 'lt400-package.html?v=20261229h'],
   ]);
   function modelLink(p) {
     if (['wr19000-1-0','lt410-1-0','p7-1-0'].includes(p.id)) return '<small class="muted">3D 待补外观图</small>';
