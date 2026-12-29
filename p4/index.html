@@ -21,8 +21,8 @@ h1{margin-top:0}.caption{display:block;font-size:11px;line-height:1.5;margin:14p
 body[data-mode="1"] #faces{display:grid}body[data-mode="1"] #fold{display:flex;margin-top:14px}body[data-mode="3"] #kits{display:grid;gap:8px}body[data-mode="2"] aside{display:none}body.detail #tech{display:block}#bar{margin-top:10px}
 @media(max-width:1000px){.brand span{display:none}#modes button,#modes #inspect{padding:0 11px;font-size:13px}}
 @media(max-width:760px){header{height:100px;align-content:center;flex-wrap:wrap;gap:5px}#modes{position:static;transform:none;order:3;width:100%;margin:0}#modes button,#modes #inspect{padding:0 4px;font-size:12px;min-height:32px}#lang{min-height:30px}#bar{padding:0;margin:0}#kits{grid-column:1/3;grid-template-columns:repeat(3,1fr)}#kits button{font-size:12px;padding:0 3px}body[data-mode="1"] #fold{grid-area:auto;grid-column:1/3;margin:0;width:100%}body[data-mode="1"] #faces{grid-area:auto;grid-column:1/3}#modes{grid-area:auto}}
-body:not(.detail) #tech{display:block;position:fixed;inset:0;width:100%;height:100%;visibility:hidden;pointer-events:none}body:not(.detail)[data-mode="2"] aside{display:none}
-</style><link rel="preload" href="carton.bin?v=11" as="fetch" crossorigin><link rel="icon" href="data:,"></head>
+body:not(.detail) #tech{display:block;position:fixed;inset:0;width:100%;height:100%;visibility:hidden;pointer-events:none}body:not(.detail)[data-mode="2"] aside,body:not(.detail)[data-mode="3"] aside{display:none}
+</style><link rel="icon" href="data:,"></head>
 <body><header><div class="brand"><svg viewBox="0 0 32 32"><path d="M3 9 16 2l13 7v14l-13 7-13-7zM3 9l13 7 13-7M16 16v14M9.5 5.5l13 7V18"/></svg><div data-en="P4 · 3D Studio" data-cn="P4 · 3D 展厅">P4 · 3D Studio</div><span>CUDY ODM</span></div><nav id="modes"><button class="on" data-en="Unboxing" data-cn="开箱动画">Unboxing</button><button data-en="Box" data-cn="看彩盒">Box</button><button id="inspect" data-en="Router" data-cn="看主机">Router</button><button data-en="Accessories" data-cn="看配件">Accessories</button></nav><div class="row"><button id="lang">中文</button></div></header>
 <main><aside>
 
@@ -39,4 +39,54 @@ body:not(.detail) #tech{display:block;position:fixed;inset:0;width:100%;height:1
 <button id="minus" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
 <button id="plus" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
 <button id="fit" aria-label="Fit"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M3 15v6h6M15 21h6v-6"/></svg></button></div>
-<small data-en="Drag to orbit · Scroll to zoom · Right-drag to pan" data-cn="拖动旋转 · 滚轮缩放 · 右键拖动平移">Drag to orbit · Scroll to zoom · Right-drag to pan</small></footer></section></main><dialog id="tech"><iframe title="P4"></iframe></dialog><script src="viewer.js?v=f6884687"></script></body></html>
+<small data-en="Drag to orbit · Scroll to zoom · Right-drag to pan" data-cn="拖动旋转 · 滚轮缩放 · 右键拖动平移">Drag to orbit · Scroll to zoom · Right-drag to pan</small></footer></section></main><dialog id="tech"><iframe title="P4"></iframe></dialog><script>(()=>{
+const $=s=>document.querySelector(s),modes=[...document.querySelectorAll('#modes button')],ifr=$('#tech iframe'),status=$('#status')
+let desired=({'#device':2,'#base':2,'#kit':3,'#box':1})[location.hash]??0,hd=false,view=-1,english=true,outerLoaded=false
+document.querySelectorAll('[data-en]').forEach(n=>n.dataset.cn||=n.textContent)
+window.__p4shell={get desired(){return desired},get english(){return english}}
+window.updateBrand=s=>{window.__pendingBrand=s;window.__applyBrand?.(s)}
+function setTab(n,init){
+ if(n!==2)ifr.contentWindow?.closeEditor?.()
+ desired=n;document.body.dataset.mode=n
+ modes.forEach((b,i)=>{b.classList.toggle('on',n===i);b.setAttribute('aria-pressed',String(n===i))})
+ if(!init)try{history.replaceState(null,'',location.pathname+location.search+['','#box','#device','#kit'][n])}catch{}
+ if(n>=2){
+  const target=n===3?'kit':(init&&location.hash==='#base')?'#base':'device'
+  ifr.dataset.view=target
+  if(!ifr.getAttribute('src')){
+   status.hidden=false
+   ifr.src='./studio.html?v=22'+(target==='device'?'#device':target==='kit'?'#kit':'#base')
+  }else if(hd){
+   if(view!==n){ifr.contentWindow.switchMode(n);view=n}
+   status.hidden=true;document.body.classList.add('detail')
+  }else{status.hidden=false}
+  return
+ }
+ document.body.classList.remove('detail')
+ if(window.__showOuter)window.__showOuter(n,init)
+ else{
+  status.hidden=false
+  if(!outerLoaded){
+   outerLoaded=true
+   window.__carton=fetch('./carton.bin?v=22').then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})
+   const sc=document.createElement('script');sc.src='viewer.js?v=55e967b5';document.body.append(sc)
+  }
+ }
+}
+window.hdReady=()=>{
+ hd=true;view=ifr.dataset.view==='kit'?3:2
+ if(english!==(ifr.contentDocument.documentElement.lang==='en'))ifr.contentDocument.querySelector('#lang').click()
+ if(desired>=2){
+  if(view!==desired){ifr.contentWindow.switchMode(desired);view=desired}
+  status.hidden=true;document.body.classList.add('detail')
+ }
+}
+$('#lang').onclick=()=>{
+ english=!english;document.documentElement.lang=english?'en':'zh-CN';$('#lang').textContent=english?'中文':'EN'
+ document.querySelectorAll('[data-en]').forEach(n=>n.textContent=n.dataset[english?'en':'cn'])
+ window.__outerLang?.(english)
+ if(hd&&english!==(ifr.contentDocument.documentElement.lang==='en'))ifr.contentDocument.querySelector('#lang').click()
+}
+modes.forEach((b,i)=>b.onclick=()=>setTab(i,false))
+setTab(desired,true)
+})()</script></body></html>
