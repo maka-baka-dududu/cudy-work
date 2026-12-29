@@ -55,6 +55,8 @@ function setTab(n,init){
   ifr.dataset.view=target
   if(!ifr.getAttribute('src')){
    status.hidden=false
+   if(!window.__router)window.__router=fetch('./router.bin?v=22').then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})
+   const pl=document.createElement('link');pl.rel='preload';pl.as='script';pl.href='studio.js?v=e28f5756';document.head.append(pl)
    ifr.src='./studio.html?v=22'+(target==='device'?'#device':target==='kit'?'#kit':'#base')
   }else if(hd){
    if(view!==n){ifr.contentWindow.switchMode(n);view=n}
