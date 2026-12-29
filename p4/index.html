@@ -51,9 +51,43 @@ body:not(.detail) #tech{display:block;position:fixed;inset:0;width:100%;height:1
 <button id="minus" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
 <button id="plus" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
 <button id="fit" aria-label="Fit"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M3 15v6h6M15 21h6v-6"/></svg></button></div>
-<small data-en="Drag to orbit · Scroll to zoom · Right-drag to pan" data-cn="拖动旋转 · 滚轮缩放 · 右键拖动平移">Drag to orbit · Scroll to zoom · Right-drag to pan</small></footer></section></main><dialog id="tech"><iframe title="P4"></iframe></dialog><script>(()=>{
+<small data-en="Drag to orbit · Scroll to zoom · Right-drag to pan" data-cn="拖动旋转 · 滚轮缩放 · 右键拖动平移">Drag to orbit · Scroll to zoom · Right-drag to pan</small></footer></section></main><dialog id="tech"><iframe title="P4"></iframe></dialog><script>async function getPreview(){
+ const id=new URLSearchParams(location.search).get('preview')
+ if(!id)return true
+ try{
+  if(!/^[a-f0-9-]{36}$/.test(id)||!/^#[\w-]{43}$/.test(location.hash))throw Error()
+  const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt'])
+  const res=await fetch('https://cudy-3d-preview.louie-zhuo-lv.workers.dev/v1/'+id,{signal:AbortSignal.timeout(20000)})
+  if(!res.ok)throw Error()
+  const data=new Uint8Array(await res.arrayBuffer())
+  const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},key,data.slice(12))
+  const p=JSON.parse(new TextDecoder().decode(bytes))
+  if(!p||p.kind!==location.pathname.split('/').filter(Boolean).pop()||p.v!==1)throw Error()
+  for(const k of ['artwork','rawUrl']){
+   if(!p[k])continue
+   if(typeof p[k]!=='string'||!(p[k].startsWith('data:image/png;base64,')||p[k].startsWith('data:image/webp;base64,')))throw Error()
+   const img=new Image();img.src=p[k];await img.decode()
+   if(img.width*img.height>18000000)throw Error()
+  }
+  for(const k of ['color','finish','size','x','y','w','h','weight'])if(p[k]!=null&&(!Number.isFinite(p[k])||Math.abs(p[k])>500))throw Error()
+  const {artwork,rawUrl,color,finish,size,x,y,w,h,weight}=p
+  const el=document.createElement('script');el.id='brandPreset';el.type='application/json'
+  el.textContent=JSON.stringify({artwork,rawUrl,color,finish,size,x,y,w,h,weight,custom:!!rawUrl,manualCrop:true,free:!!p.free,lang:'en'})
+  document.head.append(el);window.sharedView=rawUrl?2:1
+  window.boxArt=artwork||null
+  return true
+ }catch{
+  const d=document.createElement('dialog')
+  d.style='max-width:320px;border:none;border-radius:18px;padding:24px;font:16px/1.5 system-ui;color:#183957'
+  d.innerHTML='<strong>Preview unavailable</strong><p>This link may have expired or be incomplete. Try again or ask for a new link.</p><button>Retry</button>'
+  d.querySelector('button').onclick=()=>location.reload()
+  d.oncancel=e=>e.preventDefault();document.body.append(d);d.showModal()
+  return false
+ }
+}
+;(async()=>{if(!await getPreview())return;
 const $=s=>document.querySelector(s),modes=[...document.querySelectorAll('#modes button')],ifr=$('#tech iframe'),status=$('#status')
-let desired=({'#device':2,'#base':2,'#kit':3,'#box':1})[location.hash]??0,hd=false,view=-1,english=true,outerLoaded=false,wantCustomize=false
+let desired=({'#device':2,'#base':2,'#kit':3,'#box':1})[location.hash]??window.sharedView??0,hd=false,view=-1,english=true,outerLoaded=false,wantCustomize=false
 document.querySelectorAll('[data-en]').forEach(n=>n.dataset.cn||=n.textContent)
 window.__p4shell={get desired(){return desired},get english(){return english}}
 window.updateBrand=s=>{window.__pendingBrand=s;window.__applyBrand?.(s)}
@@ -61,14 +95,14 @@ function setTab(n,init){
  if(n!==2){wantCustomize=false;ifr.contentWindow?.closeEditor?.()}
  desired=n;document.body.dataset.mode=n
  modes.forEach((b,i)=>{b.classList.toggle('on',n===i);b.setAttribute('aria-pressed',String(n===i))})
- if(!init)try{history.replaceState(null,'',location.pathname+location.search+['','#box','#device','#kit'][n])}catch{}
+ if(!init&&!window.sharedView)try{history.replaceState(null,'',location.pathname+location.search+['','#box','#device','#kit'][n])}catch{}
  if(n>=2){
   const target=n===3?'kit':(init&&location.hash==='#base')?'#base':'device'
   ifr.dataset.view=target
   if(!ifr.getAttribute('src')){
    status.hidden=false
    if(!window.__router)window.__router=fetch('./router.bin?v=22').then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})
-   ifr.src='./studio.html?v=26'+(target==='device'?'#device':target==='kit'?'#kit':'#base')
+   ifr.src='./studio.html?v=27'+(target==='device'?'#device':target==='kit'?'#kit':'#base')
   }else if(hd){
    if(view!==n){ifr.contentWindow.switchMode(n);view=n}
    status.hidden=true;document.body.classList.add('detail')

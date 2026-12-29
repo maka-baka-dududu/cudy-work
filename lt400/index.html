@@ -78,4 +78,38 @@ body:not([data-mode="0"]) #unboxCustomize,body.detail #unboxCustomize,body.brand
 <button id="plus" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
 <button id="fit" aria-label="Fit"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M3 15v6h6M15 21h6v-6"/></svg></button></div>
 <small data-en="Drag to orbit · Scroll to zoom · Right-drag to pan" data-cn="拖动旋转 · 滚轮缩放 · 右键拖动平移">Drag to orbit · Scroll to zoom · Right-drag to pan</small></footer></section><div id="overview"><div id="cards"><button><figure><canvas></canvas></figure><article><b  data-en="Power adapter" data-cn="电源适配器">Power adapter</b><small  data-en="EU plug shown" data-cn="欧规插头示意">EU plug shown</small><span  data-en="View in 3D →" data-cn="查看 3D →">View in 3D →</span></article></button><button><figure><canvas></canvas></figure><article><b  data-en="Ethernet cable" data-cn="以太网线">Ethernet cable</b><small  data-en="RJ45 on both ends" data-cn="双端 RJ45 接头">RJ45 on both ends</small><span  data-en="View in 3D →" data-cn="查看 3D →">View in 3D →</span></article></button><button><figure><canvas></canvas></figure><article><b  data-en="SIM adapters" data-cn="SIM 卡套">SIM adapters</b><small  data-en="2 adapters" data-cn="两枚卡套">2 adapters</small><span  data-en="View in 3D →" data-cn="查看 3D →">View in 3D →</span></article></button><button><figure><img data-src="cover.png" decoding="async" alt=""></figure><article><b  data-en="Installation guide" data-cn="安装指南">Installation guide</b><small  data-en="English · LT400" data-cn="英文版 · LT400">English · LT400</small><span  data-en="Read guide →" data-cn="阅读指南 →">Read guide →</span></article></button></div><p  data-en="Illustrative accessories. Plug type varies by region." data-cn="配件外观为示意，插头随销售地区而异。">Illustrative accessories. Plug type varies by region.</p></div></main>
-<dialog id="guide"><header><strong  data-en="LT400 · Quick installation" data-cn="LT400 · 快速安装">LT400 · Quick installation</strong><button id="magnify" aria-label="Zoom">+</button><button id="dismiss" aria-label="Close">×</button></header><div id="pages"><div><img data-src="setup.png" decoding="async" alt="SIM and power setup"><img data-src="led.png" decoding="async" alt="LED and button reference"></div></div></dialog><script src="viewer.js?v=abf87aa7"></script></body></html>
+<dialog id="guide"><header><strong  data-en="LT400 · Quick installation" data-cn="LT400 · 快速安装">LT400 · Quick installation</strong><button id="magnify" aria-label="Zoom">+</button><button id="dismiss" aria-label="Close">×</button></header><div id="pages"><div><img data-src="setup.png" decoding="async" alt="SIM and power setup"><img data-src="led.png" decoding="async" alt="LED and button reference"></div></div></dialog><script>async function getPreview(){
+ const id=new URLSearchParams(location.search).get('preview')
+ if(!id)return true
+ try{
+  if(!/^[a-f0-9-]{36}$/.test(id)||!/^#[\w-]{43}$/.test(location.hash))throw Error()
+  const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt'])
+  const res=await fetch('https://cudy-3d-preview.louie-zhuo-lv.workers.dev/v1/'+id,{signal:AbortSignal.timeout(20000)})
+  if(!res.ok)throw Error()
+  const data=new Uint8Array(await res.arrayBuffer())
+  const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},key,data.slice(12))
+  const p=JSON.parse(new TextDecoder().decode(bytes))
+  if(!p||p.kind!==location.pathname.split('/').filter(Boolean).pop()||p.v!==1)throw Error()
+  for(const k of ['artwork','rawUrl']){
+   if(!p[k])continue
+   if(typeof p[k]!=='string'||!(p[k].startsWith('data:image/png;base64,')||p[k].startsWith('data:image/webp;base64,')))throw Error()
+   const img=new Image();img.src=p[k];await img.decode()
+   if(img.width*img.height>18000000)throw Error()
+  }
+  for(const k of ['color','finish','size','x','y','w','h','weight'])if(p[k]!=null&&(!Number.isFinite(p[k])||Math.abs(p[k])>500))throw Error()
+  const {artwork,rawUrl,color,finish,size,x,y,w,h,weight}=p
+  const el=document.createElement('script');el.id='brandPreset';el.type='application/json'
+  el.textContent=JSON.stringify({artwork,rawUrl,color,finish,size,x,y,w,h,weight,custom:!!rawUrl,manualCrop:true,free:!!p.free,lang:'en'})
+  document.head.append(el);window.sharedView=rawUrl?2:1
+  window.boxArt=artwork||null
+  return true
+ }catch{
+  const d=document.createElement('dialog')
+  d.style='max-width:320px;border:none;border-radius:18px;padding:24px;font:16px/1.5 system-ui;color:#183957'
+  d.innerHTML='<strong>Preview unavailable</strong><p>This link may have expired or be incomplete. Try again or ask for a new link.</p><button>Retry</button>'
+  d.querySelector('button').onclick=()=>location.reload()
+  d.oncancel=e=>e.preventDefault();document.body.append(d);d.showModal()
+  return false
+ }
+}
+getPreview().then(ok=>{if(ok){const s=document.createElement('script');s.src='viewer.js?v=08618b01';document.body.append(s)}})</script></body></html>
