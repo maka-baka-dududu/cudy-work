@@ -21,18 +21,30 @@ h1{margin-top:0}.caption{display:block;font-size:11px;line-height:1.5;margin:14p
 body[data-mode="1"] #faces{display:grid}body[data-mode="1"] #fold{display:flex;margin-top:14px}body[data-mode="3"] #kits{display:grid;gap:8px}body[data-mode="2"] aside{display:none}body.detail #tech{display:block}#bar{margin-top:10px}
 @media(max-width:1000px){.brand span{display:none}#modes button,#modes #inspect{padding:0 11px;font-size:13px}}
 @media(max-width:760px){header{height:100px;align-content:center;flex-wrap:wrap;gap:5px}#modes{position:static;transform:none;order:3;width:100%;margin:0}#modes button,#modes #inspect{padding:0 4px;font-size:12px;min-height:32px}#lang{min-height:30px}#bar{padding:0;margin:0}#kits{grid-column:1/3;grid-template-columns:repeat(3,1fr)}#kits button{font-size:12px;padding:0 3px}body[data-mode="1"] #fold{grid-area:auto;grid-column:1/3;margin:0;width:100%}body[data-mode="1"] #faces{grid-area:auto;grid-column:1/3}#modes{grid-area:auto}}
+
+main{position:relative}
+#unboxCustomize{position:absolute;top:14px;left:3.2vw;z-index:4;display:flex;align-items:center;gap:7px;background:#075eaa;color:white;padding:0 15px;height:36px;min-height:36px;font:600 13px system-ui;border:0;border-radius:22px;cursor:pointer;box-shadow:0 3px 12px #003d8720}
+#unboxCustomize svg{width:16px;height:16px}
+#unboxCustomize:hover{background:#004787;color:white}
+body:not([data-mode="0"]) #unboxCustomize,body.detail #unboxCustomize,body.branding #unboxCustomize{display:none}
+#exportVideo{width:100%;margin-top:10px;min-height:36px;font-size:13px;font-weight:580;color:#075eaa;background:#f2f8fd;border:1px solid #cfe2f4;border-radius:10px}
+#exportVideo:hover{background:#e3f1fc;border-color:#9bc6ec;color:#054c8a}
+#exportVideo.busy{background:#fff4ec;color:#a8440e;border-color:#f0c3a2}
+@media(max-height:640px) and (min-width:701px){body[data-mode="0"] aside{margin-top:46px}}
+@media(max-width:700px){#unboxCustomize{top:10px;left:12px;height:32px;min-height:32px;padding:0 11px;font-size:12px}#exportVideo{grid-column:1/3;margin-top:2px;min-height:34px;font-size:12px;order:2}.caption{order:3}}
+@media(max-height:520px) and (orientation:landscape){#unboxCustomize{left:calc(215px + 2vw + 10px);top:8px;height:30px;min-height:30px;padding:0 10px;font-size:12px}#exportVideo{margin-top:5px;min-height:30px;font-size:11.5px}}
 body:not(.detail) #tech{display:block;position:fixed;inset:0;width:100%;height:100%;visibility:hidden;pointer-events:none}body:not(.detail)[data-mode="2"] aside,body:not(.detail)[data-mode="3"] aside{display:none}
 </style><link rel="icon" href="data:,"></head>
 <body><header><div class="brand"><svg viewBox="0 0 32 32"><path d="M3 9 16 2l13 7v14l-13 7-13-7zM3 9l13 7 13-7M16 16v14M9.5 5.5l13 7V18"/></svg><div data-en="P4 · 3D Studio" data-cn="P4 · 3D 展厅">P4 · 3D Studio</div><span>CUDY ODM</span></div><nav id="modes"><button class="on" data-en="Unboxing" data-cn="开箱动画">Unboxing</button><button data-en="Box" data-cn="看彩盒">Box</button><button id="inspect" data-en="Router" data-cn="看主机">Router</button><button data-en="Accessories" data-cn="看配件">Accessories</button></nav><div class="row"><button id="lang">中文</button></div></header>
-<main><aside>
+<main><button id="unboxCustomize" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 16 16 4a3 3 0 0 1 4 4L8 20l-5 1zM14 6l4 4M4 16l4 4"/></svg><span data-en="Customize" data-cn="定制主机">Customize</span></button><aside>
 
 <h1>P4</h1><div id="subtitle">5G AX3000 Wi-Fi 6 Router</div>
 <div id="demo"><button id="play">▶   Unbox</button>
-<input type="range" aria-label="Unbox" id="slider" min="0" max="1000" value="0"><div class="line" id="bar"><button data-en="Open" data-cn="开盒">Open</button><button data-en="Inside" data-cn="内托">Inside</button><button data-en="Lift out" data-cn="取出">Lift out</button><button data-en="Display" data-cn="展示">Display</button></div></div>
+<input type="range" aria-label="Unbox" id="slider" min="0" max="1000" value="0"><div class="line" id="bar"><button data-en="Open" data-cn="开盒">Open</button><button data-en="Inside" data-cn="内托">Inside</button><button data-en="Lift out" data-cn="取出">Lift out</button><button data-en="Display" data-cn="展示">Display</button></div><button id="exportVideo" type="button" data-en="Export unboxing video" data-cn="导出开箱视频">Export unboxing video</button></div>
 <hr><h3 data-en="View by face" data-cn="六面视图">View by face</h3>
 <div id="faces"><button data-en="Front" data-cn="正面">Front</button><button data-en="Back" data-cn="背面">Back</button><button data-en="Left" data-cn="左侧">Left</button><button data-en="Right" data-cn="右侧">Right</button><button data-en="Top" data-cn="顶部">Top</button><button data-en="Base" data-cn="底部">Base</button></div>
 <hr><button id="fold"><svg viewBox="0 0 24 24"><path d="M2 8h6V3h8v5h6v8h-6v5H8v-5H2zM8 8v8h8V8z"/></svg><span data-en="Flat view" data-cn="查看展开图">Flat view</span></button>
-<small class="caption" data-en="Sample layout shown without protective bags." data-cn="按试产样机布局示意，省略保护袋。">Sample layout shown without protective bags.</small><div id="kits"><button data-en="Power adapter" data-cn="电源适配器">Power adapter</button><button data-en="Ethernet cable" data-cn="网线">Ethernet cable</button><button data-en="Guide" data-cn="说明书">Guide</button></div><a style="display:block;text-align:center;margin:9px auto 0;color:#006ba9;font-size:13px;grid-column:1/-1" data-en="Watch unboxing video" data-cn="观看开箱视频" href="unboxing.mp4?v=13">Watch unboxing video</a></aside>
+<small class="caption" data-en="Sample layout shown without protective bags." data-cn="按试产样机布局示意，省略保护袋。">Sample layout shown without protective bags.</small><div id="kits"><button data-en="Power adapter" data-cn="电源适配器">Power adapter</button><button data-en="Ethernet cable" data-cn="网线">Ethernet cable</button><button data-en="Guide" data-cn="说明书">Guide</button></div></aside>
 <section><div id="stage"><div id="status">Loading 3D preview…</div></div>
 <footer><div class="cluster">
 <button id="home"><svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg><span data-en="Reset" data-cn="复位">Reset</span></button><button id="spin"><svg viewBox="0 0 24 24"><path d="M8 8C-1 9 0 17 12 17s13-8 4-9M8 14l4 3-4 3M12 4v8"/></svg><span data-en="Spin" data-cn="旋转">Spin</span></button><i></i>
@@ -41,12 +53,12 @@ body:not(.detail) #tech{display:block;position:fixed;inset:0;width:100%;height:1
 <button id="fit" aria-label="Fit"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M3 15v6h6M15 21h6v-6"/></svg></button></div>
 <small data-en="Drag to orbit · Scroll to zoom · Right-drag to pan" data-cn="拖动旋转 · 滚轮缩放 · 右键拖动平移">Drag to orbit · Scroll to zoom · Right-drag to pan</small></footer></section></main><dialog id="tech"><iframe title="P4"></iframe></dialog><script>(()=>{
 const $=s=>document.querySelector(s),modes=[...document.querySelectorAll('#modes button')],ifr=$('#tech iframe'),status=$('#status')
-let desired=({'#device':2,'#base':2,'#kit':3,'#box':1})[location.hash]??0,hd=false,view=-1,english=true,outerLoaded=false
+let desired=({'#device':2,'#base':2,'#kit':3,'#box':1})[location.hash]??0,hd=false,view=-1,english=true,outerLoaded=false,wantCustomize=false
 document.querySelectorAll('[data-en]').forEach(n=>n.dataset.cn||=n.textContent)
 window.__p4shell={get desired(){return desired},get english(){return english}}
 window.updateBrand=s=>{window.__pendingBrand=s;window.__applyBrand?.(s)}
 function setTab(n,init){
- if(n!==2)ifr.contentWindow?.closeEditor?.()
+ if(n!==2){wantCustomize=false;ifr.contentWindow?.closeEditor?.()}
  desired=n;document.body.dataset.mode=n
  modes.forEach((b,i)=>{b.classList.toggle('on',n===i);b.setAttribute('aria-pressed',String(n===i))})
  if(!init)try{history.replaceState(null,'',location.pathname+location.search+['','#box','#device','#kit'][n])}catch{}
@@ -56,10 +68,11 @@ function setTab(n,init){
   if(!ifr.getAttribute('src')){
    status.hidden=false
    if(!window.__router)window.__router=fetch('./router.bin?v=22').then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})
-   ifr.src='./studio.html?v=22'+(target==='device'?'#device':target==='kit'?'#kit':'#base')
+   ifr.src='./studio.html?v=23'+(target==='device'?'#device':target==='kit'?'#kit':'#base')
   }else if(hd){
    if(view!==n){ifr.contentWindow.switchMode(n);view=n}
    status.hidden=true;document.body.classList.add('detail')
+   if(n===2&&wantCustomize){wantCustomize=false;ifr.contentWindow?.openEditor?.()}
   }else{status.hidden=false}
   return
  }
@@ -70,7 +83,7 @@ function setTab(n,init){
   if(!outerLoaded){
    outerLoaded=true
    window.__carton=fetch('./carton.bin?v=22').then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})
-   const sc=document.createElement('script');sc.src='viewer.js?v=55e967b5';document.body.append(sc)
+   const sc=document.createElement('script');sc.src='viewer.js?v=81ba1e80';document.body.append(sc)
   }
  }
 }
@@ -80,8 +93,10 @@ window.hdReady=()=>{
  if(desired>=2){
   if(view!==desired){ifr.contentWindow.switchMode(desired);view=desired}
   status.hidden=true;document.body.classList.add('detail')
+  if(desired===2&&wantCustomize){wantCustomize=false;ifr.contentWindow?.openEditor?.()}
  }
 }
+$('#unboxCustomize')?.addEventListener('click',()=>{wantCustomize=true;setTab(2,false)})
 $('#lang').onclick=()=>{
  english=!english;document.documentElement.lang=english?'en':'zh-CN';$('#lang').textContent=english?'中文':'EN'
  document.querySelectorAll('[data-en]').forEach(n=>n.textContent=n.dataset[english?'en':'cn'])
