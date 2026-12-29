@@ -68,7 +68,7 @@ function setTab(n,init){
   if(!ifr.getAttribute('src')){
    status.hidden=false
    if(!window.__router)window.__router=fetch('./router.bin?v=22').then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})
-   ifr.src='./studio.html?v=25'+(target==='device'?'#device':target==='kit'?'#kit':'#base')
+   ifr.src='./studio.html?v=26'+(target==='device'?'#device':target==='kit'?'#kit':'#base')
   }else if(hd){
    if(view!==n){ifr.contentWindow.switchMode(n);view=n}
    status.hidden=true;document.body.classList.add('detail')
@@ -83,7 +83,7 @@ function setTab(n,init){
   if(!outerLoaded){
    outerLoaded=true
    window.__carton=fetch('./carton.bin?v=22').then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})
-   const sc=document.createElement('script');sc.src='viewer.js?v=b3eae391';document.body.append(sc)
+   const sc=document.createElement('script');sc.src='viewer.js?v=fcde3712';document.body.append(sc)
   }
  }
 }
