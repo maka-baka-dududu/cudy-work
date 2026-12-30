@@ -1382,6 +1382,7 @@
     ].map(id => [id, 'routers.html?v=40&amp;id=' + encodeURIComponent(id)]),
   ]);
   const unboxingViews = new Map([
+    ['tr3000-1-0', 'tr3000-package.html?v=1'],
     ['p4-1-0', 'p4-package.html?v=20261229q'],
     ['lt400-1-1', 'lt400-package.html?v=20261229q'],
   ]);
