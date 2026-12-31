@@ -1162,7 +1162,7 @@ function previewAllowance(node){
   const preview=node.querySelector('[data-effective-size]');
   const mm=allowanceMm(node);
   const dims=['w','h','z'].map(k=>readNumber(node.querySelector('[name='+k+']')));
-  preview.hidden=!(mm>0&&dims.every(n=>Number.isSafeInteger(n)&&n>0&&n+mm<=20000));
+  preview.hidden=!(mm>0&&dims.every(n=>Number.isSafeInteger(n*2)&&n>0&&n+mm<=20000));
   if(preview.hidden){preview.textContent='';return;}
   const unit=boxUnit(node);
   preview.textContent='试算外尺寸　'+dims.map(n=>displaySize(n+mm,unit)).join(' × ')+' '+unit;
@@ -1204,7 +1204,7 @@ function checkFields(node,values,keys,prefix=''){
     if(boxKeys.has(k)){
       const unit=boxUnit(x);
       if(n<=0||n>max)fail('请填写大于 0 且不超过 '+displaySize(max,unit)+' '+unit+' 的数值');
-      if(['w','h','z'].includes(k)&&!Number.isInteger(n))fail('请按 1 毫米精度填写（厘米最多一位小数）');
+      if(['w','h','z'].includes(k)&&!Number.isInteger(n*2))fail('箱规请按 0.5 毫米精度填写');
       if(outer&&n>values[outer])fail('不能超过'+rules[outer][0]+' '+displaySize(values[outer],unit)+' '+unit);
     }else if(k==='kg'){
       if(n<0||n>=max)fail('请填 0 到 100000 之间的重量（不含上限），或留空');
@@ -1418,7 +1418,7 @@ function mixedFreight(el,options,single,choice){
       for(const it of list){
         const search=add(false);
         const line=search.closest('.ot-mix-row');
-        const hit=it.packingList?null:matchFreightOption(it.model,options);
+        const hit=it.packingList||it.unlisted?null:matchFreightOption(it.model,options);
         setFreightModel(search,hit?hit[0]:(it.model||''),it.packingList);
         if(hit){
           matchedCount++;
@@ -1559,6 +1559,21 @@ function freightLibrary(host,store,options){
       body.insertAdjacentHTML('beforeend',rowHtml({}));refreshBoxLabels(body.lastElementChild);
       filter();changed();focusFreight(body.lastElementChild.querySelector('input'));
     };
+    host.stageModels=records=>{
+      if(busy)return;
+      const existing=Array.from(body.rows,row=>[row.cells[0].firstChild.value,null,null,{brand:row.cells[1].firstChild.value}]);
+      let first,count=0;
+      for(const record of records){
+        if(canonicalOption(record.model,existing)||canonicalOption(record.brand+' '+record.model,existing))continue;
+        body.insertAdjacentHTML('beforeend',rowHtml(record));
+        existing.push(teamCarton(record));
+        first ||= body.lastElementChild;count++;
+      }
+      if(!count){msg.textContent='这些型号已在列表中。';return;}
+      search.value='';missing.checked=false;refreshBoxLabels(host);filter();changed();
+      msg.textContent='已预填 '+count+' 个新型号，请核对后点击「保存修改」同步到团队。';
+      focusFreight(first.querySelector('input'));
+    };
     function invalid(input,reason){
       search.value='';missing.checked=false;filter();focusFreight(input);
       input.setAttribute('aria-invalid','true');
@@ -1663,7 +1678,7 @@ function compressPastedImage(blob){
     const img=new Image();
     img.onload=()=>{
       try{
-        const wide=img.naturalWidth>=1200&&img.naturalWidth>2*img.naturalHeight;
+        const wide=img.naturalWidth>=1200;
         const maxSide=wide?2000:800;
         let w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
         if(!w||!h)throw Error('无法读取截图尺寸');
@@ -1764,7 +1779,7 @@ function freight(el,products,store){
   let lastSnap=null;
   let ocrBusy=false,lastImage=null;
   const local=store&&typeof createImageBitmap==='function'&&typeof WebAssembly==='object'&&!navigator.connection?.saveData
-    ?import('./freight-local.js?v=3-a0e4e7a7').catch(()=>null):null;
+    ?import('./freight-local.js?v=4-345f5d1f').catch(()=>null):null;
   local?.then(engine=>engine?.warm()).catch(()=>{});
   let editVersion=0;
   function edited(){
@@ -1774,6 +1789,9 @@ function freight(el,products,store){
   el.addEventListener('click',e=>{
     if(e.target.closest('.ot-mode button,[data-plus],[data-solve],.ot-mix-row button,[data-orient],[data-loading],[data-fleet]'))edited();
   });
+  const draft=document.createElement('button');
+  draft.type='button';draft.className='ot-ghost-btn';draft.hidden=true;
+  pasteBar.append(draft);
   const retry=document.createElement('button');
   retry.type='button';retry.className='ot-ghost-btn';retry.textContent='改用云端识别';retry.hidden=true;
   pasteBar.append(retry);
@@ -1788,6 +1806,7 @@ function freight(el,products,store){
   const libraryReady=store?freightLibrary(library,store,options):null;
   buttons.forEach((b,i)=>b.onclick=()=>switchTab(i));
   function setPasteStatus(state,html,showUndo=false){
+    draft.hidden=true;draft.onclick=null;
     pasteBar.dataset.state=state;
     retry.hidden=true;lastImage=null;
     pasteText.innerHTML=html;
@@ -1838,12 +1857,26 @@ function freight(el,products,store){
         setPasteStatus('err','未在截图中识别到明确的型号或数量，请裁剪包含型号和数量的区域后重试。',false);
         return;
       }
-      if(items.some(it=>it.packingList)){
+      const drafts=new Map();
+      if(items.some(it=>it.packingList||it.unlisted)){
         if(libraryReady)await freightDeadline(libraryReady,3000);
         if(stale())return;
         for(const item of items){
+          if(item.parts){
+            item.model='合箱 '+(item.ship||'')+' · '+item.parts.map(part=>
+              (canonicalOption(part.model,options)?.[0]||part.model)+'×'+part.qty).join(' / ');
+            continue;
+          }
           const match=canonicalOption(item.model,options);
-          if(match)item.model=match[0];
+          if(match){item.model=match[0];item.unlisted=false;}
+          if(!match?.[3]&&item.model){
+            const brand=options.find(o=>o[3]?.brand&&item.model.toLowerCase().startsWith(o[3].brand.toLowerCase()+' '))?.[3].brand||'';
+            const model=brand?item.model.slice(brand.length).trim():item.model;
+            const key=model.toLowerCase();
+            if(!drafts.has(key)||item.cartons>drafts.get(key).cartons)
+              drafts.set(key,{model,brand,cartons:item.cartons,pcs:item.pcs,grossKg:item.kg,netKg:item.netKg,
+                lengthMm:item.wMm,widthMm:item.hMm,heightMm:item.zMm});
+          }
         }
       }
       const curTab=!mixed.hidden?1:0;
@@ -1856,11 +1889,16 @@ function freight(el,products,store){
         switchTab(0);
         matchedCount=singleApi.fillItem(items[0])?1:0;
       }
-      const preview=items.slice(0,4).map(it=>esc(it.model||'未命名')+(it.qty?' × '+mixNum(it.qty):'')).join('、')+(items.length>4?' 等 '+items.length+' 款':'');
+      const preview=items.slice(0,4).map(it=>esc(it.model||'未命名')+(it.qty?' × '+mixNum(it.qty):'')).join('、')+(items.length>4?' 等':'');
       const packing=quick?.[0]?.packingList;
-      const matchHint=packing?` · 合计 ${mixNum(items.reduce((n,it)=>n+it.cartons,0))} 箱 / ${mixNum(items.reduce((n,it)=>n+it.qty,0))} 台 · 已按原单逐行填入箱规和单箱毛重${allowanceMm(el)?'，若为实测外尺寸请关闭补偿':''}`:matchedCount?` · 其中 ${matchedCount} 款已自动匹配外箱尺寸`:' · 未匹配到库内箱规，请补填外箱尺寸';
+      const matchHint=packing?` · 合计 ${mixNum(items.reduce((n,it)=>n+it.cartons,0))} 箱 / ${mixNum(items.reduce((n,it)=>n+it.qty,0))} 件 · 已按原单逐行填入箱规和单箱毛重${allowanceMm(el)?'，若为实测外尺寸请关闭补偿':''}`:matchedCount?` · 其中 ${matchedCount} 款已自动匹配外箱尺寸`:' · 未匹配到库内箱规，请补填外箱尺寸';
       const sec=` · ${quick?'本机':'云端'} ${((performance.now()-started)/1000).toFixed(2)} 秒 · 请核对型号和数量`;
       setPasteStatus('ok',`<img class="ot-paste-thumb" src="${dataUrl}" alt="">已自动填入 <b>${items.length}</b> ${packing?'行':'款'}（${preview}）${matchHint}${sec}`,true);
+      if(drafts.size&&library.stageModels){
+        draft.textContent='预填 '+drafts.size+' 个库外型号到型号信息';
+        draft.hidden=false;
+        draft.onclick=()=>{switchTab(2);library.stageModels([...drafts.values()]);draft.hidden=true;};
+      }
       if(quick&&!packing){lastImage=file;retry.hidden=false;}
     }catch(err){
       if(!stale())setPasteStatus('err',esc(err?.message||'截图识别失败，请重试。'),false);
@@ -2056,9 +2094,9 @@ function singleFreight(el,options,choice){
     },
     fillItem(it){
       markEntered();
-      const hit=it.packingList?null:matchFreightOption(it.model,options);
+      const hit=it.packingList||it.unlisted?null:matchFreightOption(it.model,options);
       setFreightModel(el.querySelector('[role=combobox]'),hit?hit[0]:(it.model||''),it.packingList);
-      if(hit)fillCarton(el,hit[1]);
+      fillCarton(el,hit?.[1]);
       applyOcrNumbers(el,it,!!hit);
       run();
       return !!hit;
