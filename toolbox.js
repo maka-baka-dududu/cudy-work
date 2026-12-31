@@ -910,9 +910,8 @@ function mixResults(out,input,v,merge,activeFleet,loose){
     const bin=p.bins[k];
     const boards=p.plans.reduce((a,r)=>a+(r?.positions||0),0);
     out.querySelector('[data-highlight]').innerHTML=`<div class="ot-hero"><div><span>${auto?(p===best?'推荐方案':'当前方案'):'指定柜型'} · ${mode}</span><strong>${esc(p.name)} × ${mixNum(p.bins.length)} 柜</strong></div><div><span>总体积</span><strong>${p.cbm.toFixed(2)} CBM</strong></div><div><span>整单合计</span><strong>${mixNum(after)} 箱${p.loose?'':' · '+mixNum(boards)+' 板'}</strong></div></div>
-      <div class="ot-actions"><button data-show-map>查看装柜图 ↓</button><button data-edit-lines>返回修改货物</button></div>
+      <div class="ot-actions"><button data-show-map>查看装柜图 ↓</button><button type="button" data-edit-lines>修改装柜参数</button></div>
       <small>${p.weighed?'已按填写重量试排':'重量未填全，请复核载重'}${groups.length?' · 含混箱，见下方尾箱分配，请先试装':''} · 导出文件可离线打开、打印或另存为 PDF</small>`;
-    out.querySelector('[data-edit-lines]').onclick=()=>out.parentElement.querySelector('.ot-mix-bar').scrollIntoView({block:'start'});
     out.querySelector('[data-show-map]').onclick=()=>{
       const map=panel.querySelector('details');
       map.open=true;
@@ -1105,6 +1104,7 @@ function mixedFreight(el,options,single,choice){
   const numeric=(k,label,value,ph)=>`<label>${boxLabel(k,label)}<input type="number" name="${k}" value="${esc(value)}" min="0" step="any" placeholder="${ph||(['kg','tare','cap','looseCap','looseLimit','rx','ry','rz'].includes(k)||k.startsWith('inner')?'选填':'必填')}"></label>`;
   const orientInit=initial('looseOrient')||'flat';
   el.innerHTML=`<div data-result aria-live="polite"></div>
+    <div data-mix-editor>
     <div class="ot-mix-bar">
       <span class="ot-caption">型号选填，留空按 A、B、C 排列 · 回车下一项，Shift + 回车上一项</span>
       <label class="ot-toggle-label"><input type="checkbox" data-merge><span class="ot-toggle-track" aria-hidden="true"></span><span>允许尾箱合并</span></label>
@@ -1128,7 +1128,7 @@ function mixedFreight(el,options,single,choice){
         <small>单独填写的限层优先于全局限层。</small>
       </div>
     </div>
-    <div class="ot-solve-bar"><button class="primary" data-solve>计算混装方案 ↑</button><small>未考虑加固、重心、叉车间隙和纸箱抗压，出货前请复核柜型与承重。</small></div>`;
+    <div class="ot-solve-bar"><button class="primary" data-solve>计算混装方案 ↑</button><small>未考虑加固、重心、叉车间隙和纸箱抗压，出货前请复核柜型与承重。</small></div></div>`;
   const lines=el.querySelector('[data-lines]'),out=el.querySelector('[data-result]'),plus=el.querySelector('[data-plus]');
   const merge=el.querySelector('[data-merge]');
   function read(node){
@@ -1144,7 +1144,21 @@ function mixedFreight(el,options,single,choice){
     reset();
   };
   let seq=0;
+  const editor=el.querySelector('[data-mix-editor]');
+  const root=el.closest('[data-box-unit]');
+  function showReport(visible){
+    editor.hidden=visible;
+    if(!el.hidden)freightControls(root,false,visible);
+  }
+  out.addEventListener('click',e=>{
+    if(!e.target.closest('[data-edit-lines]'))return;
+    reset();
+    const start=root.querySelector('.ot-load-choices');
+    start.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+    start.scrollIntoView({block:'start'});
+  });
   function reset(){
+    showReport(false);
     out.replaceChildren();
     el.querySelectorAll('[aria-invalid=true]').forEach(x=>x.removeAttribute('aria-invalid'));
     el.querySelectorAll('[data-field-error]').forEach(x=>x.remove());
@@ -1230,6 +1244,10 @@ function mixedFreight(el,options,single,choice){
         return r;
       });
       mixResults(out,rows,v,merge.checked,choice.specs,loose);
+      if(out.querySelector('[data-edit-lines]')){
+        showReport(true);
+        if(scroll)out.querySelector('[data-edit-lines]').focus({preventScroll:true});
+      }
       if(scroll)out.scrollIntoView({block:'start'});
     }catch(e){
       const msg=el.ownerDocument.createElement('small');
@@ -1411,6 +1429,12 @@ function freightLibrary(host,store,options){
   }
   void load();
 }
+function freightControls(el,library,report){
+  for(const selector of ['.ot-allowance','.ot-load-choices','.ot-input-kind h3'])
+    el.querySelector(selector).hidden=library||report;
+  el.querySelector('.ot-box-units').hidden=report;
+  el.querySelector('[data-library-state]').hidden=report;
+}
 function freight(el,products,store){
   const options=cartonOptions(products).slice();
   el.dataset.boxUnit='cm';
@@ -1435,9 +1459,7 @@ function freight(el,products,store){
   if(store)freightLibrary(library,store,options);
   buttons.forEach((b,i)=>b.onclick=()=>{
     single.hidden=i!==0;mixed.hidden=i!==1;library.hidden=i!==2;
-    el.querySelector('.ot-allowance').hidden=i===2;
-    el.querySelector('.ot-load-choices').hidden=i===2;
-    el.querySelector('.ot-input-kind h3').hidden=i===2;
+    freightControls(el,i===2,i===1&&!!mixed.querySelector('[data-mix-editor][hidden]'));
     buttons.forEach((btn,j)=>btn.setAttribute('aria-pressed',i===j));
     if(i===1&&!mixed.hasChildNodes())mixedFreight(mixed,options,single,choice);
   });
