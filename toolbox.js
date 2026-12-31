@@ -1560,7 +1560,7 @@ function compressPastedImage(blob){
     const img=new Image();
     img.onload=()=>{
       try{
-        const maxSide=1024;
+        const maxSide=800;
         let w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
         if(!w||!h)throw Error('无法读取截图尺寸');
         if(Math.max(w,h)>maxSide){
@@ -1573,13 +1573,41 @@ function compressPastedImage(blob){
         ctx.fillStyle='#ffffff';
         ctx.fillRect(0,0,w,h);
         ctx.drawImage(img,0,0,w,h);
-        resolve(canvas.toDataURL('image/jpeg',0.78));
+        resolve(canvas.toDataURL('image/jpeg',0.72));
       }catch(err){reject(err);}
       finally{URL.revokeObjectURL(url);}
     };
     img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('无法解析剪贴板图片'));};
     img.src=url;
   });
+}
+function parsePastedFreightText(text){
+  const lines=String(text||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  if(!lines.length)return [];
+  const items=[];
+  for(const line of lines){
+    if(/^(?:型号|model|sku|item|product|品名|序号|no\.?|合计|总计|total)\b/i.test(line)&&!/\d{2,}/.test(line))continue;
+    const cols=line.split(/\t+/).map(s=>s.trim()).filter(Boolean);
+    let model='',qty=null;
+    if(cols.length>=2){
+      for(const c of cols){
+        if(!model&&/[A-Za-z]/.test(c)&&!/^(?:pcs|台|箱|ctn|set|unit|ea|usd|rmb|cny)$/i.test(c))model=c;
+        else if(qty===null){
+          const m=c.match(/^(\d[\d,]*)\s*(?:pcs|台|套|个|ea|units?)?$/i);
+          if(m){const n=Number(m[1].replace(/,/g,''));if(Number.isSafeInteger(n)&&n>0&&n<=1e9)qty=n;}
+        }
+      }
+    }else{
+      const m=line.match(/([A-Za-z][A-Za-z0-9\-_.\/]{1,30}(?:\s+(?:v?\d+(?:\.\d+)?|pro|plus|outdoor|odu|eu|us))?)\s*(?:[*×xX:：,\s]+)\s*(\d[\d,]*)\s*(?:pcs|台|套|个|units?)?/i);
+      if(m){
+        model=m[1].trim();
+        const n=Number(m[2].replace(/,/g,''));
+        if(Number.isSafeInteger(n)&&n>0&&n<=1e9)qty=n;
+      }
+    }
+    if(model&&qty>0)items.push({model,qty});
+  }
+  return items.slice(0,20);
 }
 function freightControls(el,library,report){
   for(const selector of ['.ot-allowance','.ot-load-choices','.ot-input-kind h3','.ot-paste-bar'])
@@ -1596,7 +1624,7 @@ function freight(el,products,store){
       <button type="button" data-unit-choice="mm" aria-pressed="false">毫米 mm</button>
     </div></div>
     <div class="ot-paste-bar" data-paste-bar data-state="idle" aria-live="polite">
-      <span data-paste-text>截图后直接 <b>⌘V / Ctrl+V</b> 粘贴到本页（或拖入截图），自动识别型号与数量并填入</span>
+      <span data-paste-text>直接 <b>⌘V / Ctrl+V</b> 粘贴表格文字（秒填）或截图（或拖入截图），自动识别型号与数量</span>
       <button type="button" class="ot-ghost-btn" data-paste-undo hidden>撤销填入</button>
     </div>
     <div class="ot-allowance">
@@ -1665,7 +1693,8 @@ function freight(el,products,store){
       }
       const preview=items.slice(0,4).map(it=>esc(it.model||'未命名')+(it.qty?' × '+mixNum(it.qty):'')).join('、')+(items.length>4?' 等 '+items.length+' 款':'');
       const matchHint=matchedCount?` · 其中 ${matchedCount} 款已自动匹配外箱尺寸`:' · 未匹配到库内箱规，请补填外箱尺寸';
-      setPasteStatus('ok',`<img class="ot-paste-thumb" src="${dataUrl}" alt="">已自动填入 <b>${items.length}</b> 款（${preview}）${matchHint}`,true);
+      const sec=res?.ms?`（${(res.ms/1000).toFixed(1)}s）`:'';
+      setPasteStatus('ok',`<img class="ot-paste-thumb" src="${dataUrl}" alt="">已自动填入 <b>${items.length}</b> 款（${preview}）${matchHint}${sec}`,true);
     }catch(err){
       setPasteStatus('err',esc(err?.message||'截图识别失败，请重试。'),false);
     }finally{
@@ -1677,11 +1706,32 @@ function freight(el,products,store){
     if(!el.offsetParent||!library.hidden)return;
     const list=Array.from(e.clipboardData?.items||[]);
     const imgItem=list.find(it=>it.kind==='file'&&it.type.startsWith('image/'));
-    if(!imgItem)return;
-    const file=imgItem.getAsFile();
-    if(!file)return;
+    if(imgItem){
+      const file=imgItem.getAsFile();
+      if(!file)return;
+      e.preventDefault();
+      void handleImageFile(file);
+      return;
+    }
+    const text=e.clipboardData?.getData('text/plain')||'';
+    const inField=e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+    if(!text||(inField&&!text.includes('\n')&&!text.includes('\t')))return;
+    const items=parsePastedFreightText(text);
+    if(!items.length)return;
     e.preventDefault();
-    void handleImageFile(file);
+    const curTab=!mixed.hidden?1:0;
+    lastSnap={tab:curTab,data:curTab===1&&mixedApi?mixedApi.snapshot():singleApi.snapshot()};
+    let matchedCount=0;
+    if(items.length>=2||curTab===1){
+      switchTab(1);
+      matchedCount=mixedApi.fillItems(items);
+    }else{
+      switchTab(0);
+      matchedCount=singleApi.fillItem(items[0])?1:0;
+    }
+    const preview=items.slice(0,4).map(it=>esc(it.model)+' × '+mixNum(it.qty)).join('、')+(items.length>4?' 等 '+items.length+' 款':'');
+    const matchHint=matchedCount?` · 其中 ${matchedCount} 款已自动匹配外箱尺寸`:' · 未匹配到库内箱规，请补填外箱尺寸';
+    setPasteStatus('ok',`已秒填 <b>${items.length}</b> 款（${preview}）${matchHint}`,true);
   };
   document.addEventListener('paste',onPaste);
   el.addEventListener('dragover',e=>{
