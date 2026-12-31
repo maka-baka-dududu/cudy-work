@@ -277,12 +277,12 @@ function cartonDescription(v){
   return '外箱 '+[v.w,v.h,v.z].join(' × ')+' mm'+(v.allowance?' · '+allowanceNote(v.allowance):'');
 }
 function factoryActions(label){
-  return `<div class="ot-print-actions"><button type="button" data-pdf>导出 PDF · ${esc(label)}</button><button type="button" data-factory>下载离线图</button><small>在打印窗口选择“另存为 PDF”</small></div>`;
+  return `<div class="ot-print-actions"><button type="button" data-pdf>导出 PDF · ${esc(label)}</button><small>在打印窗口选择“另存为 PDF”</small></div>`;
 }
 function mapAxis(){
   return '<div class="ot-axis"><b>左 · 柜头</b><span>俯视图　从柜头往柜门装 →</span><b>右 · 柜门</b></div>';
 }
-function factoryFile(plan,mode,summary,pages,printNow){
+function factoryFile(plan,mode,summary,pages){
   const date=new Date().toLocaleDateString('zh-CN');
   const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>工厂装柜图 · ${esc(plan.name)}</title>
   <style>
@@ -310,19 +310,17 @@ function factoryFile(plan,mode,summary,pages,printNow){
   <h1>${esc(plan.name)}　${title}</h1><b>${esc(summary)}</b>
   <p>柜内长 × 宽 × 高　${plan.L} × ${plan.B} × ${plan.Z} mm　门高 ${plan.door} mm</p>
   ${body}<footer>试排参考 · 装柜前请核对实测外箱、柜门间隙、承重、重心、堆码抗压和加固方案。</footer></section>`).join('')}<button onclick="window.print()">打印 / 另存为 PDF</button></body></html>`;
-  if(printNow){
-    const preview=window.open('','_blank');
-    if(preview){
-      preview.opener=null;
-      preview.document.open();
-      preview.document.write(html);
-      preview.document.close();
-      preview.focus();
-      preview.print();
-      return;
-    }
-    window.alert('浏览器阻止了打印窗口。将下载离线图，请打开后点击底部的打印按钮。');
+  const preview=window.open('','_blank');
+  if(preview){
+    preview.opener=null;
+    preview.document.open();
+    preview.document.write(html);
+    preview.document.close();
+    preview.focus();
+    preview.print();
+    return;
   }
+  window.alert('浏览器阻止了打印窗口。将下载离线图，请打开后点击底部的打印按钮。');
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
   a.download='工厂装柜图-'+mode+'-'+plan.name.replace(/[^a-z0-9一-龥_-]/gi,'_')+'.html';
@@ -380,16 +378,16 @@ function cabinet(el,v,p,activeFleet,loose){
   if(expanded){fold.open=true;draw();}
   diagrams.querySelectorAll('[data-plan]').forEach(group=>{
     const selected=plans[+group.dataset.plan];
-    group.querySelectorAll('button').forEach(btn=>btn.onclick=()=>exportPlan(selected,btn.hasAttribute('data-pdf')));
+    group.querySelector('[data-pdf]').onclick=()=>exportPlan(selected);
   });
-  function exportPlan(selected,printNow){
+  function exportPlan(selected){
     const model=singleHost.querySelector('input[type=search]').value.trim()||'A';
     const info=loose?v.pcs+' 台/箱 · '+selected.orientLabel+(v.qty%v.pcs?' · 末箱 '+v.qty%v.pcs+' 台':''):p.summary;
     const pages=(selected.count>1?[false,true]:[false]).map(last=>({
       title:selected.count===1?'第 1 柜':last?'第 '+selected.count+' 柜（末柜）':selected.count===2?'第 1 柜':'第 1 至 '+(selected.count-1)+' 柜（每柜相同）',
       body:`<p>${esc(cartonDescription(v))} · ${esc(info)}</p>${floorView(selected,last)}<small>${weight}</small>`
     }));
-    factoryFile(selected,mode,model+' · 整单 '+mixNum(v.qty)+' 台 · '+amount+' · '+selected.count+' 柜 · '+cbm.toFixed(2)+' CBM',pages,printNow);
+    factoryFile(selected,mode,model+' · 整单 '+mixNum(v.qty)+' 台 · '+amount+' · '+selected.count+' 柜 · '+cbm.toFixed(2)+' CBM',pages);
   }
   el.querySelector('[data-copy-all]').onclick=e=>copy(e.currentTarget,[...notes,weight].join('\n'));
 }
@@ -911,13 +909,13 @@ function mixResults(out,input,v,merge,activeFleet,loose){
     const boards=p.plans.reduce((a,r)=>a+(r?.positions||0),0);
     out.querySelector('[data-highlight]').innerHTML=`<div class="ot-hero"><div><span>${auto?(p===best?'推荐方案':'当前方案'):'指定柜型'} · ${mode}</span><strong>${esc(p.name)} × ${mixNum(p.bins.length)} 柜</strong></div><div><span>总体积</span><strong>${p.cbm.toFixed(2)} CBM</strong></div><div><span>整单合计</span><strong>${mixNum(after)} 箱${p.loose?'':' · '+mixNum(boards)+' 板'}</strong></div></div>
       <div class="ot-actions"><button data-show-map>查看装柜图 ↓</button><button type="button" data-edit-lines>修改装柜参数</button></div>
-      <small>${p.weighed?'已按填写重量试排':'重量未填全，请复核载重'}${groups.length?' · 含混箱，见下方尾箱分配，请先试装':''} · 导出文件可离线打开、打印或另存为 PDF</small>`;
+      <small>${p.weighed?'已按填写重量试排':'重量未填全，请复核载重'}${groups.length?' · 含混箱，见下方尾箱分配，请先试装':''}</small>`;
     out.querySelector('[data-show-map]').onclick=()=>{
       const map=panel.querySelector('details');
       map.open=true;
       map.scrollIntoView({block:'start'});
     };
-    function exportMix(printNow){
+    function exportMix(){
       const pages=p.bins.map((b,j)=>{
         const sizes=rows.filter(r=>b.items.some(t=>t.i===r.index)).map(r=>modelCell(r)+'　'+[r.w,r.h,r.z].join(' × ')+' mm · '+r.pcs+' 台/箱').join('<br>');
         const mass=p.weighed?'约 '+b.kg.toFixed(1)+' kg':'重量未填全，请复核载重';
@@ -927,7 +925,7 @@ function mixResults(out,input,v,merge,activeFleet,loose){
           ${loose?'':' · 栈板 '+v.W+' × '+v.H+' × '+v.base+' mm'}${v.allowance?' · '+allowanceNote(v.allowance):''}</small>`};
       });
       if(groups.length)pages.push({title:'尾箱合并 · 请先试装',body:detail.map(d=>'<p>'+esc(d)+'</p>').join('')});
-      factoryFile(p,mode,'整单 '+mixNum(total)+' 台 · '+mixNum(after)+' 箱'+(loose?'':' · '+boards+' 板')+' · '+p.cbm.toFixed(2)+' CBM',pages,printNow);
+      factoryFile(p,mode,'整单 '+mixNum(total)+' 台 · '+mixNum(after)+' 箱'+(loose?'':' · '+boards+' 板')+' · '+p.cbm.toFixed(2)+' CBM',pages);
     };
     out.querySelectorAll('[data-idx]').forEach(b=>b.setAttribute('aria-pressed',results[b.dataset.idx]===p));
     const label=`${p.name} · ${p.loose?'散装':'带板'} · ${p.bins.length} 柜 · ${p.cbm.toFixed(2)} CBM`;
@@ -943,8 +941,7 @@ function mixResults(out,input,v,merge,activeFleet,loose){
     const fold=panel.querySelector('details'),host=fold.querySelector('[data-drawing]');
     fold.ontoggle=()=>{if(fold.open&&!host.firstChild){host.innerHTML=mixDrawing(p,bin,rows);highlightPallets(panel);}};
     if(expanded){fold.open=true;fold.ontoggle();}
-    panel.querySelector('[data-pdf]').onclick=()=>exportMix(true);
-    panel.querySelector('[data-factory]').onclick=()=>exportMix(false);
+    panel.querySelector('[data-pdf]').onclick=exportMix;
     panel.querySelector('select').onchange=e=>draw(p,+e.target.value);
     panel.querySelector('button.primary').onclick=e=>copy(e.currentTarget,[label,...extra,text,...p.bins.map((b,j)=>`第 ${j+1} 柜${p.weighed?' · '+b.kg.toFixed(1)+' kg':' · 重量待复核'}\n`+binManifest(p,b,rows)),groups.length?'合箱为尺寸试算，装运前请试装并核实重量。':''].join('\n'));
   }
