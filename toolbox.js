@@ -72,7 +72,7 @@ function looseCandidates(w,h,z,mode){
 function orientSummary(mode){
   return (orientOptions.find(o=>o[0]===mode)||orientOptions[0])[2];
 }
-function orientPickerHtml(selected='flat'){
+function orientPickerHtml(selected='any'){
   const val=orientOptions.some(o=>o[0]===selected)?selected:'flat';
   return `<div class="ot-orient-field"><span class="ot-field-title">摆放方向</span>
     <input type="hidden" name="looseOrient" value="${val}">
@@ -946,7 +946,7 @@ function mixResults(out,input,v,merge,activeFleet,loose){
     const boards=p.plans.reduce((a,r)=>a+(r?.positions||0),0);
     const directions=[...new Set(p.plans.filter(Boolean).map(t=>t.orientLabel))];
     const choiceNote=loose&&v.looseOrient==='any'?'自动选用'+(directions.length===1?directions[0]:'分型号摆放')+' · 首柜 '+mixNum(p.bins[0].items.reduce((n,t)=>n+t.boxes,0))+' 箱 · ':'';
-    out.querySelector('[data-highlight]').innerHTML=`<div class="ot-hero"><div><span>${auto?(p===best?'推荐方案':'当前方案'):'指定柜型'} · ${mode}</span><strong>${esc(p.name)} × ${mixNum(p.bins.length)} 柜</strong></div><div><span>总体积</span><strong>${p.cbm.toFixed(2)} CBM</strong></div><div><span>整单合计</span><strong>${mixNum(after)} 箱${p.loose?'':' · '+mixNum(boards)+' 板'}</strong></div></div>
+    out.querySelector('[data-highlight]').innerHTML=`<div class="ot-hero"><div><span>${auto?(p===best?'推荐方案':'当前方案'):'指定柜型'} · ${mode} · 理论试排</span><strong>${esc(p.name)} × ${mixNum(p.bins.length)} 柜</strong></div><div><span>总体积</span><strong>${p.cbm.toFixed(2)} CBM</strong></div><div><span>整单合计</span><strong>${mixNum(after)} 箱${p.loose?'':' · '+mixNum(boards)+' 板'}</strong></div></div>
       <div class="ot-actions"><button data-show-map>查看装柜图 ↓</button><button type="button" data-edit-lines>修改装柜参数</button></div>
       <small>${choiceNote}${p.weighed?'已按填写重量试排':'重量未填全，请复核载重'}${groups.length?' · 含混箱，见下方尾箱分配，请先试装':''}</small>`;
     out.querySelector('[data-show-map]').onclick=()=>{
@@ -1138,7 +1138,7 @@ function palletProblem(v){
 function mixedFreight(el,options,single,choice){
   const initial=k=>single.querySelector('[name='+k+']')?.value??'';
   const numeric=(k,label,value,ph)=>`<label>${boxLabel(k,label)}<input type="number" name="${k}" value="${esc(value)}" min="0" step="any" placeholder="${ph||(['kg','tare','cap','looseCap','looseLimit','rx','ry','rz'].includes(k)||k.startsWith('inner')?'选填':'必填')}"></label>`;
-  const orientInit=initial('looseOrient')||'flat';
+  const orientInit=initial('looseOrient')||'any';
   el.innerHTML=`<div data-result aria-live="polite"></div>
     <div data-mix-editor>
     <div class="ot-mix-bar">
@@ -1155,7 +1155,7 @@ function mixedFreight(el,options,single,choice){
         <small>含板限高包括空板高度。每款的栈板限层可在上方单独填写。</small>
       </div>
       <div class="ot-pane" data-ppane="loose" data-mix-loose hidden>
-        <div class="ot-panel-head ot-optional"><b>散货设置 <em>选填</em></b><span>没有特殊要求？这里可以全部留空。默认正放，按柜内高度堆放。</span></div>
+        <div class="ot-panel-head ot-optional"><b>散货设置 <em>选填</em></b><span>没有特殊要求？这里可以全部留空。默认自动最优，允许侧放和立放。仅限正放的货物请选择「正放」。</span></div>
         <div class="ot-loose-row">
           ${numeric('looseLimit','散装限高 mm',initial('looseLimit'),'选填 · 按柜内高')}
           ${numeric('looseCap','全局散装限层',initial('looseCap'),'选填 · 不限 / 按各行')}
@@ -1480,9 +1480,9 @@ function freight(el,products,store){
       <button type="button" data-unit-choice="mm" aria-pressed="false">毫米 mm</button>
     </div></div>
     <div class="ot-allowance">
-      <label class="ot-toggle-label"><input type="checkbox" data-allowance-on><span class="ot-toggle-track" aria-hidden="true"></span>外箱尺寸补偿</label>
-      <label class="ot-allowance-value">长、宽、高各加<input type="number" name="cartonAdd" min="0" step="0.1" value="0.5" disabled aria-describedby="ot-allowance-note"><span data-box-label>cm</span></label>
-      <span id="ot-allowance-note">使用折线尺寸时开启，实测外尺寸无需补偿。</span>
+      <label class="ot-toggle-label"><input type="checkbox" checked data-allowance-on><span class="ot-toggle-track" aria-hidden="true"></span>外箱尺寸补偿</label>
+      <label class="ot-allowance-value">长、宽、高各加<input type="number" name="cartonAdd" min="0" step="0.1" value="0.5" aria-describedby="ot-allowance-note"><span data-box-label>cm</span></label>
+      <span id="ot-allowance-note">默认按折线尺寸补偿。已填实测外尺寸时请关闭。</span>
       <small class="ot-fail" data-allowance-error role="alert"></small>
     </div>
     <small class="ot-fail" data-unit-alert role="alert"></small><small data-library-state role="status"></small><div data-single></div><div data-mixed hidden></div><div data-library hidden></div>`;
@@ -1519,12 +1519,12 @@ function singleFreight(el,options,choice){
           <div data-height aria-live="polite"></div>
         </div>
         <div class="ot-pane" data-ppane="loose" data-single-loose hidden>
-          <div class="ot-panel-head ot-optional"><b>散货设置 <em>选填</em></b><span>没有特殊要求？这里可以全部留空。默认正放，按柜内高度堆放。</span></div>
+          <div class="ot-panel-head ot-optional"><b>散货设置 <em>选填</em></b><span>没有特殊要求？这里可以全部留空。默认自动最优，允许侧放和立放。仅限正放的货物请选择「正放」。</span></div>
           <div class="ot-loose-row">
             <label>散装限高 mm<input type="number" name="looseLimit" min="0" step="1" value="" placeholder="选填 · 按柜内高"></label>
             <label>散装限层<input type="number" name="looseCap" min="0" step="1" value="" placeholder="选填 · 不限"></label>
           </div>
-          ${orientPickerHtml('flat')}
+          ${orientPickerHtml()}
 
         </div>
       </div>

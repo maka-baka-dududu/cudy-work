@@ -549,7 +549,7 @@ dialog:has(.odm-tools){padding:14px}
 .ot-floor>.ot-zoom{display:block}
 
 /* Keep optional settings subdued until a limit or a non-default orientation is set. */
-.ot-pane[data-ppane="loose"]:has([data-orient="flat"][aria-pressed="true"]):not(:has(.ot-loose-row input:not(:placeholder-shown))){
+.ot-pane[data-ppane="loose"]:has([data-orient="any"][aria-pressed="true"]):not(:has(.ot-loose-row input:not(:placeholder-shown))){
   background:#fcfcfd;
   & .ot-optional{background:#f5f6f8;border-left-color:#d6dae0}
   & .ot-optional :is(b,span),& .ot-loose-row label,& .ot-field-title{color:#69727e!important;font-weight:500}
