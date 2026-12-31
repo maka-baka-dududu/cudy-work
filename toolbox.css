@@ -543,3 +543,16 @@ dialog:has(.odm-tools){padding:14px}
 .ot-zoom text{font-weight:700}
 @media(max-width:740px){.ot-zoom svg{min-width:680px}.ot-axis span{order:3;width:100%;text-align:center}.ot-axis span:after{content:"（左右滑动查看）"}.ot-print-actions button{width:100%}}
 .ot-floor>.ot-zoom{display:block}
+
+/* Keep optional settings subdued until a limit or a non-default orientation is set. */
+.ot-pane[data-ppane="loose"]:has([data-orient="flat"][aria-pressed="true"]):not(:has(.ot-loose-row input:not(:placeholder-shown))){
+  background:#f8f9fb;
+  & .ot-optional{background:#edf0f4;border-left-color:#99a3b0}
+  & .ot-optional :is(b,span),& .ot-loose-row label,& .ot-field-title{color:#566171!important}
+  & .ot-optional em,& .ot-pills button[aria-pressed="true"]{background:#647080;border-color:#647080;box-shadow:none}
+  & .ot-loose-row input:not(:focus):not([aria-invalid="true"]){border-color:#cbd2da;background:#fff}
+  :root[data-mode="dark"] &{background:#1b212a}
+  :root[data-mode="dark"] & .ot-optional{background:#2b333e}
+  :root[data-mode="dark"] & :is(.ot-optional b,.ot-optional span,.ot-loose-row label,.ot-field-title){color:#bfc8d4!important}
+  :root[data-mode="dark"] & .ot-loose-row input:not(:focus):not([aria-invalid="true"]){background:#161c25;border-color:#485364}
+}
