@@ -1104,8 +1104,7 @@ function mixedFreight(el,options,single,choice){
   const initial=k=>single.querySelector('[name='+k+']')?.value??'';
   const numeric=(k,label,value,ph)=>`<label>${boxLabel(k,label)}<input type="number" name="${k}" value="${esc(value)}" min="0" step="any" placeholder="${ph||(['kg','tare','cap','looseCap','looseLimit','rx','ry','rz'].includes(k)||k.startsWith('inner')?'选填':'必填')}"></label>`;
   const orientInit=initial('looseOrient')||'flat';
-  el.innerHTML=`    <div class="ot-solve-bar"><button class="primary" data-solve>计算混装方案</button><small>未考虑加固、重心、叉车间隙和纸箱抗压，出货前请复核柜型与承重。</small></div>
-    <div data-result aria-live="polite"></div>
+  el.innerHTML=`<div data-result aria-live="polite"></div>
     <div class="ot-mix-bar">
       <span class="ot-caption">型号选填，留空按 A、B、C 排列 · 回车下一项，Shift + 回车上一项</span>
       <label class="ot-toggle-label"><input type="checkbox" data-merge><span class="ot-toggle-track" aria-hidden="true"></span><span>允许尾箱合并</span></label>
@@ -1129,7 +1128,7 @@ function mixedFreight(el,options,single,choice){
         <small>单独填写的限层优先于全局限层。</small>
       </div>
     </div>
-    <button class="primary" data-solve-end>计算混装方案 ↑</button>`;
+    <div class="ot-solve-bar"><button class="primary" data-solve>计算混装方案 ↑</button><small>未考虑加固、重心、叉车间隙和纸箱抗压，出货前请复核柜型与承重。</small></div>`;
   const lines=el.querySelector('[data-lines]'),out=el.querySelector('[data-result]'),plus=el.querySelector('[data-plus]');
   const merge=el.querySelector('[data-merge]');
   function read(node){
@@ -1137,8 +1136,6 @@ function mixedFreight(el,options,single,choice){
   }
   function updateChoice(){
     showLoadFields(el,choice.loose);
-    const label=choice.code==='auto'?'自动推荐':(choice.specs[0]?.[0]||'自定义');
-    el.querySelector('[data-solve]').textContent='计算混装方案 · '+(choice.loose?'散货':'栈板')+' / '+label;
   }
   wireOrientPicker(el.querySelector('[data-mix-loose]'),reset);
   merge.onchange=()=>{
@@ -1205,7 +1202,7 @@ function mixedFreight(el,options,single,choice){
     reset();updateChoice();
     if(solved&&!el.hidden&&!choice.error)solve(false);
   });
-  el.querySelector('[data-solve]').onclick=el.querySelector('[data-solve-end]').onclick=()=>solve(true);
+  el.querySelector('[data-solve]').onclick=()=>solve(true);
   function solve(scroll){
     reset();
     try{
@@ -1233,7 +1230,7 @@ function mixedFreight(el,options,single,choice){
         return r;
       });
       mixResults(out,rows,v,merge.checked,choice.specs,loose);
-      if(scroll)el.querySelector('.ot-solve-bar').scrollIntoView({block:'start'});
+      if(scroll)out.scrollIntoView({block:'start'});
     }catch(e){
       const msg=el.ownerDocument.createElement('small');
       msg.className='ot-fail';msg.setAttribute('role','alert');msg.textContent=e.message;
