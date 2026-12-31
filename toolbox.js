@@ -257,6 +257,9 @@ function floorView(c,last){
     <svg viewBox="0 0 ${L} ${B}" role="img" aria-label="${esc(c.name)} ${amount}${unit}装柜俯视图，右侧柜门"><rect width="100%" height="100%" fill="#dce3ec"/>${drawn}</svg>
     <small>柜头 ←　${loose?'数字为该位置的叠箱数':'数字为板号，橙色为尾板'}　→ 柜门</small>${profile}</div>`;
 }
+function cartonDescription(v){
+  return '外箱 '+[v.w,v.h,v.z].join(' × ')+' mm'+(v.allowance?' · '+allowanceNote(v.allowance):'');
+}
 function cabinet(el,v,p,activeFleet=fleet,detailMode='pallet',onPickDetail=null){
   const total=Math.ceil(v.qty/v.pcs),cbm=total*v.w*v.h*v.z/1e9;
   const looseRules=[
@@ -265,7 +268,7 @@ function cabinet(el,v,p,activeFleet=fleet,detailMode='pallet',onPickDetail=null)
     orientSummary(v.looseOrient)
   ].join(' · ');
   const looseSummary=`散装 ${total} 箱 · ${cbm.toFixed(2)} CBM${v.kg?' · '+(total*v.kg).toFixed(1)+' kg':''}（${looseRules}）`;
-  const notes=[looseSummary],looseLines=[`外箱 ${v.w} × ${v.h} × ${v.z} mm`,looseSummary],plans=[];
+  const notes=[looseSummary],looseLines=[cartonDescription(v),looseSummary],plans=[];
   const singleHost=el.closest('[data-single]');
   const diagrams=singleHost.querySelector('[data-diagrams]');
   const looseInfo=singleHost.querySelector('[data-loose-info]');
@@ -323,7 +326,7 @@ function cabinet(el,v,p,activeFleet=fleet,detailMode='pallet',onPickDetail=null)
   }
   fold.ontoggle=draw;
   if(expanded){fold.open=true;draw();}
-  el.querySelector('[data-copy-all]').onclick=e=>copy(e.currentTarget,[`外箱 ${v.w} × ${v.h} × ${v.z} mm`,p?.summary||'带板不可用',...notes,'估算值，需复核实际柜型、载重和堆码安全。'].join('\n'));
+  el.querySelector('[data-copy-all]').onclick=e=>copy(e.currentTarget,[cartonDescription(v),p?.summary||'带板不可用',...notes,'估算值，需复核实际柜型、载重和堆码安全。'].join('\n'));
 }
 function sketch(v,p,side,frameHeight){
   let {W,H,z,base}=v;
@@ -799,6 +802,7 @@ function mixResults(out,input,v,merge,activeFleet=fleet){
   const best=ranked[0];
   const total=input.reduce((s,r)=>s+r.qty,0);
   const unit=boxUnit(out);
+  const extra=v.allowance?[allowanceNote(v.allowance),...rows.map(r=>rowName(r.index,r.name)+' 外箱 '+[r.w,r.h,r.z].join(' × ')+' mm')]:[];
   const order=rows.map(r=>{
     const rem=r.original%r.pcs;
     return `<tr><th scope="row">${modelCell(r)}</th><td>${mixNum(r.original)}</td><td>${r.pcs}</td><td>${mixNum(Math.floor(r.original/r.pcs))}</td><td>${rem?rem+' 台 · '+(r.sent||r.mix?.id||'独立'):'—'}</td><td>${mixNum(Math.ceil(r.qty/r.pcs))}</td><td data-carton-mm="${[r.w,r.h,r.z].join(',')}">${[r.w,r.h,r.z].map(n=>displaySize(n,unit)).join(' × ')}</td></tr>`;
@@ -807,6 +811,7 @@ function mixResults(out,input,v,merge,activeFleet=fleet){
   const looseRules=[v.looseLimit>0?`限高 ${v.looseLimit} mm`:'按柜内高',v.looseCap>0?`默认限层 ${v.looseCap} 层`:'按各行限层',orientSummary(v.looseOrient)].join(' · ');
   out.innerHTML=`<div class="ot-report"><div data-highlight aria-live="polite"></div>
     <div class="ot-actions"><h3>装箱清单</h3><div class="ot-totals">${rows.length} 款　<b>${mixNum(total)}</b> 台　<b>${mixNum(after)}</b> 箱</div></div>
+    ${v.allowance?'<div class="ot-caption">'+allowanceNote(v.allowance)+'</div>':''}
     ${reportTable('装箱清单',['型号','订单台数','台 / 箱','整箱数','尾箱分配','实际箱数','外箱尺寸 <span data-box-label>'+unit+'</span>'],order)}
     <div class="ot-caption">${merge?'允许合箱':'各型号分箱'} · 原 ${before} 箱，节省 ${before-after} 箱　${esc(notes.join(' '))}</div>
     ${groups.length?`<details class="ot-fold"><summary>混箱分区 · ${groups.length} 箱</summary>${detail.map(d=>`<p>${esc(d)}</p>`).join('')}</details><small class="ot-warn">混箱计入所用外箱型号，放在标记板或列的顶层。重量按各整箱之和估算，出货前需试装并复核承重、防护和客户要求。</small>`:''}
@@ -834,13 +839,13 @@ function mixResults(out,input,v,merge,activeFleet=fleet){
     fold.ontoggle=()=>{if(fold.open&&!host.firstChild){host.innerHTML=mixDrawing(p,bin,rows);highlightPallets(panel);}};
     if(expanded){fold.open=true;fold.ontoggle();}
     panel.querySelector('select').onchange=e=>draw(p,+e.target.value);
-    panel.querySelector('button.primary').onclick=e=>copy(e.currentTarget,[label,text,...p.bins.map((b,j)=>`第 ${j+1} 柜${p.weighed?' · '+b.kg.toFixed(1)+' kg':' · 重量待复核'}\n`+binManifest(p,b,rows)),groups.length?'合箱为尺寸试算，装运前请试装并核实重量。':''].join('\n'));
+    panel.querySelector('button.primary').onclick=e=>copy(e.currentTarget,[label,...extra,text,...p.bins.map((b,j)=>`第 ${j+1} 柜${p.weighed?' · '+b.kg.toFixed(1)+' kg':' · 重量待复核'}\n`+binManifest(p,b,rows)),groups.length?'合箱为尺寸试算，装运前请试装并核实重量。':''].join('\n'));
   }
   out.querySelectorAll('[data-idx]').forEach(b=>b.onclick=()=>draw(results[b.dataset.idx],0));
   if(best)draw(best,0);
 }
 // Only carton and retail dimensions change display units. Plans and shared records use mm.
-const boxKeys=new Set(['w','h','z','rx','ry','rz','innerX','innerY','innerZ','lengthMm','widthMm','heightMm']);
+const boxKeys=new Set(['cartonAdd','w','h','z','rx','ry','rz','innerX','innerY','innerZ','lengthMm','widthMm','heightMm']);
 function boxUnit(el){return el.closest('[data-box-unit]').dataset.boxUnit;}
 function shiftDecimal(value,places){
   if(value==null||value==='')return '';
@@ -888,6 +893,7 @@ function wireBoxUnits(el){
       x.value=next;
     }
     el.dataset.boxUnit=unit;
+    el.querySelector('[name=cartonAdd]').step=unit==='cm'?'0.1':'1';
     buttons.forEach(b=>b.setAttribute('aria-pressed',b===button));
     refreshBoxLabels(el);
     el.querySelectorAll('[data-carton-mm]').forEach(cell=>{
@@ -896,6 +902,52 @@ function wireBoxUnits(el){
     el.dispatchEvent(new Event('boxunit'));
   };
   el.addEventListener('input',()=>{status.textContent='';});
+}
+// The allowance is the total increase per dimension, applied once to fresh plan inputs.
+function wireAllowance(root){
+  const toggle=root.querySelector('[data-allowance-on]');
+  const input=root.querySelector('[name=cartonAdd]');
+  const warning=root.querySelector('[data-allowance-error]');
+  function change(){
+    input.disabled=!toggle.checked;
+    if(input.disabled&&(!input.value||input.getAttribute('aria-invalid')==='true'))input.value=displaySize(5,boxUnit(root));
+    const mm=input.disabled?0:readNumber(input);
+    const invalid=!input.disabled&&(!input.value||!Number.isSafeInteger(mm)||mm<0||mm>20000);
+    input.setAttribute('aria-invalid',String(invalid));
+    warning.textContent=invalid?'补偿值请填非负数，精确到 1 mm（0.1 cm），且不能超过 20000 mm。':'';
+    root.dispatchEvent(new Event('allowancechange'));
+  }
+  toggle.onchange=change;
+  input.oninput=change;
+  input.onkeydown=e=>{
+    if(e.key!=='Enter'||e.isComposing||e.keyCode===229||input.getAttribute('aria-invalid')==='true')return;
+    e.preventDefault();
+    focusFreight(root.querySelector('[data-single]:not([hidden]) [name=qty], [data-mixed]:not([hidden]) [name=qty]'));
+  };
+}
+function allowanceMm(host){
+  const x=host.closest('[data-box-unit]').querySelector('[name=cartonAdd]');
+  return x.disabled?0:x.getAttribute('aria-invalid')==='true'?NaN:readNumber(x);
+}
+function previewAllowance(node){
+  const preview=node.querySelector('[data-effective-size]');
+  const mm=allowanceMm(node);
+  const dims=['w','h','z'].map(k=>readNumber(node.querySelector('[name='+k+']')));
+  preview.hidden=!(mm>0&&dims.every(n=>Number.isSafeInteger(n)&&n>0&&n+mm<=20000));
+  if(preview.hidden){preview.textContent='';return;}
+  const unit=boxUnit(node);
+  preview.textContent='试算外尺寸　'+dims.map(n=>displaySize(n+mm,unit)).join(' × ')+' '+unit;
+}
+function applyAllowance(node,values,mm,prefix){
+  if(!Number.isFinite(mm))throw Error('请先修正上方的外箱尺寸补偿值。');
+  if(!mm)return;
+  for(const [key,label] of [['w','箱长'],['h','箱宽'],['z','箱高']]){
+    values[key]+=mm;
+    if(values[key]>20000)badField(node.querySelector('[name='+key+']'),prefix+label+'补偿后不能超过 20000 mm');
+  }
+}
+function allowanceNote(mm){
+  return mm?'外箱长、宽、高各加 '+mm+' mm，已计入试算外尺寸。':'';
 }
 function fillCarton(el,d){
   for(const [i,key] of ['pcs','w','h','z','kg'].entries()){
@@ -1018,7 +1070,10 @@ function mixedFreight(el,options,single){
     el.querySelectorAll('[aria-invalid=true]').forEach(x=>x.removeAttribute('aria-invalid'));
     el.querySelectorAll('[data-field-error]').forEach(x=>x.remove());
   }
+  function previewRows(){for(const line of lines.children)previewAllowance(line);}
+  el.closest('[data-box-unit]').addEventListener('allowancechange',()=>{reset();previewRows();});
   el.closest('[data-box-unit]').addEventListener('boxunit',()=>{
+    previewRows();
     if(out.querySelector('[role=alert]'))reset();
   });
   function relabel(){
@@ -1035,6 +1090,7 @@ function mixedFreight(el,options,single){
     line.className='ot-mix-row';
     line.innerHTML=`<div class="ot-actions"><b></b><div class="ot-picker"><input role="combobox" aria-label="型号" aria-controls="${id}" aria-expanded="false" autocomplete="off" placeholder="搜索型号或手填名称"><div id="${id}" role="listbox" hidden></div></div><button type="button" class="ot-ghost-btn">移除</button></div>
       <div class="ot-mix-inputs">${[['qty','数量 / 台'],['pcs','台 / 箱'],['w','箱长 mm'],['h','箱宽 mm'],['z','箱高 mm'],['kg','箱重 kg'],['cap','板限层'],['looseCap','散限层']].map(([k,l])=>numeric(k,l,seed?initial(k):'')).join('')}</div>
+      <small data-effective-size hidden></small>
       <div class="ot-inner" ${merge.checked?'':'hidden'}>${[['rx','彩盒长'],['ry','彩盒宽'],['rz','彩盒高'],['innerX','外箱内长'],['innerY','外箱内宽'],['innerZ','外箱内高']].map(([k,l])=>numeric(k,l,'')).join('')}</div>`;
     lines.append(line);refreshBoxLabels(line);
     const search=line.querySelector('[role=combobox]');
@@ -1045,17 +1101,22 @@ function mixedFreight(el,options,single){
     if(seed)setRetail(options.find(o=>o[0]===search.value)?.[2]);
     const setPack=(d,size)=>{
       setRetail(size);
-      fillCarton(line,d);
+      fillCarton(line,d);previewAllowance(line);
       reset();
     };
     modelPicker(line,options,setPack,true);
     line.querySelector('button').onclick=()=>{line.remove();relabel();};
-    relabel();
+    relabel();previewAllowance(line);
     return search;
   }
   add(!!single.querySelector('[role=combobox]').value);add();
   plus.onclick=()=>add().focus();
-  el.addEventListener('input',e=>{if(e.target.tagName==='INPUT'){reset();updateSummary();}});
+  el.addEventListener('input',e=>{
+    if(e.target.tagName!=='INPUT')return;
+    const line=e.target.closest('.ot-mix-row');
+    if(line&&sizeInput(e.target))previewAllowance(line);
+    reset();updateSummary();
+  });
   updateSummary();
   el.querySelector('[data-solve]').onclick=()=>{
     reset();
@@ -1065,10 +1126,16 @@ function mixedFreight(el,options,single){
       const custom=customCtrl.read();
       if(custom.enabled&&custom.error)badField(el.querySelector('[data-c='+custom.field+']'),'自定义柜型 · '+custom.error);
       const activeFleet=custom.spec?[...fleet,custom.spec]:fleet;
+      v.allowance=allowanceMm(el);
+      if(!Number.isFinite(v.allowance)){
+        focusFreight(el.closest('[data-box-unit]').querySelector('[name=cartonAdd]'));
+        return;
+      }
       const rows=Array.from(lines.children,(line,i)=>{
         const r=read(line),prefix='第 '+(i+1)+' 行（'+ref(i)+'）· ';
         r.name=line.querySelector('[role=combobox]').value.trim()||ref(i);
         checkFields(line,r,['qty','pcs','w','h','z','kg','cap','looseCap'],prefix);
+        applyAllowance(line,r,v.allowance,prefix);
         if(merge.checked)checkFields(line,r,['rx','ry','rz','innerX','innerY','innerZ'],prefix);
         return r;
       });
@@ -1262,14 +1329,22 @@ function freight(el,products,store){
       <button type="button" data-unit-choice="cm" aria-pressed="true">厘米 cm</button>
       <button type="button" data-unit-choice="mm" aria-pressed="false">毫米 mm</button>
     </div></div>
+    <div class="ot-allowance">
+      <label class="ot-toggle-label"><input type="checkbox" data-allowance-on><span class="ot-toggle-track" aria-hidden="true"></span>外箱尺寸补偿</label>
+      <label class="ot-allowance-value">长、宽、高各加<input type="number" name="cartonAdd" min="0" step="0.1" value="0.5" disabled aria-describedby="ot-allowance-note"><span data-box-label>cm</span></label>
+      <span id="ot-allowance-note">按折线尺寸试算时开启，所有外箱统一加一次。已填实测外尺寸时请关闭。</span>
+      <small class="ot-fail" data-allowance-error role="alert"></small>
+    </div>
     <small class="ot-fail" data-unit-alert role="alert"></small><small data-library-state role="status"></small><div data-single></div><div data-mixed hidden></div><div data-library hidden></div>`;
   const single=el.querySelector('[data-single]'),mixed=el.querySelector('[data-mixed]'),library=el.querySelector('[data-library]'),buttons=el.querySelectorAll('.ot-mode button');
   wireBoxUnits(el);
+  wireAllowance(el);
   singleFreight(single,options);
   el.addEventListener('keydown',nextFreightField);
   if(store)freightLibrary(library,store,options);
   buttons.forEach((b,i)=>b.onclick=()=>{
     single.hidden=i!==0;mixed.hidden=i!==1;library.hidden=i!==2;
+    el.querySelector('.ot-allowance').hidden=i===2;
     buttons.forEach((btn,j)=>btn.setAttribute('aria-pressed',i===j));
     if(i===1&&!mixed.hasChildNodes())mixedFreight(mixed,options,single);
   });
@@ -1284,6 +1359,7 @@ function singleFreight(el,options){
         <div class="ot-panel-head"><b>货物与外箱</b><span>选型号带入箱规 · 回车下一项，Shift + 回车上一项</span></div>
         <div class="ot-picker"><input type="search" aria-label="从规格库搜索型号" autocomplete="off" role="combobox" aria-controls="ot-models" aria-expanded="false" aria-autocomplete="list" placeholder="搜索型号或品牌，自动带入箱规"><div id="ot-models" role="listbox" hidden></div></div>
         <div class="ot-fields">${renderFields(cargoFields)}</div>
+        <small data-effective-size hidden></small>
       </div>
       <div class="ot-panel ot-param-panel" data-single-params>
         <div class="ot-seg-tabs" role="tablist" aria-label="装柜参数分类">
@@ -1348,12 +1424,15 @@ function singleFreight(el,options){
   wireOrientPicker(el.querySelector('[data-single-loose]'),()=>run());
   function run(){
     el.querySelectorAll('[aria-invalid=true]').forEach(x=>x.removeAttribute('aria-invalid'));
+    previewAllowance(el);
     info.replaceChildren();
     looseInfo.replaceChildren();
     detailCard.hidden=false;
     try{
       const v=Object.fromEntries(Array.from(el.querySelectorAll('input[name]'),x=>[x.name,readNumber(x)]));
       checkFields(el,v,['qty','pcs','kg','w','h','z','cap','looseLimit','looseCap'],'单型号 · ');
+      v.allowance=allowanceMm(el);
+      applyAllowance(el,v,v.allowance,'单型号 · ');
       const custom=customCtrl.read();
       const activeFleet=custom.spec?[...fleet,custom.spec]:fleet;
       const lTag=[v.looseCap>0?`限${v.looseCap}层`:'',v.looseLimit>0?`${v.looseLimit}mm`:'',v.looseOrient!=='flat'?orientShort(v.looseOrient):''].filter(Boolean).join('/');
@@ -1391,11 +1470,12 @@ function singleFreight(el,options){
       info.innerHTML=`${reportTable('堆板明细',['类型','板数','箱/板','层数','含板高 mm'],(p.full?stackRow('满板',p.full,p.n*p.layers,p.layers):'')+(p.rest?stackRow('尾板',1,p.rest,p.tail):''))}
         <div class="ot-detail-foot"><small>每层最多 ${p.n} 箱${v.qty%v.pcs?' · 末箱 '+v.qty%v.pcs+' 台':''}${v.kg&&v.tare?' · 含板毛重 '+(Math.ceil(v.qty/v.pcs)*v.kg+(p.full+Number(!!p.rest))*v.tare).toFixed(1)+' kg':''}</small><button type="button" data-copy-pallet>复制栈板</button></div>`;
       out.querySelectorAll('.ot-switch button').forEach((btn,i)=>btn.onclick=()=>{tail=!!i;run();});
-      info.querySelector('[data-copy-pallet]').onclick=e=>copy(e.currentTarget,[p.summary,measured(v,p,false,false).details,...(both?[measured(v,p,false,true).details]:[])].join('\n'));
+      info.querySelector('[data-copy-pallet]').onclick=e=>copy(e.currentTarget,[cartonDescription(v),p.summary,measured(v,p,false,false).details,...(both?[measured(v,p,false,true).details]:[])].join('\n'));
       setDetail(detailMode);
     }catch(e){e.input?.setAttribute('aria-invalid','true');detailCard.hidden=true;heights.replaceChildren();el.querySelector('[data-diagrams]').replaceChildren();cabinets.textContent=out.textContent=e.message;}
   }
   el.closest('[data-box-unit]').addEventListener('boxunit',run);
+  el.closest('[data-box-unit]').addEventListener('allowancechange',run);
   const clearModel=modelPicker(el,options,d=>{
     fillCarton(el,d);
     run();
