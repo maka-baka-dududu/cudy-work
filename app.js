@@ -2571,7 +2571,7 @@
             <small>${esc(roleLabel)}</small>
           </div>
           <div class="ud-version" ${window.ODMReleases?'':'hidden'}>
-            <button class="ud-link-btn" title="查看更新记录" onclick="CudyApp.closeUserMenu();window.ODMReleases.show()">v${esc(window.ODMReleases?.feed.version || '2.3.0')}</button>
+            <button class="ud-link-btn" title="查看更新记录" onclick="CudyApp.closeUserMenu();window.ODMReleases.show()">v${esc(window.ODMReleases?.feed.version || '2.4.0')}</button>
           </div>
         </div>
         <div class="ud-section ud-theme-sec">
@@ -2649,7 +2649,7 @@
           </div>
         </div>
         <div class="sf-bottom">
-          <strong class="sf-version">ODM v${esc(window.ODMReleases?.feed.version||'2.3.0')}</strong>
+          <strong class="sf-version">ODM v${esc(window.ODMReleases?.feed.version||'2.4.0')}</strong>
           <span>© 2026 Cudy ODM Workspace · Designed &amp; Built by Louie</span>
           <span class="sf-status"><i></i>云端协同运行中 · ${guest ? '访客演示模式' : '团队成员模式'}</span>
         </div>
@@ -3305,7 +3305,7 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=53-051b3a5f';
+      script.src = './toolbox.js?v=54-eb434bf9';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);

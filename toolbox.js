@@ -276,6 +276,34 @@ function floorView(c,last){
 function cartonDescription(v){
   return '外箱 '+[v.w,v.h,v.z].join(' × ')+' mm'+(v.allowance?' · '+allowanceNote(v.allowance):'');
 }
+function factoryFile(plan,mode,summary,pages){
+  const date=new Date().toLocaleDateString('zh-CN');
+  const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>工厂装柜图 · ${esc(plan.name)}</title>
+  <style>
+  *{box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  body{margin:0 auto;max-width:1000px;background:#eef2f7;font:15px/1.5 system-ui,sans-serif;color:#173152}
+  section{padding:4%;background:white;margin:16px 0;overflow-wrap:anywhere}
+  h1{font-size:1.6em;margin:0 0 6px;border-bottom:3px solid #205bb6;padding-bottom:8px}
+  button{background:#1756b5;color:white;border:none;border-radius:8px;padding:12px 20px;margin:12px;cursor:pointer}
+  header,footer,small{display:block;color:#405773;margin:6px 0}
+  footer{border-top:1px solid #aac0d9;padding-top:6px}
+  svg{display:block;width:100%;max-height:27vh;background:#e4eaf2;border:1px solid #8394ac;border-right:5px double #455772;margin:5px 0}
+  .ot-floor span,.ot-code{margin:0 6px}.ot-code{padding:2px 5px}
+  table{border-collapse:collapse;width:100%;font-size:.94em;margin:10px 0}td,th{padding:4px;border:1px solid #c6d2e1;text-align:center}thead,tfoot{background:#eaf1fb}
+  tr,.ot-sheet,svg,footer{break-inside:avoid}
+  @page{size:A4 portrait;margin:12mm}
+  @media print{button{display:none}body{font-size:10pt;background:white}section{padding:0;margin:0}section+section{break-before:page}svg{max-height:65mm}}
+  </style><body><button onclick="window.print()">打印 / 另存为 PDF</button>
+  ${pages.map(({title,body})=>`<section><header>工厂装柜图　/　${mode}　/　${date}</header>
+  <h1>${esc(plan.name)}　${title}</h1><b>${esc(summary)}</b>
+  <p>柜内长 × 宽 × 高　${plan.L} × ${plan.B} × ${plan.Z} mm　门高 ${plan.door} mm</p>
+  ${body}<footer>试排参考 · 装柜前请核对实测外箱、柜门间隙、承重、重心、堆码抗压和加固方案。</footer></section>`).join('')}</body></html>`;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+  a.download='工厂装柜图-'+mode+'-'+plan.name.replace(/[^a-z0-9一-龥_-]/gi,'_')+'.html';
+  document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
 function cabinet(el,v,p,activeFleet,loose){
   const total=Math.ceil(v.qty/v.pcs),boards=p?p.full+Number(!!p.rest):0;
   const cbm=loose?total*v.w*v.h*v.z/1e9:p.cbm;
@@ -301,7 +329,7 @@ function cabinet(el,v,p,activeFleet,loose){
   }).join('');
   const weight=activeFleet[0][5]===0?'未设载重上限，请核对实际载重。':v.kg&&(loose||v.tare)?'已按填写的重量估算，出货前请核对实际载重。':v.kg?'未填空板重，暂未核算载重。':'未填箱重，暂未核算载重。';
   const amount=mixNum(total)+' 箱'+(loose?'':' · '+mixNum(boards)+' 板');
-  el.innerHTML=`<div class="ot-actions"><h3>${mode} · 实时结果</h3><button data-copy-all>复制方案</button></div>
+  el.innerHTML=`<div class="ot-actions"><h3>${mode} · 实时结果</h3><div>${best?'<button class="primary" data-factory>导出工厂装柜图</button> ':""}<button data-copy-all>复制方案</button></div></div>
     ${best?`<div class="ot-outcome"><div><span>${auto?'推荐柜型':'指定柜型'}</span><strong>${esc(best.name)} × ${mixNum(best.count)} 柜</strong></div><div><span>${amount}</span><strong>${cbm.toFixed(2)} CBM</strong></div></div>`:''}
     <div data-counts>${reportTable('柜型装载量',['柜型','每柜最多','末柜','需用'],rows)}</div>
     <small>${weight}</small>`;
@@ -325,6 +353,15 @@ function cabinet(el,v,p,activeFleet,loose){
   }
   fold.ontoggle=draw;
   if(expanded){fold.open=true;draw();}
+  if(best)el.querySelector('[data-factory]').onclick=()=>{
+    const model=singleHost.querySelector('input[type=search]').value.trim()||'A';
+    const info=loose?v.pcs+' 台/箱 · '+best.orientLabel+(v.qty%v.pcs?' · 末箱 '+v.qty%v.pcs+' 台':''):p.summary;
+    const pages=(best.count>1?[false,true]:[false]).map(last=>({
+      title:best.count===1?'第 1 柜':last?'第 '+best.count+' 柜（末柜）':best.count===2?'第 1 柜':'第 1 至 '+(best.count-1)+' 柜（每柜相同）',
+      body:`<p>${esc(cartonDescription(v))} · ${esc(info)}</p>${floorView(best,last)}<small>${weight}</small>`
+    }));
+    factoryFile(best,mode,model+' · 整单 '+mixNum(v.qty)+' 台 · '+amount+' · '+best.count+' 柜 · '+cbm.toFixed(2)+' CBM',pages);
+  };
   el.querySelector('[data-copy-all]').onclick=e=>copy(e.currentTarget,[...notes,weight].join('\n'));
 }
 function sketch(v,p,side,frameHeight){
@@ -748,15 +785,15 @@ function palletViews(panel,p,bin,rows,v){
   drawing.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(e);}};
   show(0);
 }
-function mixDrawing(plan,bin,rows){
+function mixDrawing(plan,bin,rows,printing=false){
   const {L,B,Z,loose}=plan;
   const shapes=bin.items.map((t,index)=>{
     const text=String.fromCharCode(65+t.i)+t.boxes+(t.mix?'·'+t.mix.id:'');
     const size=Math.min(L*.022,t.h*.55,1.45*t.w/text.length);
-    return `<g ${loose?'':`data-slot="${index}" tabindex="0" role="button" aria-label="查看 ${text} 堆码图"`}><title>${esc(rows[t.i].name)} · ${t.boxes} 箱 · ${t.qty} 台 · 高 ${t.height} mm</title><rect x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" stroke="white" stroke-width="${L*.0014}" fill="${mixColors[t.i]}"/><text x="${t.x+t.w/2}" y="${t.y+t.h/2}" dominant-baseline="central" text-anchor="middle" font-size="${size}" fill="#16294b">${text}</text></g>`;
+    return `<g ${loose||printing?'':`data-slot="${index}" tabindex="0" role="button" aria-label="查看 ${text} 堆码图"`}><title>${esc(rows[t.i].name)} · ${t.boxes} 箱 · ${t.qty} 台 · 高 ${t.height} mm</title><rect x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" stroke="white" stroke-width="${L*.0014}" fill="${mixColors[t.i]}"/><text x="${t.x+t.w/2}" y="${t.y+t.h/2}" dominant-baseline="central" text-anchor="middle" font-size="${size}" fill="#16294b">${text}</text></g>`;
   }).join('');
   const side=bin.items.slice().sort((a,b)=>b.height-a.height).map(t=>`<rect x="${t.x}" y="${Z-t.height}" width="${t.w}" height="${t.height}" stroke="#fff" stroke-width="${L*.0014}" fill="${mixColors[t.i]}"/>`).join('');
-  return `<div class="ot-mix-map"><div>俯视 · 左侧柜头，右侧柜门</div><svg viewBox="0 0 ${L} ${B}" role="img" aria-label="混装俯视图">${shapes}</svg><small>字母代表型号，数字为${loose?'该列':'该板'}箱数，灰色为空位。${loose?'':'点击任一栈板可查看码箱方式。'}</small><div>侧视 · 最高 ${Math.max(...bin.items.map(t=>t.height))} mm</div><svg viewBox="0 0 ${L} ${Z}" role="img" aria-label="混装侧视图">${side}</svg></div>`;
+  return `<div class="ot-mix-map"><div>俯视 · 左侧柜头，右侧柜门</div><svg viewBox="0 0 ${L} ${B}" role="img" aria-label="混装俯视图">${shapes}</svg><small>字母代表型号，数字为${loose?'该列':'该板'}箱数，灰色为空位。${loose||printing?'':'点击任一栈板可查看码箱方式。'}</small><div>侧视 · 最高 ${Math.max(...bin.items.map(t=>t.height))} mm</div><svg viewBox="0 0 ${L} ${Z}" role="img" aria-label="混装侧视图">${side}</svg></div>`;
 }
 function stackGroups(bin){
   const groups=[];
@@ -828,7 +865,22 @@ function mixResults(out,input,v,merge,activeFleet,loose){
   function draw(p,k){
     const bin=p.bins[k];
     const boards=p.plans.reduce((a,r)=>a+(r?.positions||0),0);
-    out.querySelector('[data-highlight]').innerHTML=`<div class="ot-hero"><div><span>${auto?(p===best?'推荐方案':'当前方案'):'指定柜型'} · ${mode}</span><strong>${esc(p.name)} × ${mixNum(p.bins.length)} 柜</strong></div><div><span>总体积</span><strong>${p.cbm.toFixed(2)} CBM</strong></div><div><span>整单合计</span><strong>${mixNum(after)} 箱${p.loose?'':' · '+mixNum(boards)+' 板'}</strong></div></div>`;
+    out.querySelector('[data-highlight]').innerHTML=`<div class="ot-hero"><div><span>${auto?(p===best?'推荐方案':'当前方案'):'指定柜型'} · ${mode}</span><strong>${esc(p.name)} × ${mixNum(p.bins.length)} 柜</strong></div><div><span>总体积</span><strong>${p.cbm.toFixed(2)} CBM</strong></div><div><span>整单合计</span><strong>${mixNum(after)} 箱${p.loose?'':' · '+mixNum(boards)+' 板'}</strong></div></div>
+      <div class="ot-actions"><button class="primary" data-factory>导出工厂装柜图 · 全部 ${p.bins.length} 柜</button><button data-edit-lines>返回修改货物</button></div>
+      <small>${p.weighed?'已按填写重量试排':'重量未填全，请复核载重'}${groups.length?' · 含混箱，见下方尾箱分配，请先试装':''} · 导出文件可离线打开、打印或另存为 PDF</small>`;
+    out.querySelector('[data-edit-lines]').onclick=()=>out.parentElement.querySelector('.ot-mix-bar').scrollIntoView({block:'start'});
+    out.querySelector('[data-factory]').onclick=()=>{
+      const pages=p.bins.map((b,j)=>{
+        const sizes=rows.filter(r=>b.items.some(t=>t.i===r.index)).map(r=>modelCell(r)+'　'+[r.w,r.h,r.z].join(' × ')+' mm · '+r.pcs+' 台/箱').join('<br>');
+        const mass=p.weighed?'约 '+b.kg.toFixed(1)+' kg':'重量未填全，请复核载重';
+        return {title:`第 ${j+1} 柜 / 共 ${p.bins.length} 柜`,
+          body:`${mixDrawing(p,b,rows,true)}${loadSheet(p,b,rows)}
+          <p>${sizes}</p><small>${mass} · ${p.payload?'载重上限 '+p.payload+' kg':'未设载重上限'}
+          ${loose?'':' · 栈板 '+v.W+' × '+v.H+' × '+v.base+' mm'}${v.allowance?' · '+allowanceNote(v.allowance):''}</small>`};
+      });
+      if(groups.length)pages.push({title:'尾箱合并 · 请先试装',body:detail.map(d=>'<p>'+esc(d)+'</p>').join('')});
+      factoryFile(p,mode,'整单 '+mixNum(total)+' 台 · '+mixNum(after)+' 箱'+(loose?'':' · '+boards+' 板')+' · '+p.cbm.toFixed(2)+' CBM',pages);
+    };
     out.querySelectorAll('[data-idx]').forEach(b=>b.setAttribute('aria-pressed',results[b.dataset.idx]===p));
     const label=`${p.name} · ${p.loose?'散装':'带板'} · ${p.bins.length} 柜 · ${p.cbm.toFixed(2)} CBM`;
     const weight=p.payload<=0?(bin.kg>0?`本柜约 ${bin.kg.toFixed(1)} kg · 未设载重上限`:'未设载重上限'):p.weighed?`本柜约 ${bin.kg.toFixed(1)} / ${p.payload} kg`:'重量未填全，仅按已知重量试排';
@@ -1001,7 +1053,9 @@ function mixedFreight(el,options,single,choice){
   const initial=k=>single.querySelector('[name='+k+']')?.value??'';
   const numeric=(k,label,value,ph)=>`<label>${boxLabel(k,label)}<input type="number" name="${k}" value="${esc(value)}" min="0" step="any" placeholder="${ph||(['kg','tare','cap','looseCap','looseLimit','rx','ry','rz'].includes(k)||k.startsWith('inner')?'选填':'必填')}"></label>`;
   const orientInit=initial('looseOrient')||'flat';
-  el.innerHTML=`<div class="ot-mix-bar">
+  el.innerHTML=`    <div class="ot-solve-bar"><button class="primary" data-solve>计算混装方案</button><small>未考虑加固、重心、叉车间隙和纸箱抗压，出货前请复核柜型与承重。</small></div>
+    <div data-result aria-live="polite"></div>
+    <div class="ot-mix-bar">
       <span class="ot-caption">型号选填，留空按 A、B、C 排列 · 回车下一项，Shift + 回车上一项</span>
       <label class="ot-toggle-label"><input type="checkbox" data-merge><span class="ot-toggle-track" aria-hidden="true"></span><span>允许尾箱合并</span></label>
     </div>
@@ -1015,7 +1069,7 @@ function mixedFreight(el,options,single,choice){
         <small>含板限高包括空板高度。每款的栈板限层可在上方单独填写。</small>
       </div>
       <div class="ot-pane" data-ppane="loose" data-mix-loose hidden>
-        <div class="ot-panel-head"><b>散货设置</b><span>留空按柜内高堆放</span></div>
+        <div class="ot-panel-head"><b>散货设置（选填）</b><span>可全部留空，默认正放、按柜内高度堆放</span></div>
         <div class="ot-loose-row">
           ${numeric('looseLimit','散装限高 mm',initial('looseLimit'),'按柜内高')}
           ${numeric('looseCap','全局散装限层',initial('looseCap'),'不限 / 按各行')}
@@ -1024,8 +1078,7 @@ function mixedFreight(el,options,single,choice){
         <small>单独填写的限层优先于全局限层。</small>
       </div>
     </div>
-    <div class="ot-solve-bar"><button class="primary" data-solve>计算混装方案</button><small>未考虑加固、重心、叉车间隙和纸箱抗压，出货前请复核柜型与承重。</small></div>
-    <div data-result aria-live="polite"></div>`;
+    <button class="primary" data-solve-end>计算混装方案 ↑</button>`;
   const lines=el.querySelector('[data-lines]'),out=el.querySelector('[data-result]'),plus=el.querySelector('[data-plus]');
   const merge=el.querySelector('[data-merge]');
   function read(node){
@@ -1101,7 +1154,7 @@ function mixedFreight(el,options,single,choice){
     reset();updateChoice();
     if(solved&&!el.hidden&&!choice.error)solve(false);
   });
-  el.querySelector('[data-solve]').onclick=()=>solve(true);
+  el.querySelector('[data-solve]').onclick=el.querySelector('[data-solve-end]').onclick=()=>solve(true);
   function solve(scroll){
     reset();
     try{
@@ -1129,11 +1182,12 @@ function mixedFreight(el,options,single,choice){
         return r;
       });
       mixResults(out,rows,v,merge.checked,choice.specs,loose);
-      if(scroll)out.scrollIntoView?.({block:"start"});
+      if(scroll)el.querySelector('.ot-solve-bar').scrollIntoView({block:'start'});
     }catch(e){
       const msg=el.ownerDocument.createElement('small');
       msg.className='ot-fail';msg.setAttribute('role','alert');msg.textContent=e.message;
       out.replaceChildren(msg);
+      if(!e.input&&scroll)msg.scrollIntoView({block:'center'});
       if(e.input&&scroll){
         if(e.input===choice.input){focusFreight(e.input);return;}
         e.input.setAttribute('aria-invalid','true');
@@ -1359,7 +1413,7 @@ function singleFreight(el,options,choice){
           <div data-height aria-live="polite"></div>
         </div>
         <div class="ot-pane" data-ppane="loose" data-single-loose hidden>
-          <div class="ot-panel-head"><b>散货设置</b><span>留空按柜内高堆放</span></div>
+          <div class="ot-panel-head"><b>散货设置（选填）</b><span>可全部留空，默认正放、按柜内高度堆放</span></div>
           <div class="ot-loose-row">
             <label>散装限高 mm<input type="number" name="looseLimit" min="0" step="1" value="" placeholder="按柜内高"></label>
             <label>散装限层<input type="number" name="looseCap" min="0" step="1" value="" placeholder="不限"></label>

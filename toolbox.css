@@ -519,3 +519,8 @@ dialog:has(.odm-tools){padding:14px}
  .ot-fleet-results span{font-size:11px}
  .ot-solve-bar [data-solve]{width:100%}
 }
+[data-mixed] .ot-solve-bar,[data-mixed] .ot-mix-bar{scroll-margin-top:16px}
+[data-mixed] .ot-report{margin:12px 0 24px;padding-bottom:18px;border-bottom:1px solid #d7e2f0}
+[data-mixed] [data-highlight] .ot-actions{margin:12px 0 6px;flex-wrap:wrap;gap:8px}
+[data-mixed] [data-solve-end],[data-mixed] .ot-mix-bar{margin-top:18px}
+[data-cabinets]>.ot-actions,[data-cabinets]>.ot-actions>div{display:flex;gap:6px;flex-wrap:wrap}
