@@ -1339,7 +1339,7 @@ function mixedFreight(el,options,single,choice){
           ['rx','ry','rz','innerX','innerY','innerZ'].forEach((k,i)=>line.querySelector('[name='+k+']').value=displaySize(size?.[i]??'',boxUnit(line)));
           fillCarton(line,hit[1]);
         }
-        applyOcrNumbers(line,it);
+        applyOcrNumbers(line,it,!!hit);
         previewAllowance(line);
       }
       while(lines.children.length<2)add(false);
@@ -1537,17 +1537,22 @@ function matchFreightOption(rawModel,options){
   }
   return null;
 }
-function applyOcrNumbers(node,it){
+function applyOcrNumbers(node,it,hasCatalogPack=false){
   const unit=boxUnit(node);
-  const setVal=(k,v)=>{const x=node.querySelector('[name='+k+']');if(x&&v!=null&&v!=='')x.value=v;};
-  if(it.qty>0)setVal('qty',it.qty);
-  if(it.pcs>0)setVal('pcs',it.pcs);
+  const setVal=(k,v,onlyIfEmpty=false)=>{
+    const x=node.querySelector('[name='+k+']');
+    if(!x||v==null||v==='')return;
+    if(onlyIfEmpty&&x.value)return;
+    x.value=v;
+  };
+  if(it.qty>0)setVal('qty',it.qty,false);
+  if(it.pcs>0)setVal('pcs',it.pcs,hasCatalogPack);
   if(it.wMm>0&&it.hMm>0&&it.zMm>0){
-    setVal('w',displaySize(it.wMm,unit));
-    setVal('h',displaySize(it.hMm,unit));
-    setVal('z',displaySize(it.zMm,unit));
+    setVal('w',displaySize(it.wMm,unit),hasCatalogPack);
+    setVal('h',displaySize(it.hMm,unit),hasCatalogPack);
+    setVal('z',displaySize(it.zMm,unit),hasCatalogPack);
   }
-  if(it.kg!=null&&it.kg>0)setVal('kg',it.kg);
+  if(it.kg!=null&&it.kg>0)setVal('kg',it.kg,hasCatalogPack);
 }
 function compressPastedImage(blob){
   return new Promise((resolve,reject)=>{
@@ -1555,7 +1560,7 @@ function compressPastedImage(blob){
     const img=new Image();
     img.onload=()=>{
       try{
-        const maxSide=1600;
+        const maxSide=1024;
         let w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
         if(!w||!h)throw Error('无法读取截图尺寸');
         if(Math.max(w,h)>maxSide){
@@ -1568,7 +1573,7 @@ function compressPastedImage(blob){
         ctx.fillStyle='#ffffff';
         ctx.fillRect(0,0,w,h);
         ctx.drawImage(img,0,0,w,h);
-        resolve(canvas.toDataURL('image/jpeg',0.86));
+        resolve(canvas.toDataURL('image/jpeg',0.78));
       }catch(err){reject(err);}
       finally{URL.revokeObjectURL(url);}
     };
@@ -1834,7 +1839,7 @@ function singleFreight(el,options,choice){
       const hit=matchFreightOption(it.model,options);
       el.querySelector('[role=combobox]').value=hit?hit[0]:(it.model||'');
       if(hit)fillCarton(el,hit[1]);
-      applyOcrNumbers(el,it);
+      applyOcrNumbers(el,it,!!hit);
       run();
       return !!hit;
     }
