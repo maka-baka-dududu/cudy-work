@@ -506,3 +506,14 @@ button.ot-kpi-loose[aria-pressed=true],button.ot-kpi-loose[aria-pressed=true]:ho
 .ot-model-grid thead th{z-index:2}
 @media(max-width:420px){.odm-tools .ot-mode button{font-size:13px;padding:8px}}
 .ot-library-bar button:disabled{opacity:.52;cursor:default;box-shadow:none}
+.ot-freight-head,.ot-box-units{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ot-freight-head{justify-content:space-between;margin-bottom:16px}
+.odm-tools .ot-freight-head .ot-mode{margin:0}
+.ot-box-units{font-size:13px;font-weight:600;gap:4px}
+.ot-box-units span{margin-right:6px}
+.ot-box-units button{font-size:13px;padding:7px 12px;border-radius:9px}
+.odm-tools .ot-box-units button[aria-pressed=true]{background:#2059bc;border-color:#2059bc;color:#fff}
+.odm-tools [data-unit-alert]:empty{display:none}
+.odm-tools [data-box-unit] input[aria-invalid=true]{border-color:#d32f2f;box-shadow:0 0 0 2px #d32f2f22}
+.odm-tools [data-box-unit] small.ot-fail{color:#b42318;font-weight:600;margin:9px 0 0}
+:root[data-mode=dark] .odm-tools [data-box-unit] small.ot-fail{color:#fca5a5}
