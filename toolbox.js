@@ -1125,7 +1125,7 @@ function mixedFreight(el,options,single,choice){
         <small>单独填写的限层优先于全局限层。</small>
       </div>
     </div>
-    <div class="ot-solve-bar"><button class="primary" data-solve>计算混装方案 ↑</button><small>未考虑加固、重心、叉车间隙和纸箱抗压，出货前请复核柜型与承重。</small></div></div>`;
+    <div class="ot-solve-bar"><button class="primary" data-solve>点击计算方案</button><small>未考虑加固、重心、叉车间隙和纸箱抗压，出货前请复核柜型与承重。</small></div></div>`;
   const lines=el.querySelector('[data-lines]'),out=el.querySelector('[data-result]'),plus=el.querySelector('[data-plus]');
   const merge=el.querySelector('[data-merge]');
   function read(node){

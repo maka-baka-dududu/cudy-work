@@ -299,7 +299,11 @@ dialog:has(.odm-tools){padding:14px}
 .odm-tools [data-height]:empty{display:none}
 .ot-preview .ot-box{max-width:640px;margin:auto}
 [data-mixed] [data-result]{scroll-margin-top:12px}
-[data-mixed] [data-solve]{padding:10px 24px;font-size:14.5px}
+.odm-tools section [data-mixed] .ot-solve-bar button.primary[data-solve]{
+  padding:12px 32px;font-size:16px;font-weight:700;background:#155eef;color:#fff;
+  border-color:#155eef;box-shadow:0 4px 12px -3px #155eef66
+}
+.odm-tools section [data-mixed] .ot-solve-bar button.primary[data-solve]:hover{background:#114fce;filter:none}
 [data-mixed] .ot-report{border:none}
 .ot-hero{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;padding:20px 0;border-radius:15px}
 .ot-hero>div{padding:0 24px;overflow-wrap:anywhere}
@@ -546,13 +550,18 @@ dialog:has(.odm-tools){padding:14px}
 
 /* Keep optional settings subdued until a limit or a non-default orientation is set. */
 .ot-pane[data-ppane="loose"]:has([data-orient="flat"][aria-pressed="true"]):not(:has(.ot-loose-row input:not(:placeholder-shown))){
-  background:#f8f9fb;
-  & .ot-optional{background:#edf0f4;border-left-color:#99a3b0}
-  & .ot-optional :is(b,span),& .ot-loose-row label,& .ot-field-title{color:#566171!important}
-  & .ot-optional em,& .ot-pills button[aria-pressed="true"]{background:#647080;border-color:#647080;box-shadow:none}
-  & .ot-loose-row input:not(:focus):not([aria-invalid="true"]){border-color:#cbd2da;background:#fff}
+  background:#fcfcfd;
+  & .ot-optional{background:#f5f6f8;border-left-color:#d6dae0}
+  & .ot-optional :is(b,span),& .ot-loose-row label,& .ot-field-title{color:#69727e!important;font-weight:500}
+  & .ot-pills button:not(:hover),& >small{color:#6a7380;font-weight:500}
+  & .ot-pills button[aria-pressed="false"]:not(:hover){background:transparent;border-color:#e1e5ea}
+  & .ot-optional em,& .ot-pills button[aria-pressed="true"]{background:#e5e8ec;border-color:#d7dce2;color:#515b68;box-shadow:none}
+  & .ot-loose-row input:not(:focus):not([aria-invalid="true"]){border-color:#e1e5ea;background:#fff}
+  :root[data-mode="dark"] & :is(.ot-pills button:not(:hover),small){color:#aeb7c3}
+  :root[data-mode="dark"] & .ot-pills button[aria-pressed="false"]:not(:hover){border-color:#414c59}
+  :root[data-mode="dark"] & :is(.ot-optional em,.ot-pills button[aria-pressed="true"]){background:#404b5a;color:#e1e6ee;border-color:#576373}
   :root[data-mode="dark"] &{background:#1b212a}
   :root[data-mode="dark"] & .ot-optional{background:#2b333e}
-  :root[data-mode="dark"] & :is(.ot-optional b,.ot-optional span,.ot-loose-row label,.ot-field-title){color:#bfc8d4!important}
+  :root[data-mode="dark"] & :is(.ot-optional b,.ot-optional span,.ot-loose-row label,.ot-field-title){color:#aeb7c3!important}
   :root[data-mode="dark"] & .ot-loose-row input:not(:focus):not([aria-invalid="true"]){background:#161c25;border-color:#485364}
 }
