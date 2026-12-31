@@ -666,7 +666,44 @@ function binManifest(p,bin,rows){
   }
   return lines.join('\n');
 }
+class MixedFitError extends Error {}
+// Compare complete layouts. Prefer fewer containers, then load more cartons
+// into earlier containers. Keep the simpler orientation on an exact tie.
 function mixPlan(rows,v,spec,loose){
+  if(!loose||v.looseOrient!=='any')return packMixed(rows,v,spec,loose);
+  const modes=['flat','h_up','w_up'];
+  let best,counts,firstError;
+  function tryPlan(mode,overrides){
+    let plan;
+    try{plan=packMixed(rows,{...v,looseOrient:mode},spec,true,overrides);}
+    catch(e){
+      if(!(e instanceof MixedFitError))throw e;
+      firstError ||= e;
+      return;
+    }
+    const load=plan.bins.map(bin=>bin.items.reduce((sum,t)=>sum+t.boxes,0));
+    if(best){
+      if(load.length>counts.length)return;
+      if(load.length===counts.length){
+        const i=load.findIndex((n,j)=>n!==counts[j]);
+        if(i<0||load[i]<counts[i])return;
+      }
+    }
+    best=plan;
+    counts=load;
+  }
+  for(const mode of [...modes,'any'])tryPlan(mode);
+  // For small orders also test changing one model at a time from the
+  // density-based layout. Bound the extra work for large interactive jobs.
+  if(best&&counts.length>1&&rows.length<=6&&rows.reduce((n,r)=>n+Math.ceil(r.qty/r.pcs),0)<=1000){
+    for(let i=0;i<rows.length&&counts.length>1;i++){
+      for(const mode of modes)tryPlan('any',{[i]:mode});
+    }
+  }
+  if(!best)throw firstError;
+  return best;
+}
+function packMixed(rows,v,spec,loose,overrides){
   const [name,L,B,Z,door,payload,link]=spec,items=[],plans=[];
   const doorW=link?2340:B,maxKg=payload>0?payload:Infinity;
   if(!loose){
@@ -675,7 +712,7 @@ function mixPlan(rows,v,spec,loose){
   }
   const weighed=payload>0&&rows.every(r=>r.kg>0)&&(loose||v.tare>0);
   for(const [i,r] of rows.entries()){
-    const fail=msg=>{throw Error('第 '+(i+1)+' 行（'+rowName(i,r.name)+'）· '+msg);};
+    const fail=msg=>{throw new MixedFitError('第 '+(i+1)+' 行（'+rowName(i,r.name)+'）· '+msg);};
     const cartons=Math.ceil(r.qty/r.pcs);
     if(!cartons){plans.push(null);continue;}
     if(!loose){
@@ -706,7 +743,7 @@ function mixPlan(rows,v,spec,loose){
     const rowLooseCap=r.looseCap>0?r.looseCap:(v.looseCap>0?v.looseCap:Infinity);
     const limit=v.looseLimit>0?Math.min(v.looseLimit,Z):Z;
     let best=null,firstErr='';
-    for(const o of looseCandidates(r.w,r.h,r.z,v.looseOrient)){
+    for(const o of looseCandidates(r.w,r.h,r.z,overrides?.[i]??v.looseOrient)){
       if(Math.min(o.bw,o.bh)>doorW||Math.max(o.bw,o.bh)>L){firstErr ||= '底面超出柜门或柜内尺寸';continue;}
       if(o.bz>door){firstErr ||= '单层超过门高';continue;}
       const layers=Math.min(Math.floor(limit/o.bz),rowLooseCap);
@@ -907,9 +944,11 @@ function mixResults(out,input,v,merge,activeFleet,loose){
   function draw(p,k){
     const bin=p.bins[k];
     const boards=p.plans.reduce((a,r)=>a+(r?.positions||0),0);
+    const directions=[...new Set(p.plans.filter(Boolean).map(t=>t.orientLabel))];
+    const choiceNote=loose&&v.looseOrient==='any'?'自动选用'+(directions.length===1?directions[0]:'分型号摆放')+' · 首柜 '+mixNum(p.bins[0].items.reduce((n,t)=>n+t.boxes,0))+' 箱 · ':'';
     out.querySelector('[data-highlight]').innerHTML=`<div class="ot-hero"><div><span>${auto?(p===best?'推荐方案':'当前方案'):'指定柜型'} · ${mode}</span><strong>${esc(p.name)} × ${mixNum(p.bins.length)} 柜</strong></div><div><span>总体积</span><strong>${p.cbm.toFixed(2)} CBM</strong></div><div><span>整单合计</span><strong>${mixNum(after)} 箱${p.loose?'':' · '+mixNum(boards)+' 板'}</strong></div></div>
       <div class="ot-actions"><button data-show-map>查看装柜图 ↓</button><button type="button" data-edit-lines>修改装柜参数</button></div>
-      <small>${p.weighed?'已按填写重量试排':'重量未填全，请复核载重'}${groups.length?' · 含混箱，见下方尾箱分配，请先试装':''}</small>`;
+      <small>${choiceNote}${p.weighed?'已按填写重量试排':'重量未填全，请复核载重'}${groups.length?' · 含混箱，见下方尾箱分配，请先试装':''}</small>`;
     out.querySelector('[data-show-map]').onclick=()=>{
       const map=panel.querySelector('details');
       map.open=true;
