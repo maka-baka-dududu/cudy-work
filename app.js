@@ -3305,7 +3305,7 @@
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=54-eb434bf9';
+      script.src = './toolbox.js?v=55-e73bd2ae';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);

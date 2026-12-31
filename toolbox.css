@@ -524,3 +524,22 @@ dialog:has(.odm-tools){padding:14px}
 [data-mixed] [data-highlight] .ot-actions{margin:12px 0 6px;flex-wrap:wrap;gap:8px}
 [data-mixed] [data-solve-end],[data-mixed] .ot-mix-bar{margin-top:18px}
 [data-cabinets]>.ot-actions,[data-cabinets]>.ot-actions>div{display:flex;gap:6px;flex-wrap:wrap}
+.ot-panel-head.ot-optional{background:#e4f7f1;border-left:4px solid #08755d;padding:10px 12px;border-radius:9px;justify-content:flex-start;gap:8px 14px;align-items:center}
+.ot-panel-head.ot-optional b,.ot-panel-head.ot-optional span{color:#075747!important;font-weight:650;font-size:14px}
+.ot-optional em{display:inline-block;background:#076854;color:white;border-radius:6px;padding:3px 10px;font-style:normal;margin-left:5px}
+.ot-print-actions,.ot-axis,.ot-key{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;font-weight:700}
+.ot-axis{justify-content:space-between;color:#173152;font-size:13px}
+.ot-axis b,.ot-key span{padding:4px 9px;border-radius:5px;font-size:13px}
+.ot-key span{color:#132b47;overflow-wrap:anywhere}
+.ot-axis b{background:#173152;color:white}
+.ot-axis b:last-child{background:#924000}
+.ot-print-actions button[data-pdf]{background:#154fb7;color:white;border-color:#154fb7;font-weight:700;padding:10px 15px}
+.ot-print-actions button[data-pdf]:hover{background:#103d92}
+.ot-print-actions small{font-weight:400;margin:0}
+.ot-mix-map,.ot-mix-map small{color:#173152}
+.ot-mix-map small{display:block;margin-bottom:14px}
+.ot-zoom{overflow-x:auto;max-width:100%}
+.ot-zoom svg,.ot-floor .ot-profile{max-height:none;border-right:5px double #924000}
+.ot-zoom text{font-weight:700}
+@media(max-width:740px){.ot-zoom svg{min-width:680px}.ot-axis span{order:3;width:100%;text-align:center}.ot-axis span:after{content:"（左右滑动查看）"}.ot-print-actions button{width:100%}}
+.ot-floor>.ot-zoom{display:block}
