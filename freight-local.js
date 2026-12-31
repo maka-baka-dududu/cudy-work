@@ -59,7 +59,9 @@ function packingGrid(canvas){
   if(ys[0]>h*.08)ys.unshift(0);
   if(ys.at(-1)<h*.98)ys.push(h);
   const dense=boundaries(rows,w*.38);
-  if(xs.length===15&&dense.length>=4&&w<1900&&h/dense.length<85){
+  const partial=dense.some(y=>rows[y]<w*.60&&rows[y+1]<w*.60);
+  if(xs.length===15&&dense.length>=4&&((w<1900&&h/dense.length<85)||partial)){
+    if(h-dense.at(-1)>h*.02)dense.push(h);
     ctx.fillStyle='white';
     cols.forEach((n,x)=>{if(n>h*.50)ctx.fillRect(x,0,1,h);});
     rows.forEach((n,y)=>{if(n>w*.38)ctx.fillRect(0,y,w,1);});
@@ -77,7 +79,7 @@ async function densePacking(worker,canvas,grid){
   const {xs,ys,ink}=grid,w=canvas.width;
   if(xs.length!==15||ys.length<4||ys.length>45)return null;
   const hasInk=(x,y)=>ink[4*(y*w+x)]===0;
-  const scale=2.5,pitch=44,offset=xs[1]-18;
+  const scale=Math.min(2.5,4200/w),pitch=Math.max(44,Math.ceil(w/40)),offset=xs[1]-18;
   const sheet=document.createElement('canvas');
   sheet.width=Math.ceil((w-offset+60)*scale);
   sheet.height=pitch*scale*(ys.length-1);
@@ -88,7 +90,9 @@ async function densePacking(worker,canvas,grid){
   for(let j=0;j<ys.length-1;j++){
     const y=ys[j]+2;
     const mid=Math.floor((xs[6]+xs[7])/2);
-    merged[j]=!hasInk(mid,ys[j])&&!hasInk(mid,ys[j]+1);
+    // A watermark or a single missing pixel must not change the carton grouping.
+    const samples=[-2,-1,0,1,2].map(k=>mid+Math.round(k*(xs[7]-xs[6])/7));
+    merged[j]=samples.filter(x=>hasInk(x,ys[j])||hasInk(x,ys[j]+1)).length<3;
     for(let i=1;i<14;i++){
       const x=xs[i]+2,bw=xs[i+1]-x;
       let top=-1,bottom;
@@ -119,7 +123,9 @@ async function densePacking(worker,canvas,grid){
   const table=ys.slice(1).map(()=>Array(14).fill(''));
   for(const block of data.blocks||[])for(const p of block.paragraphs)for(const line of p.lines)for(const word of line.words){
     const b=word.bbox,x=(b.x0+b.x1)/(2*scale)+offset;
-    const row=table[Math.floor((b.y0+b.y1)/(2*scale*pitch))],col=xs.findIndex(n=>n>x)-1;
+    const slot=(b.y0+b.y1)/(2*scale*pitch);
+    if(Math.abs(slot-Math.floor(slot)-.5)>.4)return {checkFailed:true};
+    const row=table[Math.floor(slot)],col=xs.findIndex(n=>n>x)-1;
     if(row&&col>=1)row[col]+=(row[col]?' ':'')+word.text;
   }
   return readDenseTable(table,merged,dots);
@@ -129,10 +135,13 @@ function readDenseTable(table,merged,dots){
   if(start<0)return null;
   const fail={checkFailed:true},head=table[start+1];
   if(!head||!/^L/i.test(head[10])||!/^W/i.test(head[11])||!/^H/i.test(head[12]))return fail;
+  return readPackingGroups(table,start+2,merged,dots);
+}
+function readPackingGroups(table,first,merged,dots){
   const number=s=>/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(s)?Number(s.replaceAll(',','')):NaN;
   const valid=n=>Number.isSafeInteger(n)&&n>0&&n<=1e9;
-  const items=[];
-  for(let j=start+2;j<table.length;){
+  const fail={checkFailed:true},items=[];
+  for(let j=first;j<table.length;){
     const group=[table[j++]];
     while(j<table.length&&merged[j])group.push(table[j++]);
     const shared=i=>{const a=group.map(r=>r[i]).filter(Boolean);return a.length===1?a[0]:'';};
@@ -146,6 +155,8 @@ function readDenseTable(table,merged,dots){
     for(const row of group){
       const model=row[2].replace(/-\s+/g,'-'),pcs=number(row[3]),qty=number(row[7]);
       if(!model||!valid(qty)||!valid(pcs)||pcs*boxes!==qty)return fail;
+      const net=number(row[4]),totalNet=number(row[8]);
+      if(net>0&&totalNet>0&&Math.abs(net*boxes-totalNet)>.01+.005*boxes)return fail;
       parts.push({model,qty});
     }
     const dims=[10,11,12].map(i=>number(shared(i)));
@@ -166,6 +177,68 @@ function readDenseTable(table,merged,dots){
       parts:parts.length>1?parts:null,ship:shared(1)});
   }
   return items.length&&items.length<=12?items:fail;
+}
+// Preserve empty cells and quoted Excel line breaks. Never trim a row before splitting.
+function tabularRows(text){
+  const rows=[],row=[];
+  let cell='',quoted=false;
+  text=text.replace(/\r\n?/g,'\n');
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(ch==='"'&&(quoted||!cell)){
+      if(quoted&&text[i+1]==='"'){cell+='"';i++;}
+      else quoted=!quoted;
+    }else if(!quoted&&(ch==='\t'||ch==='\n')){
+      row.push(cell);cell='';
+      if(ch==='\n')rows.push(row.splice(0));
+    }else cell+=ch;
+  }
+  rows.push([...row,cell]);
+  return rows;
+}
+function documentRows(html){
+  const t=document.createElement('template');
+  t.innerHTML=html;
+  const table=t.content.querySelector('table');
+  if(!table||table.rows.length>200)return [];
+  const rows=[],until=[];
+  for(const tr of table.rows){
+    const row=Array(14).fill('');
+    let i=0;
+    for(const cell of tr.cells){
+      while(until[i]>rows.length)i++;
+      if(i+cell.colSpan>14)return [];
+      for(const br of cell.querySelectorAll('br'))br.replaceWith('\n');
+      row[i]=cell.textContent;
+      for(let k=0;k<cell.colSpan;k++)until[i++]=rows.length+cell.rowSpan;
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+export function clipboardPacking(text,html){
+  let failed=null;
+  for(const source of [()=>html&&documentRows(html),()=>text&&tabularRows(text)]){
+    const rows=source();
+    if(!rows?.length)continue;
+    const table=rows.map(row=>row.map(s=>s.replace(/\u00a0/g,' ').trim())).filter(row=>row.some(Boolean));
+    const header=table.findIndex(r=>/ctn/i.test(r[3])&&/ctn/i.test(r[5]));
+    let first=header+1;
+    if(header>=0&&(/pcs/i.test(table[first]?.[3])||/^L\s*\(/i.test(table[first]?.[10])))first++;
+    if(header<0&&(!table[0]?.[2]||!/^\d/.test(table[0][6])))continue;
+    failed={checkFailed:true};
+    if(first>=table.length||table.slice(first).some(r=>r.length!==14))continue;
+    const merged=[];
+    for(let i=first;i<table.length;i++){
+      const r=table[i];
+      r[2]=r[2].split(/\n/)[0].trim()||r[0].replace(/\s*\n\s*/g,' ');
+      if(!r[3]&&/total|合计|总计/i.test(r[2]))r[2]='';
+      merged[i]=i>first&&!!r[3]&&[1,5,6,9,10,11,12,13].every(k=>!r[k]);
+    }
+    const result=readPackingGroups(table,first,merged,new Set());
+    if(Array.isArray(result))return result;
+  }
+  return failed;
 }
 function packingRows(lines,{xs,ys}){
   const cells=ys.slice(1).map(()=>xs.slice(1).map(()=>[]));

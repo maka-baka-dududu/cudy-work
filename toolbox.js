@@ -1759,7 +1759,7 @@ function freight(el,products,store){
       <button type="button" data-unit-choice="mm" aria-pressed="false">毫米 mm</button>
     </div></div>
     <div class="ot-paste-bar" data-paste-bar data-state="idle" aria-live="polite">
-      <span data-paste-text><b>⌘V / Ctrl+V</b> 粘贴表格或截图 · 优先本机识别，复杂截图转云端</span>
+      <span data-paste-text><b>⌘V / Ctrl+V</b> 粘贴 Excel / WPS 装箱单或截图 · 建议连表头复制，优先读取单元格</span>
       <button type="button" class="ot-ghost-btn" data-paste-undo hidden>撤销填入</button>
     </div>
     <div class="ot-allowance">
@@ -1778,8 +1778,9 @@ function freight(el,products,store){
   let mixedApi=null;
   let lastSnap=null;
   let ocrBusy=false,lastImage=null;
+  const loadReader=()=>import('./freight-local.js?v=5-a65f0307');
   const local=store&&typeof createImageBitmap==='function'&&typeof WebAssembly==='object'&&!navigator.connection?.saveData
-    ?import('./freight-local.js?v=4-345f5d1f').catch(()=>null):null;
+    ?loadReader().catch(()=>null):null;
   local?.then(engine=>engine?.warm()).catch(()=>{});
   let editVersion=0;
   function edited(){
@@ -1818,11 +1819,11 @@ function freight(el,products,store){
     switchTab(snap.tab);
     if(snap.tab===1&&mixedApi)mixedApi.restore(snap.data);
     else if(snap.tab===0)singleApi.restore(snap.data);
-    setPasteStatus('idle','已撤销填入 · 截图后直接 <b>⌘V / Ctrl+V</b> 粘贴到本页，自动识别型号与数量并填入',false);
+    setPasteStatus('idle','已撤销填入 · 可用 <b>⌘V / Ctrl+V</b> 重新粘贴表格或截图',false);
   };
-  async function handleImageFile(file,forceCloud=false){
+  async function handleImageFile(file,forceCloud=false,clipboard=null){
     if(ocrBusy)return;
-    if(!window.ODMMember?.parseFreightImage){
+    if(!clipboard&&!window.ODMMember?.parseFreightImage){
       setPasteStatus('err','请先登录团队账号后再使用截图自动填表。',false);
       return;
     }
@@ -1835,7 +1836,18 @@ function freight(el,products,store){
       return true;
     };
     try{
-      setPasteStatus('busy','正在读取截图…');
+      setPasteStatus('busy',clipboard?'正在读取表格…':'正在读取截图…');
+      if(clipboard){
+        const reader=await loadReader();
+        const rows=reader.clipboardPacking(clipboard.text,clipboard.html);
+        if(stale())return;
+        if(rows?.checkFailed||(!rows&&!file)){
+          setPasteStatus('err','装箱单列或数值不匹配，已保留原数据。请复制从 MARKS 到 CBM 的完整明细，包含合箱各行。');
+          return;
+        }
+        if(rows)return await fillRecognized(rows,rows,'');
+        if(!window.ODMMember?.parseFreightImage)throw Error('请先登录团队账号后再使用截图识别。');
+      }
       const {dataUrl,wide}=await compressPastedImage(file);
       const quick=local&&!forceCloud&&file.size<12000000
         ?await freightDeadline(local.then(async engine=>{
@@ -1857,6 +1869,13 @@ function freight(el,products,store){
         setPasteStatus('err','未在截图中识别到明确的型号或数量，请裁剪包含型号和数量的区域后重试。',false);
         return;
       }
+      await fillRecognized(items,quick,dataUrl);
+    }catch(err){
+      if(!stale())setPasteStatus('err',esc(err?.message||'识别失败，请重试。'),false);
+    }finally{
+      ocrBusy=false;
+    }
+    async function fillRecognized(items,quick,dataUrl){
       const drafts=new Map();
       if(items.some(it=>it.packingList||it.unlisted)){
         if(libraryReady)await freightDeadline(libraryReady,3000);
@@ -1892,18 +1911,17 @@ function freight(el,products,store){
       const preview=items.slice(0,4).map(it=>esc(it.model||'未命名')+(it.qty?' × '+mixNum(it.qty):'')).join('、')+(items.length>4?' 等':'');
       const packing=quick?.[0]?.packingList;
       const matchHint=packing?` · 合计 ${mixNum(items.reduce((n,it)=>n+it.cartons,0))} 箱 / ${mixNum(items.reduce((n,it)=>n+it.qty,0))} 件 · 已按原单逐行填入箱规和单箱毛重${allowanceMm(el)?'，若为实测外尺寸请关闭补偿':''}`:matchedCount?` · 其中 ${matchedCount} 款已自动匹配外箱尺寸`:' · 未匹配到库内箱规，请补填外箱尺寸';
-      const sec=` · ${quick?'本机':'云端'} ${((performance.now()-started)/1000).toFixed(2)} 秒 · 请核对型号和数量`;
-      setPasteStatus('ok',`<img class="ot-paste-thumb" src="${dataUrl}" alt="">已自动填入 <b>${items.length}</b> ${packing?'行':'款'}（${preview}）${matchHint}${sec}`,true);
+      const sec=` · ${!dataUrl?'表格直读':quick?'本机':'云端'} ${((performance.now()-started)/1000).toFixed(2)} 秒 · 请核对型号和数量`;
+      const thumb=dataUrl?`<img class="ot-paste-thumb" src="${dataUrl}" alt="">`:'';
+      const tail=packing?items.filter(it=>it.parts||it.cartons===1).map(it=>
+        `<small style="flex-basis:100%">${it.parts?esc(it.model):esc([it.ship,it.model].filter(Boolean).join(' · '))} · ${it.qty} 件 / ${it.cartons} 箱 · ${it.kg} kg/箱</small>`).join(''):'';
+      setPasteStatus('ok',`${thumb}已自动填入 <b>${items.length}</b> ${packing?'行':'款'}（${preview}）${matchHint}${sec}${tail}`,true);
       if(drafts.size&&library.stageModels){
         draft.textContent='预填 '+drafts.size+' 个库外型号到型号信息';
         draft.hidden=false;
         draft.onclick=()=>{switchTab(2);library.stageModels([...drafts.values()]);draft.hidden=true;};
       }
       if(quick&&!packing){lastImage=file;retry.hidden=false;}
-    }catch(err){
-      if(!stale())setPasteStatus('err',esc(err?.message||'截图识别失败，请重试。'),false);
-    }finally{
-      ocrBusy=false;
     }
   }
   const onPaste=e=>{
@@ -1912,6 +1930,13 @@ function freight(el,products,store){
     const list=Array.from(e.clipboardData?.items||[]);
     const imgItem=list.find(it=>it.kind==='file'&&it.type.startsWith('image/'));
     const text=e.clipboardData?.getData('text/plain')||'';
+    const html=e.clipboardData?.getData('text/html')||'';
+    if((text.includes('\t')&&(text.split('\n').some(line=>line.split('\t').length>=14)||(/ctn/i.test(text)&&/cbm/i.test(text))||text.includes('\n')&&text.includes('"')&&text.split('\t',14).length===14))||(/<table\b/i.test(html)&&/ctn/i.test(html)&&/cbm/i.test(html))){
+      e.preventDefault();
+      if(text.length>500000||html.length>3000000){setPasteStatus('err','请只复制装箱单表头和明细。');return;}
+      void handleImageFile(imgItem?.getAsFile(),false,{text,html});
+      return;
+    }
     if(imgItem&&!hasSimpleFreightTable(text)){
       const file=imgItem.getAsFile();
       if(!file)return;
