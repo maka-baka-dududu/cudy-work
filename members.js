@@ -8,7 +8,7 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let visitor=null;
 let active,doc={projects:[],note:''},revision=0,userTheme='blue',prefetchedData=null;
 async function call(user,action,body={},sid=''){
- const timeoutMs=action==='translate'||action==='po-parse'?52000:18000;
+ const timeoutMs=action==='translate'||action==='po-parse'||action==='freight-ocr'?52000:18000;
  const targets=retryActions.has(action)?(endpoint==='/api'?['/api','/api',directEndpoint]:[endpoint,endpoint]):[endpoint];
  const payload=JSON.stringify(body),headers={'Content-Type':'application/json',...(sid?{Authorization:'Bearer '+sid}:{})};
  let lastErr=null;
@@ -298,6 +298,11 @@ async function parsePo(input){
  const {user,sid}=active;
  return call(user,'po-parse',input,sid);
 }
+async function parseFreightImage(input){
+ if(!active)throw Error('请先登录团队账号后再使用截图自动填表。');
+ const {user,sid}=active;
+ return call(user,'freight-ocr',input,sid);
+}
 async function visitorRequest(path,input={}){
  const sid=visitor?.sid;
  if(!sid)throw Error('请先输入访客密码登录');
@@ -355,5 +360,5 @@ function materialAlerts(){
  if(active?.user!=='Louie')throw Error('仅管理员可查看');
  return call(active.user,'material-alerts',{},active.sid);
 }
-window.ODMMember={materialAlerts,releaseRead,translate,translationKey,parsePo,teamFetch,production,login,restore,logout,open,refresh,getUrgentTasks,getPlannerAPI,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
+window.ODMMember={materialAlerts,releaseRead,translate,translationKey,parsePo,parseFreightImage,teamFetch,production,login,restore,logout,open,refresh,getUrgentTasks,getPlannerAPI,guestMaterials,changeGuestMaterial,downloadGuestFile,submitGuestFeedback,guestFeedback,changePassword,getTheme,setTheme};
 })();
