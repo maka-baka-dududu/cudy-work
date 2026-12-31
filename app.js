@@ -3274,12 +3274,38 @@
     window.CudyApp.openSearch();
   });
 
+  function freightStore(session) {
+    const url = `https://api.github.com/repos/${OWNER}/${DATA_REPO}/contents/files/freight/models.json`;
+    function checkSession() {
+      if (!session || state.token !== session || state.guest) throw Error('请重新登录团队账号');
+    }
+    return {
+      async read() {
+        checkSession();
+        const {ok,data} = await ghApi(url, {cache:'no-store',signal:AbortSignal.timeout(20000)});
+        if (!ok) throw Error('团队箱规暂时不可用');
+        return {sha:data.sha, rows:JSON.parse(b64ToUtf8(data.content))};
+      },
+      async write(rows,sha) {
+        checkSession();
+        const content = utf8ToB64('[\n'+rows.map(r=>JSON.stringify(r)).join(',\n')+'\n]\n');
+        const {ok,status,data} = await ghApi(url, {
+          method:'PUT', signal:AbortSignal.timeout(45000),
+          body:JSON.stringify({message:'更新智能装柜型号信息',content,sha,branch:'main'})
+        });
+        if (status===409 || status===422) throw Error('团队箱规已更新，请保留本次修改，重新打开后核对再保存');
+        if (!ok || !data.content?.sha) throw Error('保存失败，请重试');
+        return data.content.sha;
+      }
+    };
+  }
+
   let toolboxRequest;
   function ensureToolbox() {
     if (window.ODMTools) return Promise.resolve();
     return toolboxRequest ||= new Promise((resolve,reject)=>{
       const script = document.createElement('script');
-      script.src = './toolbox.js?v=49-6a37fcbb';
+      script.src = './toolbox.js?v=50-eaf6b519';
       script.onerror = () => { toolboxRequest = null; script.remove(); reject(Error('工具箱加载失败，请重试')); };
       script.onload = () => window.ODMTools ? resolve() : script.onerror();
       document.head.append(script);
@@ -3341,6 +3367,7 @@
       finally { clearTimeout(indicator); }
       if (click!==toolClick || session!==state.token || modalEl.open) return;
       window.ODMTools.open(modalEl,mode,state.catData?.products || [],verifiedCatalogChips,{
+        freight: mode===0 && session && !state.guest ? freightStore(session) : null,
         plan: toolboxPlan, priorities: toolPriorities, guideOwner: state.guest?'guest':state.editor,
         translate: state.guest?null:window.ODMMember.translate,
         translationKey: state.guest?null:window.ODMMember.translationKey,

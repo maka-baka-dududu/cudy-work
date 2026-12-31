@@ -484,3 +484,25 @@ button.ot-kpi-loose[aria-pressed=true],button.ot-kpi-loose[aria-pressed=true]:ho
 [data-team-translation] [role=status]:not(:empty){margin:10px 0}
 [data-team-translation] [data-result]{background:#f4f8ff;border:1px solid var(--edge);padding:12px 16px;border-radius:12px;margin-top:12px}
 [data-team-translation] .ot-actions{gap:12px;flex-wrap:wrap}
+
+/* 团队装柜型号 */
+.odm-tools .ot-mode{flex-wrap:wrap;max-width:100%}
+.odm-tools [data-library-state]:empty{display:none}
+.ot-library-bar{flex-wrap:wrap}
+.odm-tools .ot-library-bar input[type=search]{width:220px;flex:1 1 160px;margin:0}
+.odm-tools .ot-library-bar label{display:flex;align-items:center;gap:6px;margin-right:auto}
+.odm-tools .ot-library-bar input[type=checkbox]{margin:0;width:16px;height:16px}
+.ot-model-grid{max-height:55vh;border:1px solid var(--line);border-radius:10px;scroll-padding-top:44px}
+.ot-model-grid table{min-width:810px;font-size:13px}
+.ot-model-grid th:first-child{width:22%}
+.ot-model-grid th:nth-child(2){width:13%}
+.ot-model-grid th:nth-child(4),.ot-model-grid th:nth-child(5){width:12%}
+.ot-model-grid td{padding:3px 4px}
+.ot-model-grid td input{margin:0;width:100%;padding:8px 6px;border:1px solid transparent;border-radius:6px;background:transparent;font-size:13px;appearance:textfield;font-variant-numeric:tabular-nums}
+.ot-model-grid input::-webkit-inner-spin-button{appearance:none}
+.ot-model-grid input:placeholder-shown{background:#ed9b1612;border-color:#ed9b162b}
+.ot-model-grid tr:focus-within{background:#4189ea0d}
+.ot-model-grid td input:focus{border-color:#4484ec;outline:2px solid #4484ec33}
+.ot-model-grid thead th{z-index:2}
+@media(max-width:420px){.odm-tools .ot-mode button{font-size:13px;padding:8px}}
+.ot-library-bar button:disabled{opacity:.52;cursor:default;box-shadow:none}

@@ -393,22 +393,24 @@ function measured(v,plan,side,tail,referenceHeight=plan.layers*v.z){
 }
 function modelPicker(el,options,apply,custom=false){
   const input=el.querySelector('[role=combobox]'),list=el.querySelector('[role=listbox]');
-  const clean=s=>s.toLowerCase().replace(/[_ -](eu|us|uk|au)[_ -]v?(?=\d)/g,'').replace(/[^a-z0-9]/g,'');
+  const clean=s=>s.toLowerCase().replace(/[_ -](eu|us|uk|au)[_ -]v?(?=\d)/g,'').replace(/[^a-z0-9\u3400-\u9fff]/g,'');
   let current=input.value,active=-1;
   function hide(){
-    list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');
+    active=-1;list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');
   }
   function show(){
     const q=clean(input.value===current?'':input.value);
-    const hits=options.map(([name,d],i)=>({name,d,i,key:clean(name)})).filter(o=>o.key.includes(q))
-      .sort((a,b)=>a.key.indexOf(q)-b.key.indexOf(q));
-    list.innerHTML=hits.map(({name,d,i})=>`<div role="option" id="${list.id}-${i}" data-index="${i}">${esc(name)}<small>${d?d.slice(1).join(' × ')+' mm · '+d[0]+' 台/箱':'箱规不完整或有多个版本，请手填'}</small></div>`).join('')||'<small>没有可自动带入的箱规，请手填。</small>';
+    const hits=options.map(([name,d,,record],i)=>({name,d,i,record,key:clean(name)}))
+      .filter(o=>o.key.includes(q)||(o.record&&clean(o.record.brand+o.name).includes(q)))
+      .sort((a,b)=>Number(b.key===q)-Number(a.key===q)||(a.key.includes(q)?a.key.indexOf(q):1000)-(b.key.includes(q)?b.key.indexOf(q):1000));
+    list.innerHTML=hits.map(({name,d,i,record})=>`<div role="option" id="${list.id}-${i}" data-index="${i}">${esc(name)}<small>${esc(cartonHint(d,record))}</small></div>`).join('')||'<small>没有可自动带入的箱规，请手填。</small>';
     active=-1;list.hidden=false;list.scrollTop=0;input.setAttribute('aria-expanded','true');input.removeAttribute('aria-activedescendant');
   }
   function choose(o){
     if(!o)return;
-    const [name,d,retail]=options[o.dataset.index];current=input.value=name;hide();apply(d,retail);input.blur();
+    const [name,d,retail]=options[o.dataset.index];current=input.value=name;hide();apply(d,retail);focusFreight(el.querySelector('[name=qty]'));
   }
+  input.addEventListener('refreshmodels',show);
   input.onfocus=()=>{input.select();show();};
   input.onclick=()=>{if(list.hidden)show();};
   input.oninput=()=>{
@@ -426,11 +428,14 @@ function modelPicker(el,options,apply,custom=false){
   list.onmousedown=e=>{if(e.target.closest('[role=option]'))e.preventDefault();};
   list.onclick=e=>choose(e.target.closest('[role=option]'));
   input.onkeydown=e=>{
-    if(e.isComposing)return;
+    if(e.isComposing||e.keyCode===229||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
     if(e.key==='Escape'&&!list.hidden){e.preventDefault();e.stopPropagation();input.value=current;hide();return;}
     if(!['ArrowUp','ArrowDown','Enter'].includes(e.key))return;
-    e.preventDefault();if(list.hidden)show();
+    if(e.key==='Enter'&&e.repeat){e.preventDefault();return;}
+    if(e.key==='Enter'&&active<0&&(!input.value.trim()||input.value===current))return;
+    if(list.hidden)show();
     const opts=list.querySelectorAll('[role=option]');if(!opts.length)return;
+    e.preventDefault();
     if(e.key==='Enter')return choose(opts[Math.max(0,active)]);
     opts[active]?.setAttribute('aria-selected','false');
     active=(active+(e.key==='ArrowUp'?(active<0?0:-1):1)+opts.length)%opts.length;
@@ -828,8 +833,7 @@ function mixResults(out,input,v,merge,activeFleet=fleet){
   out.querySelectorAll('[data-idx]').forEach(b=>b.onclick=()=>draw(results[b.dataset.idx],0));
   if(best)draw(best,0);
 }
-function mixedFreight(el,products,single){
-  const options=cartonOptions(products);
+function mixedFreight(el,options,single){
   const initial=k=>single.querySelector('[name='+k+']')?.value??'';
   const initCustom={
     enabled:!!single.querySelector('[data-custom-on]')?.checked,
@@ -843,7 +847,7 @@ function mixedFreight(el,products,single){
   const numeric=(k,label,value,ph)=>`<label>${label}<input type="number" name="${k}" value="${esc(value)}" min="0" step="any" placeholder="${ph||(['kg','tare','cap','looseCap','looseLimit'].includes(k)||k.startsWith('inner')?'选填':'必填')}"></label>`;
   const orientInit=initial('looseOrient')||'flat';
   el.innerHTML=`<div class="ot-mix-bar">
-      <span class="ot-caption">每行一款型号，支持规格库带入或自定义箱规（单位 mm）</span>
+      <span class="ot-caption">每行一款型号 · 箱规 mm · 回车下一项，Shift + 回车上一项</span>
       <label class="ot-toggle-label"><input type="checkbox" data-merge><span class="ot-toggle-track" aria-hidden="true"></span><span>允许尾箱合并</span></label>
     </div>
     <small data-help hidden>只合并整箱之外的余数。需核对单台彩盒尺寸，并至少为一个外箱填写扣除隔板缓冲后的内尺寸。</small>
@@ -962,26 +966,185 @@ function mixedFreight(el,products,single){
     }catch(e){out.textContent=e.message;}
   };
 }
-function freight(el,products){
-  el.innerHTML='<div class="ot-mode"><button aria-pressed="true">单型号</button><button aria-pressed="false">多型号混装</button></div><div data-single></div><div data-mixed hidden></div>';
-  const single=el.querySelector('[data-single]'),mixed=el.querySelector('[data-mixed]'),buttons=el.querySelectorAll('.ot-mode button');
-  singleFreight(single,products);
+const freightColumns=[
+  ['model','型号'],['brand','品牌'],['pcs','台/箱',1e6],['netKg','净重 kg',99999.999],['grossKg','毛重 kg',99999.999],
+  ['lengthMm','长 mm',20000],['widthMm','宽 mm',20000],['heightMm','高 mm',20000]
+];
+function teamCarton(r){
+  const dims=[r.pcs,r.lengthMm,r.widthMm,r.heightMm,r.grossKg];
+  return [r.model,dims.some(x=>x!=null)?dims:null,null,r];
+}
+function cartonHint(d,record){
+  if(!record)return d?d.slice(1,4).join(' × ')+' mm · '+d[0]+' 台/箱':'箱规不完整或有多个版本，请手填';
+  const spec=d?.slice(0,4).every(Boolean)?d.slice(1,4).join(' × ')+' mm · '+d[0]+' 台/箱':'箱规待补';
+  return [record.brand||'团队',spec,record.grossKg?'毛重 '+record.grossKg+' kg':'毛重待补'].join(' · ');
+}
+function focusFreight(input){
+  if(!input)return;
+  input.focus();
+  input.select();
+  input.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+function nextFreightField(e){
+  if(e.defaultPrevented||e.key!=='Enter'||e.isComposing||e.keyCode===229||e.altKey||e.ctrlKey||e.metaKey)return;
+  const pane=e.target.closest('[data-single],[data-mixed],[data-model-grid]');
+  if(!pane||!e.target.matches('input'))return;
+  const fields=Array.from(pane.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not(:disabled):not([readonly])'))
+    .filter(x=>!x.closest('[hidden]')&&x.getClientRects().length);
+  const i=fields.indexOf(e.target);
+  if(i<0)return;
+  e.preventDefault();
+  if(e.repeat)return;
+  const step=e.shiftKey?-1:1;
+  let j=i+step;
+  if(pane.hasAttribute('data-model-grid')&&pane.closest('[data-library]').querySelector('[data-missing]').checked){
+    while(fields[j]?.value&&(!e.shiftKey||fields[j].defaultValue))j+=step;
+  }
+  if(fields[j])focusFreight(fields[j]);
+  else if(!e.shiftKey)pane.closest('[data-library]')?.querySelector('[data-save-models]')?.focus();
+}
+function freightLibrary(host,store,options){
+  const original=options.slice();
+  const dialog=host.closest('dialog');
+  let dirty=false,busy=false,sha;
+  const update=rows=>options.splice(0,options.length,...rows.map(teamCarton),...original);
+  const guard=e=>{
+    if(busy||(dirty&&!confirm('型号信息尚未保存，放弃修改并关闭？'))){
+      e.preventDefault();e.stopImmediatePropagation();
+    }
+  };
+  const close=dialog.querySelector('.odm-tools > .ot-actions button');
+  close.addEventListener('click',guard,true);
+  dialog.addEventListener('cancel',guard);
+  dialog.addEventListener('close',()=>dialog.removeEventListener('cancel',guard),{once:true});
+  const status=host.parentNode.querySelector('[data-library-state]');
+  async function load(){
+    status.textContent='正在加载团队箱规…';
+    host.textContent='正在读取型号信息…';
+    try{
+      const data=await store.read();
+      if(!host.isConnected)return;
+      if(!data.sha||!Array.isArray(data.rows)||!data.rows.every(r=>typeof r.model==='string'&&r.model.trim()&&
+        typeof r.brand==='string'&&freightColumns.slice(2).every(([key,,max])=>r[key]===null||
+          (Number.isFinite(r[key])&&r[key]>0&&r[key]<=max&&(key.endsWith('Kg')||Number.isInteger(r[key]))))))throw Error();
+      sha=data.sha;
+      update(data.rows);
+      render(data.rows);
+      status.textContent='';
+      const active=dialog.ownerDocument.activeElement;
+      if(active?.matches('[role=combobox][aria-expanded=true]')&&dialog.contains(active))active.dispatchEvent(new Event('refreshmodels'));
+    }catch{
+      status.textContent='团队箱规读取失败，可在「型号信息」重试';
+      host.innerHTML='<p>未能读取团队型号，仍可使用标准型号或手填箱规。</p><button type="button">重新加载</button>';
+      host.querySelector('button').onclick=load;
+    }
+  }
+  function render(rows){
+    host.innerHTML=`<div class="ot-actions ot-library-bar">
+      <input type="search" aria-label="查找团队型号或品牌" placeholder="搜索型号或品牌">
+      <label><input type="checkbox" data-missing>只看待补</label>
+      <button type="button" data-add-model>＋ 新增型号</button>
+      <button type="button" data-save-models class="primary" disabled>保存修改</button>
+      </div>
+      <small>回车到下一格，Shift + 回车返回上一格。勾选「只看待补」后，回车直接跳到下一处空白。</small>
+      <div class="ot-table ot-model-grid" data-model-grid><table><thead><tr>${freightColumns.map(([,label])=>'<th>'+label+'</th>').join('')}</tr></thead><tbody></tbody></table></div>
+      <div class="ot-actions"><small data-count></small><small role="status"></small></div>`;
+    const q=s=>host.querySelector(s),body=q('tbody'),search=q('[type=search]'),missing=q('[data-missing]'),save=q('[data-save-models]'),msg=q('[role=status]');
+    const rowHtml=r=>'<tr>'+freightColumns.map(([k,label,max])=>
+      `<td><input aria-label="${label}" data-field="${k}" type="${max?'number':'text'}" ${max?'min="0" step="'+(k.endsWith('Kg')?'any':'1')+'" max="'+max+'"':'maxlength="80"'} value="${esc(r[k])}" placeholder="—"></td>`
+    ).join('')+'</tr>';
+    body.innerHTML=rows.map(rowHtml).join('');
+    function filter(){
+      const key=search.value.trim().toLowerCase();
+      let shown=0,pending=0;
+      for(const row of body.rows){
+        const inputs=Array.from(row.querySelectorAll('input'));
+        const incomplete=inputs.some(x=>!x.value.trim());
+        if(incomplete)pending++;
+        row.hidden=(missing.checked&&!incomplete)||!inputs.slice(0,2).some(x=>x.value.toLowerCase().includes(key));
+        if(!row.hidden)shown++;
+      }
+      q('[data-count]').textContent=`显示 ${shown} / ${body.rows.length} 个型号 · ${pending} 个待补`;
+    }
+    filter();
+    let timer;
+    search.oninput=e=>{clearTimeout(timer);if(!e.isComposing)timer=setTimeout(filter,150);};
+    search.oncompositionend=()=>{clearTimeout(timer);timer=setTimeout(filter,150);};
+    missing.onchange=filter;
+    search.onkeydown=e=>{
+      if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){
+        e.preventDefault();
+        clearTimeout(timer);filter();
+        const cells=Array.from(body.querySelectorAll('tr:not([hidden]) input'));
+        focusFreight(missing.checked?cells.find(x=>!x.value):cells[0]);
+      }
+    };
+    function changed(){
+      dirty=true;save.disabled=false;msg.textContent='有未保存的修改';
+    }
+    body.oninput=changed;
+    q('[data-add-model]').onclick=()=>{
+      search.value='';missing.checked=false;
+      body.insertAdjacentHTML('beforeend',rowHtml({}));
+      filter();changed();focusFreight(body.lastElementChild.querySelector('input'));
+    };
+    function invalid(input,reason){
+      search.value='';missing.checked=false;filter();focusFreight(input);msg.textContent=reason;
+    }
+    save.onclick=async()=>{
+      if(busy||!dirty)return;
+      const next=[],seen=new Set(),empty=[];
+      for(const row of body.rows){
+        const inputs=Array.from(row.querySelectorAll('input'));
+        if(next.length>=rows.length&&inputs.every(x=>!x.value.trim()&&!x.validity.badInput)){empty.push(row);continue;}
+        const record={};
+        for(const [i,[k,label,max]] of freightColumns.entries()){
+          const x=inputs[i],value=x.value.trim();
+          if(k==='model'&&(!value||seen.has(value.toLowerCase())))return invalid(x,'请填写不重复的型号');
+          if(max&&(!x.validity.valid||(value&&!(+value>0))))return invalid(x,label+' 请填写有效正数或留空');
+          record[k]=max?(value?+value:null):value;
+        }
+        if(record.netKg&&record.grossKg&&record.netKg>record.grossKg)return invalid(inputs[4],'毛重不能小于净重');
+        seen.add(record.model.toLowerCase());next.push(record);
+      }
+      busy=true;host.inert=true;msg.textContent='正在保存…';
+      try{
+        sha=await store.write(next,sha);
+        update(next);dirty=false;
+        rows=next;
+        empty.forEach(row=>row.remove());
+        body.querySelectorAll('input').forEach(x=>x.defaultValue=x.value=x.value.trim());
+        filter();save.disabled=true;
+        msg.textContent='已保存到团队。重新选择型号即可带入新箱规。';
+      }catch(err){
+        msg.textContent=err.message||'保存失败，请重试';
+      }finally{busy=false;host.inert=false;}
+    };
+  }
+  void load();
+}
+function freight(el,products,store){
+  const options=cartonOptions(products).slice();
+  el.innerHTML=`<div class="ot-mode"><button aria-pressed="true">单型号</button><button aria-pressed="false">多型号混装</button>${store?'<button aria-pressed="false">型号信息</button>':''}</div><small data-library-state role="status"></small><div data-single></div><div data-mixed hidden></div><div data-library hidden></div>`;
+  const single=el.querySelector('[data-single]'),mixed=el.querySelector('[data-mixed]'),library=el.querySelector('[data-library]'),buttons=el.querySelectorAll('.ot-mode button');
+  singleFreight(single,options);
+  el.addEventListener('keydown',nextFreightField);
+  if(store)freightLibrary(library,store,options);
   buttons.forEach((b,i)=>b.onclick=()=>{
-    single.hidden=!!i;mixed.hidden=!i;
+    single.hidden=i!==0;mixed.hidden=i!==1;library.hidden=i!==2;
     buttons.forEach((btn,j)=>btn.setAttribute('aria-pressed',i===j));
-    if(i&&!mixed.hasChildNodes())mixedFreight(mixed,products,single);
+    if(i===1&&!mixed.hasChildNodes())mixedFreight(mixed,options,single);
   });
 }
-function singleFreight(el,products){
-  const options=cartonOptions(products);
+function singleFreight(el,options){
   const cargoFields=[['qty','订单数量 · 台',3000,'必填'],['pcs','每箱台数',40,'必填'],['kg','每箱毛重 kg','','选填'],['w','箱长 mm',415,'必填'],['h','箱宽 mm',297,'必填'],['z','箱高 mm',283,'必填']];
   const palletFields=[['W','板长 mm',1200,'必填'],['H','板宽 mm',1000,'必填'],['base','空板高 mm',150,'必填'],['limit','含板限高 mm',2000,'必填'],['cap','栈板限层','','自动'],['tare','空板重 kg','','选填']];
   const renderFields=list=>list.map(([k,l,v,ph])=>`<label>${l}<input type="number" name="${k}" min="0" step="any" value="${v}" placeholder="${ph}"></label>`).join('');
   el.innerHTML=`<div class="ot-grid ot-single-grid">
     <div class="ot-left-col">
       <div class="ot-panel">
-        <div class="ot-panel-head"><b>货物与外箱</b><span>选型号自动带入，或直接手填 mm</span></div>
-        <div class="ot-picker"><input type="search" aria-label="从规格库搜索型号" autocomplete="off" role="combobox" aria-controls="ot-models" aria-expanded="false" aria-autocomplete="list" placeholder="搜索型号自动带入箱规（如 LT300、WR3000）"><div id="ot-models" role="listbox" hidden></div></div>
+        <div class="ot-panel-head"><b>货物与外箱</b><span>选型号带入箱规 · 回车下一项，Shift + 回车上一项</span></div>
+        <div class="ot-picker"><input type="search" aria-label="从规格库搜索型号" autocomplete="off" role="combobox" aria-controls="ot-models" aria-expanded="false" aria-autocomplete="list" placeholder="搜索型号或品牌，自动带入箱规"><div id="ot-models" role="listbox" hidden></div></div>
         <div class="ot-fields">${renderFields(cargoFields)}</div>
       </div>
       <div class="ot-panel ot-param-panel" data-single-params>
@@ -1095,8 +1258,7 @@ function singleFreight(el,products){
     }catch(e){detailCard.hidden=true;heights.replaceChildren();el.querySelector('[data-diagrams]').replaceChildren();cabinets.textContent=out.textContent=e.message;}
   }
   const clearModel=modelPicker(el,options,d=>{
-    (d||['','','','']).forEach((n,i)=>el.querySelector('[name='+['pcs','w','h','z'][i]+']').value=n);
-    el.querySelector('[name=kg]').value='';
+    ['pcs','w','h','z','kg'].forEach((k,i)=>el.querySelector('[name='+k+']').value=d?.[i]??'');
     run();
   });
   toggle.onclick=()=>{side=!side;toggle.textContent=side?'看俯视':'看堆码';run();};
@@ -2807,7 +2969,8 @@ function open(dialog,mode,products,chips,api={}){
       method.textContent=products.length?'本机程序 · 不调用大模型 · '+notes[i]:'规格库暂未加载，请刷新重试';
     }
     if(i===1)return docs(panels[i],api.guideOwner);
-    (i===0?freight:selector)(panels[i],products,chips);
+    if(i===0)return freight(panels[i],products,api.freight);
+    selector(panels[i],products,chips);
   }
   bindClose();
   show(mode);dialog.showModal();
