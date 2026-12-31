@@ -1,6 +1,6 @@
 (() => {
   const semver = /^\d+\.\d+\.\d+$/;
-  let feed = {version:'2.4.0', announcements:[]};
+  let feed = {version:'2.5.0', announcements:[]};
   let loading = false;
   function valid(entry) {
     return entry && semver.test(entry.version) && /^\d{4}-\d{2}-\d{2}$/.test(entry.date)
