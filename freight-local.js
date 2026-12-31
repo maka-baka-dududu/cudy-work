@@ -116,7 +116,7 @@ function packingRows(lines,{xs,ys}){
   return items.length&&items.length<=12?items:null;
 }
 // Accept only unambiguous model + quantity rows. Never guess between numeric columns.
-export async function recognize(file,options){
+export async function recognize(file,options,canonicalOption){
   const worker=await warm();
   if(!worker)return null;
   keepWarm();
@@ -151,7 +151,7 @@ export async function recognize(file,options){
        !options.some(o=>o[0].toLowerCase()===code.toLowerCase()))continue;
     if(!code||value.confidence<85||!/^([1-9]\d{0,8}|[1-9]\d{0,2}(,\d{3}){1,2})$/.test(value.text))return null;
     const norm=s=>s.trim().toUpperCase().replace(/\s+/g,' ');
-    const matches=options.filter(o=>norm(o[0])===norm(code));
+    const matches=canonicalOption?[canonicalOption(code,options)].filter(Boolean):options.filter(o=>norm(o[0])===norm(code));
     if(matches.length!==1||words.slice(0,-1).some(w=>w.confidence<50))return null;
     items.push({model:matches[0][0],qty:Number(value.text.replaceAll(',',''))});
   }

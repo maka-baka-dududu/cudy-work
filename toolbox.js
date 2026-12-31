@@ -487,12 +487,17 @@ function measured(v,plan,side,tail,referenceHeight=plan.layers*v.z){
 function modelPicker(el,options,apply,custom=false){
   const input=el.querySelector('[role=combobox]'),list=el.querySelector('[role=listbox]');
   const clean=s=>s.toLowerCase().replace(/[_ -](eu|us|uk|au)[_ -]v?(?=\d)/g,'').replace(/[^a-z0-9\u3400-\u9fff]/g,'');
-  let current=input.value,active=-1;
+  let current=input.value,active=-1,documentPack=false;
+  input.addEventListener('setfreightmodel',e=>{
+    current=input.value=e.detail.name;
+    documentPack=!!e.detail.packingList;
+    hide();
+  });
   function hide(){
     active=-1;list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');
   }
   function show(){
-    const q=clean(input.value===current?'':input.value);
+    const q=clean(!documentPack&&input.value===current?'':input.value);
     const unit=boxUnit(el);
     const hits=options.map(([name,d,,record],i)=>({name,d,i,record,key:clean(name)}))
       .filter(o=>o.key.includes(q)||(o.record&&clean(o.record.brand+o.name).includes(q)))
@@ -502,19 +507,24 @@ function modelPicker(el,options,apply,custom=false){
   }
   function choose(o){
     if(!o)return;
-    const [name,d,retail]=options[o.dataset.index];current=input.value=name;hide();apply(d,retail);focusFreight(el.querySelector('[name=qty]'));
+    const [name,d,retail]=options[o.dataset.index];
+    const keep=documentPack&&current===name;
+    current=input.value=name;hide();
+    if(!keep){documentPack=false;apply(d,retail);}
+    focusFreight(el.querySelector('[name=qty]'));
   }
   input.addEventListener('refreshmodels',show);
   input.onfocus=()=>{input.select();show();};
   input.onclick=()=>{if(list.hidden)show();};
   input.oninput=()=>{
+    documentPack=false;
     if(custom && current && input.value!==current){current='';apply(null);}
     show();
   };
   input.onblur=()=>{
     if(!custom)input.value=current;
     else if(!current){
-      const hit=options.find(([name])=>clean(name)===clean(input.value));
+      const hit=canonicalOption(input.value,options);
       if(hit){current=input.value=hit[0];apply(hit[1],hit[2]);}
     }
     hide();
@@ -1391,7 +1401,7 @@ function mixedFreight(el,options,single,choice){
       snap.forEach(row=>{
         const search=add(false);
         const line=search.closest('.ot-mix-row');
-        search.value=row.name||'';
+        setFreightModel(search,row.name||'');
         for(const [k,val] of Object.entries(row.vals||{})){
           const x=line.querySelector('[name='+k+']');
           if(x)x.value=val;
@@ -1409,7 +1419,7 @@ function mixedFreight(el,options,single,choice){
         const search=add(false);
         const line=search.closest('.ot-mix-row');
         const hit=it.packingList?null:matchFreightOption(it.model,options);
-        search.value=hit?hit[0]:(it.model||'');
+        setFreightModel(search,hit?hit[0]:(it.model||''),it.packingList);
         if(hit){
           matchedCount++;
           const size=hit[2];
@@ -1587,11 +1597,27 @@ function freightLibrary(host,store,options){
       }finally{busy=false;host.inert=false;}
     };
   }
-  void load();
+  return load();
+}
+// Normalize only the model identity. A packing list is authoritative for
+// carton quantities, dimensions and gross weights, including partial cartons.
+function canonicalOption(value,options){
+  const key=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s._\-]+/g,'');
+  const target=key(value);
+  if(!target)return null;
+  const hits=options.filter(([name,,,record])=>key(name)===target||
+    (record?.brand&&key(record.brand)+key(name)===target));
+  const team=hits.filter(o=>o[3]);
+  return team.length===1?team[0]:!team.length&&hits.length===1?hits[0]:null;
+}
+function setFreightModel(input,name,packingList=false){
+  input.dispatchEvent(new CustomEvent('setfreightmodel',{detail:{name,packingList}}));
 }
 function matchFreightOption(rawModel,options){
   const raw=String(rawModel||'').trim();
   if(!raw)return null;
+  const canonical=canonicalOption(raw,options);
+  if(canonical)return canonical;
   const cleaned=raw.replace(/^cudy[\s\-_]+/i,'').trim();
   const lc=cleaned.toLowerCase();
   const exact=options.find(o=>o[0].toLowerCase()===lc);
@@ -1738,7 +1764,7 @@ function freight(el,products,store){
   let lastSnap=null;
   let ocrBusy=false,lastImage=null;
   const local=store&&typeof createImageBitmap==='function'&&typeof WebAssembly==='object'&&!navigator.connection?.saveData
-    ?import('./freight-local.js?v=2-7e0388a1').catch(()=>null):null;
+    ?import('./freight-local.js?v=3-a0e4e7a7').catch(()=>null):null;
   local?.then(engine=>engine?.warm()).catch(()=>{});
   let editVersion=0;
   function edited(){
@@ -1759,7 +1785,7 @@ function freight(el,products,store){
     if(i===1&&!mixedApi)mixedApi=mixedFreight(mixed,options,single,choice);
   };
   el.addEventListener('keydown',nextFreightField);
-  if(store)freightLibrary(library,store,options);
+  const libraryReady=store?freightLibrary(library,store,options):null;
   buttons.forEach((b,i)=>b.onclick=()=>switchTab(i));
   function setPasteStatus(state,html,showUndo=false){
     pasteBar.dataset.state=state;
@@ -1796,7 +1822,7 @@ function freight(el,products,store){
         ?await freightDeadline(local.then(async engine=>{
           if(!engine||!await freightDeadline(engine.warm(),wide?15000:220))return null;
           if(stale())return null;
-          return engine.recognize(file,options);
+          return engine.recognize(file,options,canonicalOption);
         }).catch(()=>null),wide?19000:1600):null;
       if(stale())return;
       if(quick?.checkFailed){
@@ -1811,6 +1837,14 @@ function freight(el,products,store){
       if(!items.length){
         setPasteStatus('err','未在截图中识别到明确的型号或数量，请裁剪包含型号和数量的区域后重试。',false);
         return;
+      }
+      if(items.some(it=>it.packingList)){
+        if(libraryReady)await freightDeadline(libraryReady,3000);
+        if(stale())return;
+        for(const item of items){
+          const match=canonicalOption(item.model,options);
+          if(match)item.model=match[0];
+        }
       }
       const curTab=!mixed.hidden?1:0;
       lastSnap={tab:curTab,data:curTab===1&&mixedApi?mixedApi.snapshot():singleApi.snapshot()};
@@ -2013,7 +2047,7 @@ function singleFreight(el,options,choice){
     },
     restore(snap){
       if(!snap)return;
-      el.querySelector('[role=combobox]').value=snap.name||'';
+      setFreightModel(el.querySelector('[role=combobox]'),snap.name||'');
       for(const [k,val] of Object.entries(snap.vals||{})){
         const x=el.querySelector('[name='+k+']');
         if(x)x.value=val;
@@ -2023,7 +2057,7 @@ function singleFreight(el,options,choice){
     fillItem(it){
       markEntered();
       const hit=it.packingList?null:matchFreightOption(it.model,options);
-      el.querySelector('[role=combobox]').value=hit?hit[0]:(it.model||'');
+      setFreightModel(el.querySelector('[role=combobox]'),hit?hit[0]:(it.model||''),it.packingList);
       if(hit)fillCarton(el,hit[1]);
       applyOcrNumbers(el,it,!!hit);
       run();
