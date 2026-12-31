@@ -42,3 +42,18 @@ const tall=[{...rows[0],z:2500,qty:1}];
 assert.throws(()=>mixPlan(tall,{looseOrient:'flat'},fleet[0],true),/门高/);
 verify(mixPlan(tall,{looseOrient:'any'},fleet[0],true),tall);
 module.exports=verify;
+
+// The volume ceiling includes empty geometry. Never count a partial tail as full.
+const cube=['test',1000,1000,1000,1000,1000,''];
+const part=[{w:500,h:500,z:500,qty:73,pcs:10,kg:4}];
+const capped=mixPlan(part,{looseOrient:'any',reserve:12.5},cube,true);
+verify(capped,part);
+assert.deepEqual(capped.bins.map(load),[7,1]);
+assert.deepEqual(capped.bins.map(b=>b.items.reduce((n,t)=>n+t.qty,0)),[70,3]);
+assert.deepEqual(capped.bins.map(b=>b.kg),[28,4]);
+assert.equal(mixPlan(part,{looseOrient:'any',reserve:0},cube,true).bins.length,1);
+assert.throws(()=>mixPlan(part,{looseOrient:'any',reserve:90},cube,true),/预留后/);
+for(const spec of fleet){
+  const plan=compare(rows,spec,{reserve:25});
+  for(const bin of plan.bins)assert.ok(bin.volume<=spec[1]*spec[2]*spec[3]*.75);
+}

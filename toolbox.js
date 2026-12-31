@@ -169,7 +169,7 @@ function wireLoadChoices(root){
     const spec=state.specs[0];
     const hint=root.querySelector('[data-choice-hint]');
     hint.hidden=!custom.hidden;
-    hint.textContent=code==='auto'?'比较 20GP、40GP 和 40HQ，优先选柜数少的，同柜数选较小的柜型。':
+    hint.textContent=code==='auto'?'比较 20GP、40GP 和 40HQ，优先选柜数少的，同柜数优先首柜装箱多的方案，再选较小柜型。':
       spec?code+'　内尺寸 '+spec.slice(1,4).join(' × ')+' mm　·　门高 '+spec[4]+' mm　·　载重 '+mixNum(spec[5])+' kg':'';
     if(notify)root.dispatchEvent(new Event('loadchoice'));
   }
@@ -197,6 +197,19 @@ function showLoadFields(host,loose){
     line.querySelector('[name=cap]').closest('label').hidden=loose;
     line.querySelector('[name=looseCap]').closest('label').hidden=!loose;
   }
+}
+// Total unoccupied share of the internal volume, including geometric gaps.
+const defaultReserve=12.54;
+function volumeLimit(L,B,Z,rate){
+  return rate>0?Math.round(L*B*Z*(1-rate/100)):Infinity;
+}
+function reserveField(value=defaultReserve){
+  return `<div class="ot-reserve"><label>装柜预留 %<input name="reserve" type="number" min="0" max="99.99" step="0.01" value="${esc(value)}" placeholder="0"></label>
+    <small>按柜内总体积预留，已含摆放空隙。默认 ${defaultReserve}% 由一次 40HQ 实装估算，其他柜型可调整。填 0 仅按理论试排。</small></div>`;
+}
+function checkReserve(el,v){
+  const x=el.querySelector('[name=reserve]');
+  if(!Number.isFinite(v.reserve)||v.reserve<0||v.reserve>99.99||x.validity.stepMismatch)badField(x,'装柜预留请输入 0 到 99.99 之间的百分比，最多两位小数。');
 }
 function containerPlan(v,p,spec,loose){
   const [name,L,B,Z,door,payload,link]=spec;
@@ -237,7 +250,9 @@ function containerPlan(v,p,spec,loose){
     if(!slots.length){firstError ||= '底面尺寸超限';continue;}
     const byVol=slots.length*layers;
     const byWeight=v.kg&&payload>0?Math.floor(payload/v.kg):Infinity;
-    const capacity=Math.min(byVol,byWeight);
+    const byReserve=Math.floor(volumeLimit(L,B,Z,v.reserve)/(v.w*v.h*v.z));
+    if(!byReserve){firstError ||= '预留后不足一箱，请降低预留比例';continue;}
+    const capacity=Math.min(byVol,byWeight,byReserve);
     if(!capacity){firstError ||= '单件超出载重';continue;}
     const limitTag=v.looseCap>0&&v.looseCap<maxByH?`限层 ${v.looseCap} 层`:v.looseLimit>0&&v.looseLimit<Z?`限高 ${v.looseLimit} mm`:'按柜内高';
     const cand={slots,layers,byVol,capacity,z:o.bz,bw:o.bw,bh:o.bh,orientLabel:o.label,limitTag};
@@ -247,7 +262,7 @@ function containerPlan(v,p,spec,loose){
   }
   if(!best)return fail(firstError||'底面尺寸超限');
   const count=Math.ceil(total/best.capacity),last=total-(count-1)*best.capacity;
-  return {...base,z:best.z,bw:best.bw,bh:best.bh,orientLabel:best.orientLabel,limitTag:best.limitTag,slots:best.slots,layers:best.layers,weight:v.kg,capacity:best.capacity,units:total,count,last,tail:false};
+  return {...base,theory:Math.min(best.byVol,v.kg&&payload>0?Math.floor(payload/v.kg):Infinity),z:best.z,bw:best.bw,bh:best.bh,orientLabel:best.orientLabel,limitTag:best.limitTag,slots:best.slots,layers:best.layers,weight:v.kg,capacity:best.capacity,units:total,count,last,tail:false};
 }
 function floorView(c,last){
   const {L,B,slots,capacity,units,count,loose,unit}=c;
@@ -351,10 +366,20 @@ function cabinet(el,v,p,activeFleet,loose){
     return `<tr><th scope="row">${name}</th><td>${mixNum(c.capacity)} ${c.unit}</td><td>${mixNum(c.last)} ${c.unit}</td><td><b>${mixNum(c.count)} 柜</b></td></tr>`;
   }).join('');
   const weight=activeFleet[0][5]===0?'未设载重上限，请核对实际载重。':v.kg&&(loose||v.tare)?'已按填写的重量估算，出货前请核对实际载重。':v.kg?'未填空板重，暂未核算载重。':'未填箱重，暂未核算载重。';
+  let remainder='';
+  if(best&&loose){
+    const model=singleHost.querySelector('input[type=search]').value.trim()||'A';
+    const left=Math.max(0,total-best.capacity);
+    const headline='首柜预计 '+mixNum(total-left)+' 箱 · '+(left?'剩余 '+mixNum(left)+' 箱':'全部装下');
+    const detail=left?[model+'　'+mixNum(left)+' 箱 · '+mixNum(v.qty-best.capacity*v.pcs)+' 台']:[];
+    const note='理论首柜 '+mixNum(Math.min(total,best.theory))+' 箱 · 预留 '+v.reserve+'% · 按当前排法估算';
+    remainder=reserveSummary(headline,detail,note);
+    notes.push(best.name+' · '+headline,...detail,note);
+  }
   const amount=mixNum(total)+' 箱'+(loose?'':' · '+mixNum(boards)+' 板');
   el.innerHTML=`<div class="ot-actions"><h3>${mode} · 实时结果</h3><button data-copy-all>复制方案</button></div>
     ${best?`<div class="ot-outcome"><div><span>${auto?'推荐柜型':'指定柜型'}</span><strong>${esc(best.name)} × ${mixNum(best.count)} 柜</strong></div><div><span>${amount}</span><strong>${cbm.toFixed(2)} CBM</strong></div></div>`:''}
-    <div data-counts>${reportTable('柜型装载量',['柜型','每柜最多','末柜','需用'],rows)}</div>
+    ${remainder}<div data-counts>${reportTable('柜型装载量',['柜型','每柜最多','末柜','需用'],rows)}</div>
     <small>${weight}</small>`;
   if(loose&&best){
     const looseRows=plans.filter(c=>!c.error).map(c=>`<tr><th scope="row">${esc(c.name)}</th><td>${mixNum(c.slots.length)}</td><td>${c.layers}</td><td>${mixNum(c.layers*c.z)}</td><td>${esc(c.orientLabel)}</td></tr>`).join('');
@@ -382,7 +407,7 @@ function cabinet(el,v,p,activeFleet,loose){
   });
   function exportPlan(selected){
     const model=singleHost.querySelector('input[type=search]').value.trim()||'A';
-    const info=loose?v.pcs+' 台/箱 · '+selected.orientLabel+(v.qty%v.pcs?' · 末箱 '+v.qty%v.pcs+' 台':''):p.summary;
+    const info=loose?'预留 '+v.reserve+'% · '+v.pcs+' 台/箱 · '+selected.orientLabel+(v.qty%v.pcs?' · 末箱 '+v.qty%v.pcs+' 台':''):p.summary;
     const pages=(selected.count>1?[false,true]:[false]).map(last=>({
       title:selected.count===1?'第 1 柜':last?'第 '+selected.count+' 柜（末柜）':selected.count===2?'第 1 柜':'第 1 至 '+(selected.count-1)+' 柜（每柜相同）',
       body:`<p>${esc(cartonDescription(v))} · ${esc(info)}</p>${floorView(selected,last)}<small>${weight}</small>`
@@ -514,12 +539,15 @@ function modelPicker(el,options,apply,custom=false){
   return ()=>{if(options.some(([name,d])=>name===current&&!d))return;current=input.value='';hide();};
 }
 // Same-model stacks stay together. Each split leaves two disjoint rectangles.
-function mixBins(items,L,B,payload,style){
+function mixBins(items,L,B,payload,style,limit=Infinity,rows){
   const bins=[],maxKg=payload>0?payload:Infinity;
-  for(const item of items){
+  const pending=items.slice().reverse();
+  while(pending.length){
+    let item=pending.pop();
+    const volume=item.w*item.h*(item.height/item.boxes);
     let pick;
     for(const bin of bins){
-      if(bin.kg+item.kg>maxKg+1e-7)continue;
+      if(bin.kg+item.kg>maxKg+1e-7||bin.volume+volume>limit)continue;
       for(let j=0;j<bin.free.length;j++){
         const f=bin.free[j];
         for(const [w,h] of [[item.w,item.h],[item.h,item.w]]){
@@ -533,13 +561,22 @@ function mixBins(items,L,B,payload,style){
       if(pick)break;
     }
     if(!pick){
-      const bin={kg:0,free:[{x:0,y:0,w:L,h:B}],items:[]};
+      const bin={kg:0,volume:0,free:[{x:0,y:0,w:L,h:B}],items:[]};
       bins.push(bin);
       let {w,h}=item;
       if(h>B||((style%2)&&w<=B))[w,h]=[h,w];
       pick={bin,j:0,w,h};
     }
     const {bin,j,w,h}=pick;
+    const fit=Math.floor((limit-bin.volume)/volume);
+    if(fit<1)throw new MixedFitError('预留后不足一箱，请降低预留比例');
+    if(fit<item.boxes){
+      // Split only between cartons. The last, possibly mixed carton stays on top.
+      const r=rows[item.i],kg=fit*r.kg,qty=fit*r.pcs,height=fit*(item.height/item.boxes);
+      pending.push({...item,boxes:item.boxes-fit,qty:item.qty-qty,kg:item.kg-kg,height:item.height-height});
+      item={...item,boxes:fit,qty,kg,height,mix:null};
+    }
+    bin.volume+=volume*item.boxes;
     const f=bin.free.splice(j,1)[0],dx=f.w-w,dy=f.h-h;
     const split=style===2?true:style===3?false:style===0?dx>=dy:dx*h>=dy*w;
     if(dx)bin.free.push({x:f.x+w,y:f.y,w:dx,h:split?f.h:h});
@@ -706,6 +743,7 @@ function mixPlan(rows,v,spec,loose){
 function packMixed(rows,v,spec,loose,overrides){
   const [name,L,B,Z,door,payload,link]=spec,items=[],plans=[];
   const doorW=link?2340:B,maxKg=payload>0?payload:Infinity;
+  const volumeCap=loose?volumeLimit(L,B,Z,v.reserve):Infinity;
   if(!loose){
     const problem=palletProblem(v);
     if(problem)throw Error(problem);
@@ -740,6 +778,8 @@ function packMixed(rows,v,spec,loose,overrides){
       }
       continue;
     }
+    const maxBoxes=Math.floor(volumeCap/(r.w*r.h*r.z));
+    if(!maxBoxes)fail('预留后不足一箱，请降低预留比例');
     const rowLooseCap=r.looseCap>0?r.looseCap:(v.looseCap>0?v.looseCap:Infinity);
     const limit=v.looseLimit>0?Math.min(v.looseLimit,Z):Z;
     let best=null,firstErr='';
@@ -749,7 +789,7 @@ function packMixed(rows,v,spec,loose,overrides){
       const layers=Math.min(Math.floor(limit/o.bz),rowLooseCap);
       if(layers<1){firstErr ||= '散装限高不足一层';continue;}
       const available=maxKg-(r.mix?.extraKg||0);
-      const per=available<0?0:Math.min(layers,r.kg&&payload>0?Math.floor(available/r.kg):Infinity);
+      const per=available<0?0:Math.min(layers,maxBoxes,r.kg&&payload>0?Math.floor(available/r.kg):Infinity);
       if(per<1){firstErr ||= '单件超重';continue;}
       const density=per/(o.bw*o.bh);
       if(!best||density>best.density+1e-12||(Math.abs(density-best.density)<=1e-12&&o.label==='正放'&&best.orientLabel!=='正放')){
@@ -777,13 +817,16 @@ function packMixed(rows,v,spec,loose,overrides){
       bin.items.push({...item,x,y,w,h});bin.kg+=item.kg;
     }
   }else{
-    let best=Infinity;
+    let best=Infinity,bestFirst=-1;
     for(const key of [r=>r.w*r.h,r=>Math.max(r.w,r.h),r=>Math.min(r.w,r.h),r=>r.kg]){
       const sorted=items.slice().sort((a,b)=>key(b)-key(a));
       for(let style=0;style<4;style++){
-        const trial=mixBins(sorted,L,B,payload,style);
+        const trial=mixBins(sorted,L,B,payload,style,volumeCap,rows);
         const score=trial.length*1e7+trial.reduce((s,b)=>s+Math.max(...b.items.map(t=>t.x+t.w)),0);
-        if(score<best){best=score;bins=trial;}
+        const first=trial[0].items.reduce((n,t)=>n+t.boxes,0);
+        if(!bins||trial.length<bins.length||(trial.length===bins.length&&(first>bestFirst||(first===bestFirst&&score<best)))){
+          best=score;bestFirst=first;bins=trial;
+        }
       }
     }
   }
@@ -905,16 +948,45 @@ function loadSheet(p,bin,rows){
     `<th>本柜合计</th><td>${bin.items.length}</td><td colspan="${p.loose?1:2}"></td><td>${sum('boxes')}</td><td>${sum('qty')}</td><td></td>`)
     +(mixed.length?`<small>混箱按外箱归组。各型号实装量为 ${counts.map((q,i)=>q?ref(i)+' '+mixNum(q)+' 台':'').filter(Boolean).join(' · ')}<br>${mixed.map(t=>esc(t.mix.id+'　'+t.mix.desc)).join('<br>')}</small>`:'');
 }
+function firstBoxes(p){
+  return p.bins[0].items.reduce((sum,t)=>sum+t.boxes,0);
+}
+function remainingCargo(p,rows){
+  const boxes=rows.map(()=>0),units=rows.map(()=>0);
+  let mixed=false;
+  for(const bin of p.bins.slice(1)){
+    for(const item of bin.items){
+      boxes[item.i]+=item.boxes;
+      if(item.mix)mixed=true;
+    }
+    actualUnits(bin,rows).forEach((n,i)=>units[i]+=n);
+  }
+  const detail=rows.map((r,i)=>boxes[i]||units[i]?
+    rowName(i,r.name)+'　'+(boxes[i]?mixNum(boxes[i])+' 箱':'随其他型号合箱')+' · '+mixNum(units[i])+' 台':'').filter(Boolean);
+  if(mixed)detail.push('混箱只计入所用外箱型号，台数按实际型号拆分。');
+  return {boxes:boxes.reduce((n,b)=>n+b,0),units:units.reduce((n,b)=>n+b,0),detail};
+}
+function reserveSummary(title,detail,note){
+  return `<div class="ot-remainder" data-remainder="${detail.length?'yes':'no'}"><strong>${esc(title)}</strong>${detail.map(line=>'<div>'+esc(line)+'</div>').join('')}<small>${esc(note)}</small></div>`;
+}
 function mixResults(out,input,v,merge,activeFleet,loose){
   const {rows,text,groups,before,after,detail,notes}=planCartons(input,merge);
   const results=[];
   for(const spec of activeFleet){
-    try{results.push(mixPlan(rows,v,spec,loose));}
+    try{
+      const plan=mixPlan(rows,v,spec,loose);
+      if(loose&&v.reserve){
+        const theory=mixPlan(rows,{...v,reserve:0},spec,true);
+        plan.theory=firstBoxes(theory);
+        plan.theoryCount=theory.bins.length;
+      }
+      results.push(plan);
+    }
     catch(e){results.push({name:spec[0],loose,error:e.message});}
   }
   const auto=activeFleet.length>1;
   const mode=loose?'散货直装':'带栈板';
-  const ranked=results.filter(p=>!p.error).sort((a,b)=>a.bins.length-b.bins.length||a.L*a.B*a.Z-b.L*b.B*b.Z||Number(a.loose)-Number(b.loose));
+  const ranked=results.filter(p=>!p.error).sort((a,b)=>a.bins.length-b.bins.length||firstBoxes(b)-firstBoxes(a)||a.L*a.B*a.Z-b.L*b.B*b.Z||Number(a.loose)-Number(b.loose));
   const best=ranked[0];
   const total=input.reduce((s,r)=>s+r.qty,0);
   const unit=boxUnit(out);
@@ -932,7 +1004,7 @@ function mixResults(out,input,v,merge,activeFleet,loose){
     <div class="ot-caption">${merge?'允许合箱':'各型号分箱'} · 原 ${before} 箱，节省 ${before-after} 箱　${esc(notes.join(' '))}</div>
     ${groups.length?`<details class="ot-fold"><summary>混箱分区 · ${groups.length} 箱</summary>${detail.map(d=>`<p>${esc(d)}</p>`).join('')}</details><small class="ot-warn">混箱计入所用外箱型号，放在标记板或列的顶层。重量按各整箱之和估算，出货前需试装并复核承重、防护和客户要求。</small>`:''}
     ${auto?`<div class="ot-actions"><h3>柜型对比</h3><span class="ot-caption">选择柜型查看明细</span></div>
-      <div class="ot-fleet-results">${compare}</div><div class="ot-caption">优先选择柜数少的方案，同柜数选较小的柜型。未比较运费。</div>`:''}
+      <div class="ot-fleet-results">${compare}</div><div class="ot-caption">优先选择柜数少的方案，同柜数优先首柜装箱多的方案，再选较小柜型。未比较运费。</div>`:''}
     <div data-bin></div></div>`;
   const panel=out.querySelector('[data-bin]');
   if(!best){
@@ -945,8 +1017,12 @@ function mixResults(out,input,v,merge,activeFleet,loose){
     const bin=p.bins[k];
     const boards=p.plans.reduce((a,r)=>a+(r?.positions||0),0);
     const directions=[...new Set(p.plans.filter(Boolean).map(t=>t.orientLabel))];
-    const choiceNote=loose&&v.looseOrient==='any'?'自动选用'+(directions.length===1?directions[0]:'分型号摆放')+' · 首柜 '+mixNum(p.bins[0].items.reduce((n,t)=>n+t.boxes,0))+' 箱 · ':'';
-    out.querySelector('[data-highlight]').innerHTML=`<div class="ot-hero"><div><span>${auto?(p===best?'推荐方案':'当前方案'):'指定柜型'} · ${mode} · 理论试排</span><strong>${esc(p.name)} × ${mixNum(p.bins.length)} 柜</strong></div><div><span>总体积</span><strong>${p.cbm.toFixed(2)} CBM</strong></div><div><span>整单合计</span><strong>${mixNum(after)} 箱${p.loose?'':' · '+mixNum(boards)+' 板'}</strong></div></div>
+    const choiceNote=loose&&v.looseOrient==='any'?'自动选用'+(directions.length===1?directions[0]:'分型号摆放')+' · ':'';
+    const left=remainingCargo(p,rows);
+    const headline='首柜预计 '+mixNum(firstBoxes(p))+' 箱 · '+(left.boxes?'剩余 '+mixNum(left.boxes)+' 箱 / '+mixNum(left.units)+' 台':'全部装下');
+    const reserveNote=p.theory!=null?`理论首柜 ${mixNum(p.theory)} 箱（整单 ${p.theoryCount} 柜） · 预留 ${v.reserve}% · 每柜体积上限 ${(volumeLimit(p.L,p.B,p.Z,v.reserve)/1e9).toFixed(2)} CBM · 按当前排法估算`:'按当前排法估算，未另设体积预留。';
+    out.querySelector('[data-highlight]').innerHTML=`<div class="ot-hero"><div><span>${auto?(p===best?'推荐方案':'当前方案'):'指定柜型'} · ${mode} · ${p.theory!=null?'预留后估算':'理论试排'}</span><strong>${esc(p.name)} × ${mixNum(p.bins.length)} 柜</strong></div><div><span>总体积</span><strong>${p.cbm.toFixed(2)} CBM</strong></div><div><span>整单合计</span><strong>${mixNum(after)} 箱${p.loose?'':' · '+mixNum(boards)+' 板'}</strong></div></div>
+      ${reserveSummary(headline,left.detail,reserveNote)}
       <div class="ot-actions"><button data-show-map>查看装柜图 ↓</button><button type="button" data-edit-lines>修改装柜参数</button></div>
       <small>${choiceNote}${p.weighed?'已按填写重量试排':'重量未填全，请复核载重'}${groups.length?' · 含混箱，见下方尾箱分配，请先试装':''}</small>`;
     out.querySelector('[data-show-map]').onclick=()=>{
@@ -959,7 +1035,7 @@ function mixResults(out,input,v,merge,activeFleet,loose){
         const sizes=rows.filter(r=>b.items.some(t=>t.i===r.index)).map(r=>modelCell(r)+'　'+[r.w,r.h,r.z].join(' × ')+' mm · '+r.pcs+' 台/箱').join('<br>');
         const mass=p.weighed?'约 '+b.kg.toFixed(1)+' kg':'重量未填全，请复核载重';
         return {title:`第 ${j+1} 柜 / 共 ${p.bins.length} 柜`,
-          body:`${mixDrawing(p,b,rows,true)}${loadSheet(p,b,rows)}
+          body:`<small>${loose&&v.reserve?'按柜内容积预留 '+v.reserve+'% · 每柜上限 '+(volumeLimit(p.L,p.B,p.Z,v.reserve)/1e9).toFixed(2)+' CBM · ':''}${esc(headline)}</small>${mixDrawing(p,b,rows,true)}${loadSheet(p,b,rows)}
           <p>${sizes}</p><small>${mass} · ${p.payload?'载重上限 '+p.payload+' kg':'未设载重上限'}
           ${loose?'':' · 栈板 '+v.W+' × '+v.H+' × '+v.base+' mm'}${v.allowance?' · '+allowanceNote(v.allowance):''}</small>`};
       });
@@ -982,7 +1058,7 @@ function mixResults(out,input,v,merge,activeFleet,loose){
     if(expanded){fold.open=true;fold.ontoggle();}
     panel.querySelector('[data-pdf]').onclick=exportMix;
     panel.querySelector('select').onchange=e=>draw(p,+e.target.value);
-    panel.querySelector('button.primary').onclick=e=>copy(e.currentTarget,[label,...extra,text,...p.bins.map((b,j)=>`第 ${j+1} 柜${p.weighed?' · '+b.kg.toFixed(1)+' kg':' · 重量待复核'}\n`+binManifest(p,b,rows)),groups.length?'合箱为尺寸试算，装运前请试装并核实重量。':''].join('\n'));
+    panel.querySelector('button.primary').onclick=e=>copy(e.currentTarget,[label,headline,...left.detail,reserveNote,...extra,text,...p.bins.map((b,j)=>`第 ${j+1} 柜${p.weighed?' · '+b.kg.toFixed(1)+' kg':' · 重量待复核'}\n`+binManifest(p,b,rows)),groups.length?'合箱为尺寸试算，装运前请试装并核实重量。':''].join('\n'));
   }
   out.querySelectorAll('[data-idx]').forEach(b=>b.onclick=()=>draw(results[b.dataset.idx],0));
   if(best)draw(best,0);
@@ -1161,6 +1237,7 @@ function mixedFreight(el,options,single,choice){
           ${numeric('looseCap','全局散装限层',initial('looseCap'),'选填 · 不限 / 按各行')}
         </div>
         ${orientPickerHtml(orientInit)}
+        ${reserveField(initial('reserve'))}
         <small>单独填写的限层优先于全局限层。</small>
       </div>
     </div>
@@ -1260,7 +1337,7 @@ function mixedFreight(el,options,single,choice){
       const loose=choice.loose;
       const params=el.querySelector(loose?'[data-mix-loose]':'[data-mix-pallet]');
       const v=read(params);
-      if(loose)checkFields(params,v,['looseLimit','looseCap'],'散货设置 · 全局');
+      if(loose){checkReserve(params,v);checkFields(params,v,['looseLimit','looseCap'],'散货设置 · 全局');}
       else{
         const problem=palletProblem(v);
         if(problem)throw Error('栈板参数 · '+problem);
@@ -1776,6 +1853,7 @@ function singleFreight(el,options,choice){
             <label>散装限层<input type="number" name="looseCap" min="0" step="1" value="" placeholder="选填 · 不限"></label>
           </div>
           ${orientPickerHtml()}
+          ${reserveField()}
 
         </div>
       </div>
@@ -1820,6 +1898,7 @@ function singleFreight(el,options,choice){
       v.allowance=allowanceMm(el);
       applyAllowance(el,v,v.allowance,'单型号 · ');
       if(loose){
+        checkReserve(el,v);
         cabinet(cabinets,v,null,choice.specs,true);
         detailCard.hidden=!looseInfo.hasChildNodes();
         return;
