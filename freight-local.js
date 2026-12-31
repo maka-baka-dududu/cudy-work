@@ -30,6 +30,91 @@ export function warm(){
   }
   return pending;
 }
+// Preserve the native pixel grid for ruled packing lists. Use the column
+// boundaries, not whitespace: model descriptions often span several lines.
+function packingGrid(canvas){
+  const {width:w,height:h}=canvas,ctx=canvas.getContext('2d');
+  const image=ctx.getImageData(0,0,w,h),pixels=image.data;
+  const cols=new Uint32Array(w),rows=new Uint32Array(h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=(y*w+x)*4;
+    const value=pixels[i+1]<120?0:255;
+    pixels[i]=pixels[i+1]=pixels[i+2]=value;
+    if(value===0){cols[x]++;rows[y]++;}
+  }
+  const boundaries=(counts,min)=>{
+    const lines=[];
+    let last=-5;
+    counts.forEach((count,i)=>{
+      if(count<=min)return;
+      if(i-last>2)lines.push(i);
+      last=i;
+    });
+    return lines;
+  };
+  const xs=boundaries(cols,h*.50),ys=boundaries(rows,w*.60);
+  if(xs.length<10||ys.length<2)return null;
+  if(xs[0]>w*.025)xs.unshift(0);
+  if(xs.at(-1)<w*.975)xs.push(w);
+  if(ys[0]>h*.08)ys.unshift(0);
+  if(ys.at(-1)<h*.98)ys.push(h);
+  ctx.putImageData(image,0,0);
+  ctx.fillStyle='white';
+  cols.forEach((n,x)=>{if(n>h*.50)ctx.fillRect(x,0,1,h);});
+  rows.forEach((n,y)=>{if(n>w*.38)ctx.fillRect(0,y,w,1);});
+  return {xs,ys};
+}
+function packingRows(lines,{xs,ys}){
+  const cells=ys.slice(1).map(()=>xs.slice(1).map(()=>[]));
+  for(const [index,line] of lines.entries())for(const {text,bbox:b} of line.words){
+    const col=xs.findIndex(x=>x>(b.x0+b.x1)/2)-1;
+    const row=ys.findIndex(y=>y>(b.y0+b.y1)/2)-1;
+    cells[row]?.[col]?.push({text,index});
+  }
+  const join=cell=>cell.map(w=>w.text).join(' ').trim();
+  const key=cell=>join(cell).toLowerCase().replace(/[^a-z0-9]/g,'');
+  const start=cells.findIndex(row=>row.some(c=>key(c).startsWith('qtyctn')));
+  if(start<0)return null;
+  const header=cells[start].some(c=>/^l[icme]*m$/.test(key(c)))?start:start+1;
+  if(!cells[header])return null;
+  const keys=cells[start].map((_,i)=>cells.slice(start,header+1).map(row=>key(row[i])).join('').replace('measurements',''));
+  const column=re=>keys.findIndex(k=>re.test(k));
+  const marks=column(/^marks?$/),desc=column(/^description/);
+  const pcs=column(/^qtyctn/),qty=column(/^qty(pcs)?$/),ctns=column(/^cti?ns?$/);
+  const gross=column(/^gwi?ctn/),totalKg=column(/^gw(kgs?)?$/),cbm=column(/^cbm$/);
+  const length=column(/^l[icme]*m$/);
+  if(Math.min(Math.max(marks,desc),pcs,qty,ctns,gross,totalKg,cbm,length)<0||
+     !/^w[icme]*m$/.test(keys[length+1])||!/^h[icme]*m$/.test(keys[length+2]))return null;
+  const items=[];
+  const number=str=>/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(str)?Number(str.replaceAll(',','')):NaN;
+  for(const row of cells.slice(header+1)){
+    const num=k=>number(join(row[k]));
+    const boxes=num(ctns),count=num(qty),per=num(pcs);
+    const mark=marks<0?'':join(row[marks]);
+    const name=desc<0?'':join(row[desc].filter(w=>w.index===row[desc][0]?.index));
+    if(!row.some(c=>c.length))continue;
+    if(!row[pcs].length&&(!mark||/total|合计/i.test(mark))&&(!name||/total|合计/i.test(name))){
+      if(!items.length||boxes!==items.reduce((s,i)=>s+i.cartons,0)||count!==items.reduce((s,i)=>s+i.qty,0))return null;
+      continue;
+    }
+    if(![boxes,count,per].every(n=>Number.isSafeInteger(n)&&n>0&&n<=1e9)||boxes*per!==count)return null;
+    const model=mark&&/\d/.test(mark)&&(!name||name.toLowerCase()===mark.toLowerCase())?mark:name;
+    if(!model||!/[a-z]/i.test(model)||!/[0-9]/.test(model))return null;
+    const kg=num(gross),mass=num(totalKg),volume=num(cbm);
+    if(!(kg>0&&kg<100000&&mass>0&&volume>0)||Math.abs(kg*boxes-mass)>.01+.005*boxes)return null;
+    const dims=[num(length),num(length+1),num(length+2)];
+    // CBM is an independent check on decimal points and the cm/mm conversion.
+    const scales=[1,10].filter(scale=>{
+      const mm=dims.map(n=>n*scale);
+      return mm.every(n=>n>0&&n<=20000&&Math.abs(n-Math.round(n))<1e-6)&&
+        Math.abs(mm[0]*mm[1]*mm[2]*boxes/1e9-volume)<.00501;
+    });
+    if(scales.length!==1)return null;
+    const [wMm,hMm,zMm]=dims.map(n=>Math.round(n*scales[0]));
+    items.push({model,qty:count,pcs:per,cartons:boxes,kg,wMm,hMm,zMm,packingList:true});
+  }
+  return items.length&&items.length<=12?items:null;
+}
 // Accept only unambiguous model + quantity rows. Never guess between numeric columns.
 export async function recognize(file,options){
   const worker=await warm();
@@ -38,15 +123,21 @@ export async function recognize(file,options){
   const bitmap=await createImageBitmap(file);
   const c=document.createElement('canvas');
   try{
-    const scale=Math.min(2,Math.max(1,800/bitmap.width),1600/bitmap.width,1400/bitmap.height);
+    const scale=Math.min(2,Math.max(1,800/bitmap.width),3000/bitmap.width,1800/bitmap.height);
     c.width=Math.round(bitmap.width*scale);c.height=Math.round(bitmap.height*scale);
     const ctx=c.getContext('2d');
     ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
     ctx.drawImage(bitmap,0,0,c.width,c.height);
   }finally{bitmap.close();}
+  const grid=packingGrid(c);
   const result=await worker.recognize(c,{}, {text:true,blocks:true});
   const lines=result.data.blocks?.flatMap(b=>b.paragraphs.flatMap(p=>p.lines))||[];
   const items=[];
+  if(grid){
+    const items=packingRows(lines,grid);
+    if(!items&&/ctn/i.test(result.data.text)&&/cbm/i.test(result.data.text))return {checkFailed:true};
+    return items;
+  }
   for(const [index,line] of lines.entries()){
     const words=line.words.filter(w=>!/^\|+$/.test(w.text));
     if(!words.length)continue;

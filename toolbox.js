@@ -1408,7 +1408,7 @@ function mixedFreight(el,options,single,choice){
       for(const it of list){
         const search=add(false);
         const line=search.closest('.ot-mix-row');
-        const hit=matchFreightOption(it.model,options);
+        const hit=it.packingList?null:matchFreightOption(it.model,options);
         search.value=hit?hit[0]:(it.model||'');
         if(hit){
           matchedCount++;
@@ -1637,7 +1637,8 @@ function compressPastedImage(blob){
     const img=new Image();
     img.onload=()=>{
       try{
-        const maxSide=800;
+        const wide=img.naturalWidth>=1200&&img.naturalWidth>2*img.naturalHeight;
+        const maxSide=wide?2000:800;
         let w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
         if(!w||!h)throw Error('无法读取截图尺寸');
         if(Math.max(w,h)>maxSide){
@@ -1650,7 +1651,9 @@ function compressPastedImage(blob){
         ctx.fillStyle='#ffffff';
         ctx.fillRect(0,0,w,h);
         ctx.drawImage(img,0,0,w,h);
-        resolve(canvas.toDataURL('image/jpeg',0.72));
+        let dataUrl=canvas.toDataURL('image/jpeg',wide?0.88:0.72);
+        if(dataUrl.length>1850000)dataUrl=canvas.toDataURL('image/jpeg',0.55);
+        resolve({dataUrl,wide});
       }catch(err){reject(err);}
       finally{URL.revokeObjectURL(url);}
     };
@@ -1735,7 +1738,7 @@ function freight(el,products,store){
   let lastSnap=null;
   let ocrBusy=false,lastImage=null;
   const local=store&&typeof createImageBitmap==='function'&&typeof WebAssembly==='object'&&!navigator.connection?.saveData
-    ?import('./freight-local.js?v=1-42400d9b').catch(()=>null):null;
+    ?import('./freight-local.js?v=2-7e0388a1').catch(()=>null):null;
   local?.then(engine=>engine?.warm()).catch(()=>{});
   let editVersion=0;
   function edited(){
@@ -1788,14 +1791,19 @@ function freight(el,products,store){
     };
     try{
       setPasteStatus('busy','正在读取截图…');
-      const jpeg=compressPastedImage(file);
-      const fast=local&&!forceCloud&&file.size<12000000
-        ?freightDeadline(local.then(async engine=>{
-          if(!engine||!await freightDeadline(engine.warm(),220))return null;
+      const {dataUrl,wide}=await compressPastedImage(file);
+      const quick=local&&!forceCloud&&file.size<12000000
+        ?await freightDeadline(local.then(async engine=>{
+          if(!engine||!await freightDeadline(engine.warm(),wide?15000:220))return null;
+          if(stale())return null;
           return engine.recognize(file,options);
-        }).catch(()=>null),950):null;
-      const [dataUrl,quick]=await Promise.all([jpeg,fast]);
+        }).catch(()=>null),wide?19000:1600):null;
       if(stale())return;
+      if(quick?.checkFailed){
+        setPasteStatus('err','装箱单未通过数量、毛重或体积校验，未覆盖原数据。请保留表头及全部明细后再试。');
+        lastImage=file;retry.hidden=false;
+        return;
+      }
       if(!quick)setPasteStatus('busy',`<img class="ot-paste-thumb" src="${dataUrl}" alt="">正在云端识别型号与数量…`);
       const res=quick?{items:quick}:await window.ODMMember.parseFreightImage({image:dataUrl});
       if(stale())return;
@@ -1815,10 +1823,11 @@ function freight(el,products,store){
         matchedCount=singleApi.fillItem(items[0])?1:0;
       }
       const preview=items.slice(0,4).map(it=>esc(it.model||'未命名')+(it.qty?' × '+mixNum(it.qty):'')).join('、')+(items.length>4?' 等 '+items.length+' 款':'');
-      const matchHint=matchedCount?` · 其中 ${matchedCount} 款已自动匹配外箱尺寸`:' · 未匹配到库内箱规，请补填外箱尺寸';
+      const packing=quick?.[0]?.packingList;
+      const matchHint=packing?` · 合计 ${mixNum(items.reduce((n,it)=>n+it.cartons,0))} 箱 / ${mixNum(items.reduce((n,it)=>n+it.qty,0))} 台 · 已按原单逐行填入箱规和单箱毛重${allowanceMm(el)?'，若为实测外尺寸请关闭补偿':''}`:matchedCount?` · 其中 ${matchedCount} 款已自动匹配外箱尺寸`:' · 未匹配到库内箱规，请补填外箱尺寸';
       const sec=` · ${quick?'本机':'云端'} ${((performance.now()-started)/1000).toFixed(2)} 秒 · 请核对型号和数量`;
-      setPasteStatus('ok',`<img class="ot-paste-thumb" src="${dataUrl}" alt="">已自动填入 <b>${items.length}</b> 款（${preview}）${matchHint}${sec}`,true);
-      if(quick){lastImage=file;retry.hidden=false;}
+      setPasteStatus('ok',`<img class="ot-paste-thumb" src="${dataUrl}" alt="">已自动填入 <b>${items.length}</b> ${packing?'行':'款'}（${preview}）${matchHint}${sec}`,true);
+      if(quick&&!packing){lastImage=file;retry.hidden=false;}
     }catch(err){
       if(!stale())setPasteStatus('err',esc(err?.message||'截图识别失败，请重试。'),false);
     }finally{
@@ -2013,7 +2022,7 @@ function singleFreight(el,options,choice){
     },
     fillItem(it){
       markEntered();
-      const hit=matchFreightOption(it.model,options);
+      const hit=it.packingList?null:matchFreightOption(it.model,options);
       el.querySelector('[role=combobox]').value=hit?hit[0]:(it.model||'');
       if(hit)fillCarton(el,hit[1]);
       applyOcrNumbers(el,it,!!hit);
